@@ -15,7 +15,19 @@ npm install
 npm run dev        # http://localhost:5173, e o endereço da rede para abrir no celular
 npm run build      # gera dist/
 npm run build -- --mode single   # gera dist-single/index.html, um arquivo só
+npm run build -- --mode app      # gera dist-app/, que vai dentro do APK
 ```
+
+## Android
+
+O APK sai pronto na página de [lançamentos](https://github.com/FelpHendeson/SoulsLike-Web/releases). O projeto fica em `android/`: uma tela só, que abre o jogo guardado no próprio APK, sem internet. Para gerar no seu computador, com o Android SDK, o JDK 17 e o Gradle 8.13:
+
+```sh
+npm run build -- --mode app
+gradle -p android assembleRelease
+```
+
+A chave em `android/app/teste.keystore` é pública e só serve para testes. Uma versão de loja precisa de outra chave, fora do repositório.
 
 ## Testar
 

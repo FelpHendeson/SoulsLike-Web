@@ -27,12 +27,14 @@ function singleFile(): Plugin {
 
 export default defineConfig(({ mode }) => {
   const single = mode === 'single';
+  // Dentro do APK os arquivos já estão no aparelho, então não há cache offline para instalar.
+  const app = mode === 'app';
   return {
     base: './',
     define: { __DEBUG__: JSON.stringify(mode === 'development' || mode === 'e2e') },
     plugins: [
       preact(),
-      ...(single ? [singleFile()] : [VitePWA({
+      ...(single ? [singleFile()] : app ? [] : [VitePWA({
         registerType: 'autoUpdate',
         workbox: { globPatterns: ['**/*.{js,css,html,glb,woff2,svg,png}'], maximumFileSizeToCacheInBytes: 8e6 },
         manifest: {
@@ -43,6 +45,6 @@ export default defineConfig(({ mode }) => {
       })]),
     ],
     publicDir: single ? false : 'public',
-    build: { target: 'es2022', outDir: single ? 'dist-single' : 'dist', assetsInlineLimit: single ? 1e8 : 4096, chunkSizeWarningLimit: 6000, cssCodeSplit: !single },
+    build: { target: 'es2022', outDir: single ? 'dist-single' : app ? 'dist-app' : 'dist', assetsInlineLimit: single ? 1e8 : 4096, chunkSizeWarningLimit: 6000, cssCodeSplit: !single },
   };
 });
