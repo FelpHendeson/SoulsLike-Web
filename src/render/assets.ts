@@ -1,6 +1,6 @@
 import {
   type AnimationClip, Bone, BufferAttribute, type BufferGeometry, Color, DataTexture, Group, LinearFilter, Matrix3, Matrix4, Mesh, NearestFilter,
-  RedFormat, SRGBColorSpace, Skeleton, SkinnedMesh, type Texture, Uint16BufferAttribute, Vector3, type Object3D, type MeshStandardMaterial,
+  RedFormat, SRGBColorSpace, Skeleton, SkinnedMesh, type Texture, TextureLoader, Uint16BufferAttribute, Vector3, type Object3D, type MeshStandardMaterial,
 } from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
@@ -20,6 +20,8 @@ export let dungeonMap: Texture;
 export const weapons = new Map<string, { geo: BufferGeometry; map: Texture }>();
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+// Na versão de um arquivo só, a página pode proibir fetch até de blob:. Carregar pela tag de imagem funciona nos dois casos.
+loader.register((parser) => { parser.textureLoader = new TextureLoader(parser.options.manager); return { name: 'texturas-por-imagem' }; });
 async function load(name: string): Promise<GLTF> {
   const embedded = window.__ASSETS?.[name];
   if (embedded) return loader.parseAsync(Uint8Array.from(atob(embedded), (c) => c.charCodeAt(0)).buffer, '');
@@ -188,7 +190,7 @@ const pixelCache = new Map<Texture, ImageData>();
 function readPixels(map: Texture): ImageData {
   let d = pixelCache.get(map);
   if (d) return d;
-  const img = map.image as ImageBitmap, cv = document.createElement('canvas');
+  const img = map.image as HTMLImageElement, cv = document.createElement('canvas');
   cv.width = img.width; cv.height = img.height;
   const cx = cv.getContext('2d', { willReadFrequently: true })!;
   cx.drawImage(img, 0, 0);
