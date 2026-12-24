@@ -4,3 +4,5 @@ dist-single
 .cache
 test-results
 playwright-report
+dist-e2e
+test-results

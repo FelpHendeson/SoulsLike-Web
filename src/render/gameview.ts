@@ -1,0 +1,483 @@
+import {
+  Frustum, Matrix4, Sphere, ACESFilmicToneMapping, Color, DirectionalLight, FogExp2, Group, HemisphereLight, Mesh, MeshBasicMaterial, PerspectiveCamera, PointLight, RingGeometry, Scene, SpriteMaterial, Vector2, Vector3, WebGLRenderer, PCFShadowMap,
+  CylinderGeometry, SphereGeometry, BoxGeometry, type Object3D, NormalBlending,
+} from 'three';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { CLASSES } from '../data/classes';
+import { angleDiff, clamp, dist2d, lerp, type V3, yawTo } from '../sim/math';
+import { roomAt } from '../sim/level';
+import type { ActorBase, Enemy, SimEvent } from '../sim/types';
+import type { World } from '../sim/world';
+import { DODGE_MS } from '../sim/player';
+import { settings } from '../platform/settings';
+import { Character, makeHero } from './character';
+import { Effects } from './effects';
+import { LevelView, THEMES } from './levelview';
+import { glow, inked, makeMask, makeWolf, toon } from './procedural';
+
+const STATUS_COLOR = { queimadura: '#FF7A2F', corte: '#D66BFF' } as const;
+const WALK = 1.9, RUN = 4.6;
+
+interface EnemyView { c: Character | null; dummy: Group | null; e: Enemy; mark: Group; dead: number; mask: Group | null; seed: number }
+export type Quality = 0 | 1 | 2;
+
+export class GameView {
+  readonly renderer: WebGLRenderer;
+  readonly scene = new Scene();
+  readonly camera = new PerspectiveCamera(60, 1, 0.1, 120);
+  effects: Effects;
+  level: LevelView | null = null;
+  world: World | null = null;
+  hero: Character | null = null;
+  private npcs = new Map<string, { c: Character; yaw: number; room: string }>();
+  private enemies = new Map<number, EnemyView>();
+  private wolves = new Map<number, Group>();
+  private hemi = new HemisphereLight();
+  private sun = new DirectionalLight();
+  private lamps: PointLight[] = [];
+  private composer: EffectComposer | null = null;
+  private bloom: UnrealBloomPass | null = null;
+  quality: Quality = 2;
+  private lockMark: Mesh;
+  private runeMark: Mesh;
+  private time = 0;
+  /** Direção para onde a câmera olha. */
+  yaw = Math.PI / 2; pitch = 0.22;
+  private dist = 5.2; private lift = 0; private away = 0;
+  private shake = 0;
+  private focus = new Vector3();
+  private lastFrames: number[] = [];
+  private frustum = new Frustum(); private ball = new Sphere(); private frustumMatrix = new Matrix4();
+  drawCalls = 0; triangles = 0; frameMs = 16;
+  /** Direção de visão durante apresentações de chefe. */
+  cinematic: { until: number; id: number } | null = null;
+
+  constructor(canvas: HTMLCanvasElement) {
+    this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    this.renderer.toneMapping = ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.25;
+    this.renderer.shadowMap.type = PCFShadowMap;
+    this.renderer.info.autoReset = false;
+    this.scene.add(this.hemi, this.sun, this.sun.target);
+    this.sun.castShadow = true;
+    const sc = this.sun.shadow.camera;
+    sc.left = sc.bottom = -11; sc.right = sc.top = 11; sc.near = 1; sc.far = 40;
+    this.sun.shadow.bias = -0.0008; this.sun.shadow.normalBias = 0.03;
+    for (let i = 0; i < 4; i++) { const l = new PointLight('#ffab4d', 0, 11, 1.6); this.lamps.push(l); this.scene.add(l); }
+    this.effects = new Effects(this.scene);
+    this.lockMark = new Mesh(new RingGeometry(0.06, 0.1, 4), new MeshBasicMaterial({ color: '#ffffff', depthTest: false, transparent: true, fog: false }));
+    this.lockMark.renderOrder = 10; this.lockMark.visible = false;
+    this.runeMark = new Mesh(new RingGeometry(0.5, 0.6, 6).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: '#7FE0FF', transparent: true, blending: NormalBlending }));
+    this.runeMark.visible = false;
+    this.scene.add(this.lockMark, this.runeMark);
+  }
+
+  // --- Qualidade ---
+  setQuality(q: Quality) {
+    this.quality = q;
+    this.sun.castShadow = q > 0;
+    this.renderer.shadowMap.enabled = q > 0;
+    const size = q === 2 ? 2048 : 1024;
+    if (this.sun.shadow.mapSize.x !== size) { this.sun.shadow.mapSize.set(size, size); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; }
+    this.effects.particles.budget = [0.4, 0.75, 1][q]!;
+    this.scene.traverse((o: Object3D) => { const m = (o as Mesh).material; if (m && !Array.isArray(m)) m.needsUpdate = true; });
+    if (q === 2 && !this.composer) {
+      this.composer = new EffectComposer(this.renderer);
+      this.composer.renderTarget1.samples = this.composer.renderTarget2.samples = 4;
+      this.bloom = new UnrealBloomPass(new Vector2(256, 256), 0.32, 0.55, 0.82);
+      this.composer.addPass(new RenderPass(this.scene, this.camera));
+      this.composer.addPass(this.bloom);
+      this.composer.addPass(new OutputPass());
+    }
+    this.resize();
+  }
+  resize() {
+    const w = innerWidth, h = innerHeight, cap = [1, 1.5, 2][this.quality]!;
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, cap));
+    this.renderer.setSize(w, h, false);
+    this.composer?.setPixelRatio(Math.min(devicePixelRatio || 1, cap));
+    this.composer?.setSize(w, h);
+    this.camera.aspect = w / h;
+    // Em telas muito largas e baixas, abrir um pouco o campo ajuda a ver os lados.
+    this.camera.fov = 60;
+    this.camera.updateProjectionMatrix();
+  }
+  /** Mediana de 120 quadros: acima de 20 ms, desce um nível. Só sobe fora de combate. */
+  private adapt(ms: number) {
+    if (settings.value.quality !== 'auto' || document.hidden) return;
+    this.lastFrames.push(ms);
+    if (this.lastFrames.length < 120) return;
+    const median = this.lastFrames.sort((a, b) => a - b)[60]!;
+    this.lastFrames.length = 0;
+    this.frameMs = median;
+    if (median > 20 && this.quality > 0) this.setQuality((this.quality - 1) as Quality);
+  }
+
+  // --- Montagem ---
+  setWorld(world: World) {
+    this.clearWorld();
+    this.world = world;
+    const theme = THEMES[world.level.id]!;
+    this.scene.fog = new FogExp2(theme.fog, theme.density);
+    this.scene.background = new Color(theme.fog).multiplyScalar(0.55);
+    this.hemi.color.set(theme.sky); this.hemi.groundColor.set(theme.ground); this.hemi.intensity = theme.skyPower;
+    this.sun.color.set(theme.sun); this.sun.intensity = theme.sunPower;
+    this.level = new LevelView(this.scene, world.level, world);
+    this.rebuildHero();
+    for (const p of world.level.points) {
+      if (p.kind !== 'npc') continue;
+      const c = p.id === 'npc_bento' ? new Character('barbarian', 1.08, { cloth: '#5a3a2a', hair: '#8b8890' }, /Hat|Cape/) : p.id === 'npc_zita' ? new Character('mage', 0.9, { cloth: '#6b3f52', hair: '#d5d3dc' }) : new Character('rogue', 1, { cloth: '#8a6a3a', hair: '#1D1A24' });
+      if (p.id === 'npc_bento') c.hold('r', 'axe_1handed');
+      const yaw = ((p.yaw ?? 0) * Math.PI) / 180;
+      c.root.position.set(p.pos.x, p.pos.y, p.pos.z); c.root.rotation.y = yaw;
+      this.scene.add(c.root);
+      this.npcs.set(p.id, { c, yaw, room: p.room });
+    }
+    this.syncEnemies();
+    this.yaw = world.player.yaw; this.pitch = 0.22;
+    this.focus.set(world.player.pos.x, world.player.pos.y + 1.7, world.player.pos.z);
+  }
+  rebuildHero() {
+    const w = this.world!;
+    this.hero?.dispose();
+    this.hero = makeHero(w.save.hero.classId, w.save.hero.classId ? w.stats.family : null, w.save.hero.look);
+    const color = w.save.hero.classId ? CLASSES[w.save.hero.classId].color : '#bcd6ff';
+    this.hero.setRim(color, 0.95);
+    this.scene.add(this.hero.root);
+  }
+  private clearWorld() {
+    this.level?.dispose(); this.level = null;
+    for (const v of this.enemies.values()) { v.c?.dispose(); v.dummy?.removeFromParent(); v.mark.removeFromParent(); }
+    this.enemies.clear();
+    for (const n of this.npcs.values()) n.c.dispose();
+    this.npcs.clear();
+    for (const g of this.wolves.values()) g.removeFromParent();
+    this.wolves.clear();
+    this.effects.clear();
+    this.lockMark.visible = false;
+  }
+  /** Compila os materiais antes de soltar o jogador, para não engasgar no primeiro golpe. */
+  warmup() { this.renderer.compile(this.scene, this.camera); }
+
+  private syncEnemies() {
+    const w = this.world!, ids = new Set(w.enemies.map((e) => e.id));
+    for (const [id, v] of this.enemies) if (!ids.has(id) || !w.enemies.includes(v.e)) { v.c?.dispose(); v.dummy?.removeFromParent(); v.mark.removeFromParent(); this.enemies.delete(id); }
+    for (const e of w.enemies) if (!this.enemies.has(e.id)) this.enemies.set(e.id, this.makeEnemy(e));
+  }
+  private makeEnemy(e: Enemy): EnemyView {
+    let c: Character | null = null, dummy: Group | null = null, mask: Group | null = null;
+    const s = e.def.scale;
+    if (e.def.id === 'colono') { c = new Character('skeleton_minion', s); c.materials[0]!.u.glow.value.set('#ffb347'); c.materials[0]!.u.tint.value.set('#d9e2cf'); }
+    else if (e.def.id === 'besteiro') { c = new Character('skeleton_rogue', s); c.hold('r', 'Skeleton_Crossbow', 1.15); c.materials[0]!.u.glow.value.set('#ff5a3c'); }
+    else if (e.def.id === 'guarda') { c = new Character('knight', s); c.hold('r', 'sword_1handed', 1.15); c.hold('l', 'shield_square', 1.1); for (const m of c.materials) { m.u.gray.value = 0.72; m.u.tint.value.set('#aebcd0'); } }
+    else if (e.def.id === 'cravo') {
+      c = new Character('barbarian', s, { cloth: '#4a2d35', skin: '#b9b3a6', hair: '#2b2630' }, /Hat/);
+      c.hold('r', 'axe_2handed', 1.2);
+      c.materials[0]!.u.tint.value.set('#d6cfd8');
+      mask = makeMask(); mask.position.set(0, 0.42, 0.13); mask.scale.setScalar(1.15);
+      c.bone('head').add(mask);
+      if (e.phase === 2) mask.visible = false;
+    } else {
+      dummy = new Group();
+      const post = inked(new CylinderGeometry(0.12, 0.16, 1.5, 8), toon('#6b4a35')); post.position.y = 0.75;
+      const body = inked(new CylinderGeometry(0.38, 0.3, 0.8, 10), toon('#b99b6b')); body.position.y = 1.15;
+      const head = inked(new SphereGeometry(0.27, 10, 8), toon('#d1b688')); head.position.y = 1.85;
+      const arm = inked(new BoxGeometry(1.5, 0.12, 0.12), toon('#6b4a35')); arm.position.y = 1.35;
+      dummy.add(post, body, head, arm);
+      this.scene.add(dummy);
+    }
+    c?.setRim(e.def.boss ? '#ff8f6b' : '#9fc7ff', e.def.boss ? 0.8 : 0.42);
+    if (c) this.scene.add(c.root);
+    const mark = new Group();
+    this.scene.add(mark);
+    return { c, dummy, e, mark, dead: 0, mask, seed: (e.id * 0.37) % 1 };
+  }
+
+  /** Leva a câmera direto para trás do jogador, sem suavizar. */
+  snap() { const p = this.world!.player.pos; this.focus.set(p.x, p.y + 1.75, p.z); this.dist = 5.2; }
+
+  // --- Eventos da simulação ---
+  handle(ev: SimEvent) {
+    const w = this.world!, fx = this.effects, p = w.player;
+    const calm = settings.value.reduceFlash;
+    switch (ev.t) {
+      case 'swing': {
+        const a = ev.id === 0 ? p : w.enemies.find((e) => e.id === ev.id);
+        if (!a) break;
+        const mine = ev.id === 0, cls = w.save.hero.classId;
+        const color = mine ? (ev.atk.id.startsWith('dom_') ? '#b9a4ff' : cls ? CLASSES[cls].color : '#ffffff') : ev.atk.kind === 'unblockable' ? '#FF3B4E' : ev.atk.kind === 'heavy' ? '#ff9a5a' : '#e8ecff';
+        const strong = ev.atk.kind !== 'light' || ev.charged;
+        const flip = /leve2|volta|contracorte/.test(ev.atk.id);
+        const tilt = /leve3|racha|machadada|queda|pesado/.test(ev.atk.id) ? 0.9 : 0.28;
+        fx.slash(a.pos, a.yaw, ev.atk.shape, color, { flip, tilt: ev.atk.shape.type === 'arc' ? tilt : 0, strong, height: mine ? 1.05 : 0.6 * a.height });
+        if (ev.atk.id === 'corrente') fx.chain(a.pos, a.yaw, 6);
+        if (ev.atk.id === 'racha') { this.crack(a.pos, a.yaw, 5.4); this.addShake(0.55, a.pos); }
+        else if (!mine && ev.atk.kind === 'heavy') this.addShake(0.2, a.pos);
+        break;
+      }
+      case 'hit': {
+        const target = ev.to === 0 ? this.hero : this.enemies.get(ev.to)?.c;
+        if (target && !calm) target.flash = ev.blocked ? 0.35 : 1;
+        const cls = w.save.hero.classId;
+        if (ev.to === 0) {
+          fx.sparks(ev.pos, ev.yaw + (ev.blocked ? 0 : Math.PI), ev.blocked ? '#ffe2a8' : '#FF3B4E', ev.blocked ? 10 : 16);
+          if (!ev.blocked) this.addShake(ev.heavy ? 0.6 : 0.35);
+        } else {
+          fx.sparks(ev.pos, ev.yaw, ev.blocked ? '#cfd6e6' : ev.crit ? '#ffffff' : cls ? CLASSES[cls].color : '#fff', ev.crit ? 34 : ev.heavy ? 22 : 12, ev.crit ? 1.5 : 1);
+          this.addShake(ev.crit ? 0.4 : ev.heavy ? 0.18 : 0.06);
+          if (ev.crit) fx.pop(ev.pos, '#ffffff', 4, 0.2);
+        }
+        break;
+      }
+      case 'parry': fx.sparks(ev.pos, p.yaw, '#ffffff', 30, 1.4); fx.pop(ev.pos, '#FFC24A', 4.5, 0.22); this.addShake(0.3); break;
+      case 'perfectDodge': fx.ringBurst(ev.pos, 2.2, '#9FE8FF', 0.45); break;
+      case 'postureBreak': { const v = w.enemies.find((e) => e.id === ev.id); fx.pop({ x: ev.pos.x, y: ev.pos.y + (v?.height ?? 1.8) * 0.7, z: ev.pos.z }, '#FFC24A', 5, 0.35); fx.ringBurst(ev.pos, 2.4, '#FFC24A', 0.5); this.addShake(0.35); break; }
+      case 'guardBreak': fx.sparks(ev.pos, p.yaw, '#FF3B4E', 24); this.addShake(0.5); break;
+      case 'death': { const e = w.enemies.find((x) => x.id === ev.id); fx.rise(ev.pos, '#F7E3A1', e?.def.boss ? 80 : 18, e?.def.boss ? 1.4 : 0.6); fx.threads(ev.pos, () => p.pos, e?.def.boss ? 9 : 5); break; }
+      case 'secondChance': fx.ringBurst(ev.pos, 4, '#FFC24A', 0.8); break;
+      case 'telegraph': {
+        const e = w.enemies.find((x) => x.id === ev.id), v = this.enemies.get(ev.id);
+        if (!e || !v) break;
+        this.mark(v, ev.kind, ev.ms);
+        if (ev.shape.type === 'line') { const run = e.run, step = run?.step; fx.danger(e.pos, e.yaw, ev.shape, ev.ms, ev.kind === 'unblockable' ? '#FF3B4E' : '#ff9a5a', () => ({ x: e.pos.x, y: e.pos.y, z: e.pos.z, yaw: e.yaw, alive: e.run === run && e.run?.step === step })); }
+        break;
+      }
+      case 'effect': {
+        const colors: Record<string, string> = { pulso_repulsor: '#58B7FF', sombra: '#8a5cff', runa: '#7FE0FF', brado: '#FF9A4A', divida: '#D66BFF', relogio: '#d9c48f', devolucao: '#ffffff', passo_relampago: '#FFC24A', dom_gravidade: '#8a7bff', pele: '#F3EBDD' };
+        const c = colors[ev.id] ?? '#ffffff';
+        if (ev.id === 'passo_relampago') fx.rise(ev.pos, c, 14); else fx.ringBurst(ev.pos, ev.radius, c, 0.5);
+        if (ev.id === 'sombra' || ev.id === 'divida') fx.rise(ev.pos, c, 24);
+        break;
+      }
+      case 'status': fx.rise({ ...ev.pos, y: ev.pos.y + 0.6 }, STATUS_COLOR[ev.status], 26); fx.ringBurst(ev.pos, 1.6, STATUS_COLOR[ev.status]); break;
+      case 'skill': fx.rise(p.pos, CLASSES[w.save.hero.classId!].color, 16); break;
+      case 'charged': fx.pop({ x: ev.pos.x, y: ev.pos.y + 1.3, z: ev.pos.z }, '#ffffff', 2.6, 0.2); fx.rise(ev.pos, CLASSES[w.save.hero.classId!].color, 18); break;
+      case 'flask': fx.rise(ev.pos, '#8BE0A8', 26); break;
+      case 'loot': fx.rise(ev.pos, '#F7E3A1', ev.chest ? 40 : 14); break;
+      case 'break': this.level?.breakProp(ev.prop); fx.debris(ev.pos, ev.piece.startsWith('pillar') ? '#a8b4c0' : '#b08a62'); if (ev.piece.startsWith('pillar')) this.addShake(0.4); break;
+      case 'opened': { const d = w.level.doors.find((x) => x.id === ev.door)!; if (d.type === 'segredo') { fx.debris({ x: d.x, y: d.y + 1, z: d.z }, '#a8b4c0'); fx.debris({ x: d.x, y: d.y + 2, z: d.z }, '#a8b4c0'); this.addShake(0.3); } break; }
+      case 'rest': fx.ringBurst(p.pos, 4, '#ffd98a', 0.9); fx.rise(p.pos, '#ffd98a', 40, 1.6); this.syncEnemies(); break;
+      case 'boss':
+        if (ev.phase === 'two') {
+          const v = [...this.enemies.values()].find((x) => x.e.def.boss);
+          if (v?.mask) { const at = new Vector3(); v.mask.getWorldPosition(at); v.mask.visible = false; fx.sparks(at, v.e.yaw, '#dfe6f5', 40, 1.4); }
+          if (v) { fx.ringBurst(v.e.pos, 6, '#FF3B4E', 0.9); this.addShake(0.8); v.c?.setRim('#ff4a3c', 1.2); }
+        }
+        if (ev.phase === 'intro') { const e = w.enemies.find((x) => x.def.boss); if (e) this.cinematic = { until: this.time + 3.4, id: e.id }; }
+        if (ev.phase === 'down') this.addShake(1);
+        break;
+      default: break;
+    }
+  }
+  private crack(pos: V3, yaw: number, len: number) {
+    for (let i = 1; i <= 6; i++) { const d = (i / 6) * len; const at = { x: pos.x + Math.sin(yaw) * d, y: pos.y, z: pos.z + Math.cos(yaw) * d }; this.effects.debris(at, '#c4b8a8'); this.effects.ringBurst(at, 0.9, '#ff9a5a', 0.35); }
+  }
+  /** Brilho branco nos golpes que se defendem; losango vermelho nos que só a esquiva resolve. */
+  private mark(v: EnemyView, kind: string, ms: number) {
+    v.mark.clear();
+    const bad = kind === 'unblockable';
+    const g = new Mesh(new RingGeometry(bad ? 0.2 : 0, bad ? 0.34 : 0.17, 4), new MeshBasicMaterial({ color: bad ? '#FF3B4E' : '#ffffff', transparent: true, depthTest: false, fog: false }));
+    g.renderOrder = 9;
+    v.mark.add(g);
+    const s = glow(bad ? '#FF3B4E' : kind === 'heavy' ? '#ffb27a' : '#ffffff', bad ? 2.2 : 1.5);
+    (s.material as SpriteMaterial).depthTest = false;
+    v.mark.add(s);
+    v.mark.userData = { t: 0, ms: bad ? ms : 260 };
+  }
+  addShake(n: number, at?: V3) {
+    const p = this.world?.player.pos;
+    const k = at && p ? clamp(1 - dist2d(at, p) / 14, 0, 1) : 1;
+    this.shake = Math.min(1, Math.max(this.shake, n * k));
+  }
+
+  // --- Quadro ---
+  render(dt: number, alpha: number, look: { x: number; y: number }, simDt = dt) {
+    const w = this.world;
+    if (!w || !this.hero) return;
+    this.time += dt;
+    this.syncEnemies();
+    this.frustum.setFromProjectionMatrix(this.frustumMatrix.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse));
+    this.updateHero(simDt, alpha);
+    for (const v of this.enemies.values()) this.updateEnemy(v, simDt, alpha);
+    for (const [id, n] of this.npcs) {
+      const near = dist2d(n.c.root.position, w.player.pos) < 5;
+      const want = near ? yawTo(n.c.root.position, w.player.pos) : n.yaw;
+      n.c.root.rotation.y += angleDiff(n.c.root.rotation.y, want) * Math.min(1, dt * 4);
+      n.c.play(id === 'npc_bento' && !near ? 'Interact' : 'Idle', 0.3, 0.8);
+      n.c.root.visible = !!this.level?.visible.has(n.room);
+      if (n.c.root.visible) n.c.update(dt);
+    }
+    this.updateWolves(alpha);
+    this.effects.projectiles(w.projectiles, alpha);
+    this.effects.update(simDt);
+    this.level!.update(dt, this.time, this.camera.position);
+    this.updateCamera(dt, look);
+    this.updateLights();
+    this.updateMarks(dt);
+    this.renderer.info.reset();
+    if (this.composer && this.quality === 2) this.composer.render(dt); else this.renderer.render(this.scene, this.camera);
+    this.drawCalls = this.renderer.info.render.calls; this.triangles = this.renderer.info.render.triangles;
+    this.adapt(dt * 1000);
+  }
+  private locate(a: ActorBase, o: Object3D, alpha: number) {
+    o.position.set(lerp(a.prev.x, a.pos.x, alpha), lerp(a.prev.y, a.pos.y, alpha), lerp(a.prev.z, a.pos.z, alpha));
+    o.rotation.y = a.prevYaw + angleDiff(a.prevYaw, a.yaw) * alpha;
+  }
+  private updateHero(dt: number, alpha: number) {
+    const w = this.world!, p = w.player, c = this.hero!, act = p.act, idle = w.stats.fam.idle;
+    this.locate(p, c.root, alpha);
+    const frozen = p.freeze > 0;
+    if (act?.type === 'attack') {
+      const a = act.atk, t = act.charging > 0 ? a.windup * 0.99 : act.t;
+      c.attack(a.clip, t, a.windup, a.active, a.recovery, `${a.id}:${act.combo}`);
+      if (act.charging > 0 && Math.random() < 0.5) this.effects.rise(p.pos, CLASSES[w.save.hero.classId!].color, 1);
+    } else if (act?.type === 'dodge') c.pose({ f: 'Dodge_Forward', b: 'Dodge_Backward', l: 'Dodge_Left', r: 'Dodge_Right' }[act.dir], act.t / DODGE_MS, 'dodge', 0.04);
+    else if (act?.type === 'flask') c.pose('Use_Item', act.t / 1100, 'flask');
+    else if (act?.type === 'item') c.attack('Throw', act.t, 220, 60, 240, 'item');
+    else if (act?.type === 'hit') c.pose(act.heavy ? 'Hit_B' : 'Hit_A', act.t / act.dur, 'hit', 0.04);
+    else if (act?.type === 'guardbreak') c.pose('Hit_B', act.t / 1200, 'gb', 0.05);
+    else if (act?.type === 'interact') c.pose('Interact', act.t / act.dur, 'interact');
+    else if (act?.type === 'crit') c.attack(w.stats.fam.heavyClip, act.t, 420, 100, 530, 'crit');
+    else if (act?.type === 'rest') { c.pose('Sit_Floor_Down', Math.min(1, act.t / 900), 'rest', 0.2); act.t += dt * 1000; }
+    else if (act?.type === 'dead') c.pose('Death_A', Math.min(1, act.t / 900), 'dead', 0.08);
+    else {
+      c.clearPose();
+      if (p.guarding) c.play('Blocking', 0.08);
+      else if (p.speed < 0.2) c.play(idle, 0.18);
+      else if (p.lock !== null && !p.sprinting && w.alive(p.lock)) {
+        const dx = p.pos.x - p.prev.x, dz = p.pos.z - p.prev.z, rel = angleDiff(p.yaw, Math.atan2(dx, dz)), s = p.speed / 4;
+        if (Math.hypot(dx, dz) < 0.004) c.play(idle, 0.18);
+        else if (Math.abs(rel) < 0.8) c.play('Running_A', 0.14, s); else if (Math.abs(rel) > 2.35) c.play('Walking_Backwards', 0.14, s * 1.7); else c.play(rel > 0 ? 'Running_Strafe_Left' : 'Running_Strafe_Right', 0.14, s);
+      } else if (p.speed < 2.6) c.play('Walking_A', 0.15, p.speed / WALK);
+      else c.play(p.sprinting ? 'Running_B' : 'Running_A', 0.15, p.speed / RUN);
+    }
+    c.update(frozen ? 0.0001 : dt);
+    const inv = act?.type === 'dodge' && act.t > 40 && act.t < w.stats.dodgeInvulnEnd;
+    for (const m of c.materials) m.u.rimPower.value = inv ? 2.4 : p.counter ? 3 : 0.95;
+    if ((p.buffs.brado || p.counter || p.coldBlood) && Math.random() < 0.3) this.effects.rise(p.pos, CLASSES[w.save.hero.classId!].color, 1);
+    if (p.energy >= w.stats.maxEn * 0.99 && w.save.hero.classId && Math.random() < 0.12) this.effects.rise(p.pos, w.stats.energyKind === 'aura' ? '#FFC24A' : '#58B7FF', 1);
+    this.runeMark.visible = !!p.rune;
+    if (p.rune) { this.runeMark.position.set(p.rune.x, p.rune.y + 0.1, p.rune.z); this.runeMark.rotation.y = this.time; }
+  }
+  private updateEnemy(v: EnemyView, dt: number, alpha: number) {
+    const { e, c } = v, w = this.world!;
+    const o = c?.root ?? v.dummy!;
+    this.locate(e, o, alpha);
+    const far = dist2d(e.pos, w.player.pos);
+    this.ball.center.set(e.pos.x, e.pos.y + e.height / 2, e.pos.z); this.ball.radius = e.height * 0.9 + 0.6;
+    o.visible = (far < 9 || !!this.level?.visible.has((roomAt(w.level, e.pos.x, e.pos.z) ?? e.spawnRoom).id)) && this.frustum.intersectsSphere(this.ball);
+    if (c) { c.rig.mesh.castShadow = far < 13; c.rig.outline.visible = far < 18 && v.dead === 0; }
+    if (e.lift > 0) o.position.y += Math.sin((e.lift / 900) * Math.PI) * 2.2;
+    if (e.freeze > 0) { o.position.x += (Math.random() - 0.5) * 0.07; o.position.z += (Math.random() - 0.5) * 0.07; }
+    if (!c) { if (v.dummy) v.dummy.rotation.z = Math.sin(this.time * 18) * 0.12 * clamp(e.freeze / 50, 0, 1); return; }
+    if (!o.visible) return;
+    const d = e.def, scale = 1 / d.scale;
+    switch (e.state) {
+      case 'asleep': c.pose('Skeletons_Awaken_Floor', 0, 'sleep', 0); break;
+      case 'notice':
+        if (e.t < 0 && d.id === 'colono' && v.c && e.t < -360) c.pose('Skeletons_Awaken_Floor', 1 + e.t / 1100, 'wake', 0.05);
+        else { c.clearPose(); c.play(d.boss ? 'Taunt' : d.idle, 0.2); }
+        break;
+      case 'attack': { const r = e.run!, a = r.steps[r.step]!; c.attack(a.clip, r.t, a.windup, a.active, r.step + 1 < r.steps.length ? a.recovery * 6 : a.recovery, `${r.move.id}:${r.step}`); break; }
+      case 'stagger': c.pose('Hit_A', clamp(1 + e.t / 400, 0, 1), 'stagger', 0.04); break;
+      case 'broken': c.pose('Lie_Down', 0.1 + 0.08 * Math.sin(this.time * 5), 'broken', 0.12); break;
+      case 'stuck': c.pose('2H_Melee_Attack_Stab', 0.42 + 0.03 * Math.sin(this.time * 16), 'stuck', 0.12); break;
+      case 'phase': c.pose('Taunt', Math.min(1, e.t / 1500), 'phase', 0.1); break;
+      case 'dead': {
+        c.pose(d.death, Math.min(1, e.t / 1100), 'dead', 0.08);
+        v.dead += dt;
+        c.fade = clamp((v.dead - (d.boss ? 2.4 : 1.3)) / 1.1, 0, 1);
+        if (v.dead > (d.boss ? 3.6 : 2.5)) { c.root.visible = false; return; }
+        break;
+      }
+      default:
+        c.clearPose();
+        if (e.speed > 0.2) c.play(d.walk, 0.2, (e.speed / WALK) * scale); else c.play(d.idle, 0.25, 0.9 + v.seed * 0.2);
+    }
+    c.update(e.freeze > 0 ? 0.0001 : dt * (e.slow.ms > 0 ? 1 - e.slow.amount : 1));
+    if (e.status.queimadura && e.status.queimadura.activeMs > 0 && Math.random() < 0.4) this.effects.rise(e.pos, '#FF7A2F', 1, e.radius);
+    if (e.state === 'broken' && Math.random() < 0.3) this.effects.rise({ x: e.pos.x, y: e.pos.y + e.height * 0.7, z: e.pos.z }, '#FFC24A', 1, 0.3);
+  }
+  private updateWolves(alpha: number) {
+    const w = this.world!;
+    for (const [id, g] of this.wolves) if (!w.wolves.some((x) => x.id === id)) { this.effects.rise(g.position, '#8a7bff', 20); g.removeFromParent(); this.wolves.delete(id); }
+    for (const x of w.wolves) {
+      let g = this.wolves.get(x.id);
+      if (!g) { g = makeWolf(); this.wolves.set(x.id, g); this.scene.add(g); }
+      g.position.set(lerp(x.prev.x, x.pos.x, alpha), x.pos.y + Math.abs(Math.sin(this.time * 9)) * 0.12, lerp(x.prev.z, x.pos.z, alpha)); g.rotation.y = x.yaw;
+      if (Math.random() < 0.3) this.effects.rise(x.pos, '#6b5aa8', 1, 0.4);
+    }
+  }
+  private updateMarks(dt: number) {
+    for (const v of this.enemies.values()) {
+      if (!v.mark.children.length) continue;
+      const u = v.mark.userData as { t: number; ms: number };
+      u.t += dt * 1000;
+      const k = u.t / u.ms;
+      if (k >= 1 || v.e.hp <= 0) { v.mark.clear(); continue; }
+      const o = v.c?.root ?? v.dummy!;
+      v.mark.position.set(o.position.x, o.position.y + v.e.height * 1.12 + 0.15, o.position.z);
+      v.mark.quaternion.copy(this.camera.quaternion);
+      const s = u.ms > 300 ? 1.25 - Math.min(0.25, k * 2) + Math.sin(k * 30) * 0.05 : Math.sin(Math.PI * k) * 1.5;
+      v.mark.scale.setScalar(s);
+    }
+    const w = this.world!, t = w.alive(w.player.lock);
+    this.lockMark.visible = !!t && !this.cinematic;
+    if (t) { const o = this.enemies.get(t.id); const at = (o?.c?.root ?? o?.dummy)?.position; if (at) this.lockMark.position.set(at.x, at.y + t.height * 0.58, at.z); this.lockMark.quaternion.copy(this.camera.quaternion); this.lockMark.scale.setScalar(clamp(this.camera.position.distanceTo(this.lockMark.position) / 6, 0.7, 2.2)); }
+  }
+  private updateCamera(dt: number, look: { x: number; y: number }) {
+    const w = this.world!, p = w.player, target = w.alive(p.lock), h = this.hero!.root.position;
+    if (this.cinematic) {
+      const e = w.enemies.find((x) => x.id === this.cinematic!.id);
+      if (!e || this.time > this.cinematic.until) this.cinematic = null;
+      else {
+        const k = 1 - (this.cinematic.until - this.time) / 3.4, a = e.yaw + 0.5 - k * 0.5;
+        this.camera.position.set(e.pos.x + Math.sin(a) * (4.6 - k), e.pos.y + 1.1 + k * 0.9, e.pos.z + Math.cos(a) * (4.6 - k));
+        this.camera.lookAt(e.pos.x, e.pos.y + 1.9, e.pos.z);
+        this.yaw = yawTo(p.pos, e.pos);
+        return;
+      }
+    }
+    this.yaw -= look.x; this.pitch = clamp(this.pitch + look.y, -0.45, 1.15);
+    const boss = !!target?.def.boss;
+    if (target) {
+      const want = yawTo(h, target.pos), k = 1 - Math.exp(-dt * 7);
+      this.yaw += angleDiff(this.yaw, want) * k;
+      this.pitch += ((boss ? 0.3 : 0.38) - this.pitch) * k * 0.6;
+    }
+    const soft = 1 - Math.exp(-dt * 4);
+    this.lift += ((boss ? 0.6 : target ? 0.25 : 0) - this.lift) * soft; this.away += ((boss ? 1.2 : target ? 0.4 : 0) - this.away) * soft;
+    const f = 1 - Math.exp(-dt * 16);
+    this.focus.x += (h.x - this.focus.x) * f; this.focus.z += (h.z - this.focus.z) * f; this.focus.y += (h.y + 1.75 + this.lift - this.focus.y) * f;
+    const cp = Math.cos(this.pitch), dir = { x: -Math.sin(this.yaw) * cp, y: Math.sin(this.pitch), z: -Math.cos(this.yaw) * cp };
+    // Aproximação imediata contra parede; o retorno leva cerca de 300 ms.
+    const free = Math.max(0.6, w.physics.cameraDistance({ x: this.focus.x, y: this.focus.y, z: this.focus.z }, dir, 5.2 + this.away));
+    this.dist = free < this.dist ? free : this.dist + (free - this.dist) * (1 - Math.exp(-dt * 9));
+    this.camera.position.set(this.focus.x + dir.x * this.dist, this.focus.y + dir.y * this.dist, this.focus.z + dir.z * this.dist);
+    this.camera.lookAt(this.focus);
+    this.hero!.root.visible = this.dist > 0.95;
+    this.shake = Math.max(0, this.shake - dt * 2.6);
+    const s = this.shake * this.shake * 0.35 * settings.value.shake;
+    if (s > 0.0005) { this.camera.position.x += (Math.random() - 0.5) * s; this.camera.position.y += (Math.random() - 0.5) * s; this.camera.position.z += (Math.random() - 0.5) * s; }
+  }
+  private updateLights() {
+    const p = this.world!.player.pos;
+    this.sun.position.set(p.x + 5, p.y + 17, p.z - 6); this.sun.target.position.set(p.x, p.y, p.z);
+    const n = [1, 2, 4][this.quality]!;
+    const near = this.level!.torches.filter((t) => t.flame.visible).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z));
+    this.lamps.forEach((l, i) => {
+      const t = near[i];
+      if (!t || i >= n) { l.intensity = 0; return; }
+      l.position.copy(t.flame.position); l.color.set(t.flame.userData.cold ? '#8fd0ff' : '#ffb566');
+      l.intensity = 14 * clamp(1.4 - Math.hypot(t.x - p.x, t.z - p.z) / 11, 0, 1);
+    });
+  }
+  /** Posição na tela, para a interface; null se estiver atrás da câmera. */
+  project(pos: V3, up = 0): { x: number; y: number } | null {
+    const v = new Vector3(pos.x, pos.y + up, pos.z).project(this.camera);
+    return v.z > 1 ? null : { x: (v.x * 0.5 + 0.5) * innerWidth, y: (-v.y * 0.5 + 0.5) * innerHeight };
+  }
+}

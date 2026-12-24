@@ -19,7 +19,7 @@ function duel(kind: string, gap = 1.6, cls: ClassId = 'espadachim', gift = 'mao_
   run(w, STEP);
   return { w, p, e };
 }
-function force(w: World, e: ReturnType<typeof duel>['e'], id: string) {
+function force(e: ReturnType<typeof duel>['e'], id: string) {
   const move = e.def.moves.find((m) => m.id === id)!;
   e.run = { move, steps: move.steps, step: 0, t: 0, hit: false, fired: false };
   e.state = 'attack';
@@ -136,7 +136,7 @@ describe('ataque', () => {
     boss.pos = { x: pillar.pos.x, y: pillar.pos.y, z: pillar.pos.z + 3 };
     boss.yaw = Math.PI; boss.aware = true; w.bossActive = boss;
     w.player.pos = { x: pillar.pos.x, y: pillar.pos.y, z: pillar.pos.z - 2 };
-    force(w, boss, 'corrente');
+    force(boss, 'corrente');
     run(w, 1100);
     expect(boss.state).toBe('stuck');
     expect(w.props).not.toContain(pillar);

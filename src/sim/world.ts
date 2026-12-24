@@ -73,7 +73,7 @@ export class World {
     if (cp) {
       const r = this.level.rooms[cp.room]!, c = { x: (r.x0 + r.x1) / 2, z: (r.z0 + r.z1) / 2 };
       const a = dist2d(cp.pos, c) < 0.5 ? 0 : yawTo(cp.pos, c);
-      return { pos: { x: cp.pos.x + Math.sin(a) * 1.7, y: cp.pos.y, z: cp.pos.z + Math.cos(a) * 1.7 }, yaw: a };
+      return { pos: { x: cp.pos.x + Math.sin(a) * 1.7, y: cp.pos.y, z: cp.pos.z + Math.cos(a) * 1.7 }, yaw: a + Math.PI };
     }
     return { pos: inRoom(this.level.rooms[this.level.spawn]!, [0.3, 0.5]), yaw: 90 * DEG };
   }

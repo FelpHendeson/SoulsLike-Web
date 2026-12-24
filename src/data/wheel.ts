@@ -1,7 +1,11 @@
+import { CLASSES } from './classes';
 import type { ClassId, GiftDef, Rank } from './types';
 
 // Única fonte das chances. A tela da Roda lê daqui.
-export const CLASS_ODDS: Record<ClassId, number> = { espadachim: 22.5, mago: 22.5, assassino: 22.5, guardiao: 22.5, lamina: 5, ceifador: 5 };
+const drawable = Object.values(CLASSES).filter((c) => c.enabled);
+const totalWeight = drawable.reduce((a, c) => a + c.weight, 0);
+/** Em por cento, só entre as classes ligadas. */
+export const CLASS_ODDS = Object.fromEntries(drawable.map((c) => [c.id, (c.weight * 100) / totalWeight])) as Partial<Record<ClassId, number>>;
 export const RANK_ODDS: Record<Rank, number> = { C: 50, B: 30, A: 14, S: 5, SSS: 1 };
 export const RANKS: Rank[] = ['C', 'B', 'A', 'S', 'SSS'];
 export const RANK_NAMES: Record<Rank, string> = { C: 'Comum', B: 'Raro', A: 'Épico', S: 'Lendário', SSS: 'Único' };

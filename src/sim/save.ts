@@ -21,7 +21,7 @@ export const SaveSchema = z.object({
     threads: count,
     attrs,
     classId: classId.nullable(),
-    stages: z.partialRecord(classId, z.object({ stage: z.union([z.literal(1), z.literal(2), z.literal(3)]), branch: z.string().optional() })),
+    stages: z.partialRecord(classId, z.object({ stage: z.number().int().min(1).max(4), branch: z.string().optional() })),
     skills: z.array(z.string().nullable()).length(4),
     gift: z.string().nullable(),
   }),

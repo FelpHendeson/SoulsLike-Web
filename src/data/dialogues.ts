@@ -26,7 +26,7 @@ export const HINTS: Record<string, string> = {
   P2: 'Ataque com {light}. Segure {heavy} para um golpe pesado.',
   P3: 'Ele não viu você. Um golpe pelas costas é crítico.',
   P4: 'Acenda a Roca com {interact}. Ela cura, e os inimigos voltam.',
-  P5: 'Esquive com {dodge}. Aperte {guard} no instante do golpe para aparar.',
+  P5: 'Esquive com {dodge}. Use {guard} no instante do golpe para aparar.',
   P7: 'Trave a mira com {lock}. Os pilares param os virotes.',
   P9: 'Nem todo morto está morto.',
   P11: 'Losango vermelho: não dá para bloquear. Só esquivar.',

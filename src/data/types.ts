@@ -76,6 +76,8 @@ export interface FamilyDef {
 }
 
 export interface ClassDef {
+  /** Só as classes ligadas entram no sorteio; as chances se refazem pelo peso. */
+  enabled: boolean; weight: number;
   id: ClassId; name: string; energy: EnergyKind; rank: 'comum' | 'único';
   tagline: string; passive: { name: string; text: string };
   weapon: string; favored: Family[]; start: Partial<Record<Attr, number>>;
