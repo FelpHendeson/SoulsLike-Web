@@ -36,6 +36,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: roda-das-almas, path: "roda-das-almas.apk\nemulador" }
+  # Fica como rascunho, com as capturas do emulador, para alguém conferir antes de publicar.
   lancamento:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: apk
@@ -45,5 +46,5 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with: { name: roda-das-almas }
-      - run: gh release create "$GITHUB_REF_NAME" roda-das-almas.apk --repo "$GITHUB_REPOSITORY" --prerelease --title "Roda das Almas $GITHUB_REF_NAME" --notes "Prólogo até o primeiro chefe. Baixe o arquivo roda-das-almas.apk no Android e permita a instalação de fontes desconhecidas quando o sistema pedir."
+      - run: gh release create "$GITHUB_REF_NAME" roda-das-almas.apk emulador/*.png --repo "$GITHUB_REPOSITORY" --draft --prerelease --title "Roda das Almas $GITHUB_REF_NAME" --notes "Prólogo até o primeiro chefe. Baixe o arquivo roda-das-almas.apk no Android e permita a instalação de fontes desconhecidas quando o sistema pedir."
         env: { GH_TOKEN: "${{ github.token }}" }
