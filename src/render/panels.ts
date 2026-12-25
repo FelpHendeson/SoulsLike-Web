@@ -25,7 +25,7 @@ function build(i: number, look: Look): Shot {
   const sun = (c: string, k: number, x: number, y: number, z: number) => { const l = new DirectionalLight(c, k); l.position.set(x, y, z); scene.add(l); };
   const box = (w: number, h: number, d: number, c: string, x: number, y: number, z: number) => { const m = inked(new BoxGeometry(w, h, d), toon(c)); m.position.set(x, y, z); scene.add(m); return m; };
   const put = (c: Character, x: number, y: number, z: number, yaw: number) => { c.root.position.set(x, y, z); c.root.rotation.y = yaw; scene.add(c.root); cast.push(c); return c; };
-  const you = (scale = 1) => { const c = makeHero(null, null, look); c.root.scale.setScalar(scale); return c; };
+  const you = (scale = 1) => { const c = makeHero({ classId: null, armor: 'arm_trapos' }, null, look); c.root.scale.setScalar(scale); return c; };
   let lines: Shot['lines'], tone = '#17131F';
   switch (i) {
     case 1: {

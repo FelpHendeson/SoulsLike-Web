@@ -1,7 +1,8 @@
 import { Effects } from './effects';
 import { AmbientLight, Color, DirectionalLight, Fog, Group, Mesh, PerspectiveCamera, PointLight, Scene, Vector3, type WebGLRenderer } from 'three';
+import { WARDROBE } from '../data/wardrobe';
 import { clamp } from '../sim/math';
-import { dungeonMap, pieces } from './assets';
+import { dungeonMap, loadLate, pieces } from './assets';
 import { Character, makeHero } from './character';
 import { dungeonMaterial, setFinish } from './materials';
 
@@ -15,8 +16,8 @@ export const TAKES: Record<'heroi' | 'cravo', [Take, string][]> = {
   heroi: [['parado', 'Parado'], ['andar', 'Andar'], ['correr', 'Correr'], ['esquiva', 'Esquiva'], ['aparo', 'Aparo'], ['corte', 'Corte'], ['volta', 'Corte de volta'], ['cutelo', 'De cima'], ['pesado', 'Estocada'], ['apanhar', 'Apanhar'], ['morte', 'Morte']],
   cravo: [['parado', 'Parado'], ['andar', 'Andar'], ['machadada', 'Machadada'], ['varrida', 'Varrida'], ['corrente', 'Corrente'], ['provoca', 'Fase 2'], ['apanhar', 'Apanhar'], ['morte', 'Morte']],
 };
-export type Cast = 'descartado' | 'espadachim' | 'cravo' | 'duelo';
-export interface Setup { cast: Cast; take: Take; compare: boolean; soft: boolean; masked: boolean; camera: 'estudio' | 'jogo'; light: boolean; look: { skin: number; hair: number; cloth: number } }
+export type Cast = 'heroi' | 'evolucao' | 'cravo' | 'duelo';
+export interface Setup { cast: Cast; wear: number; take: Take; compare: boolean; soft: boolean; masked: boolean; camera: 'estudio' | 'jogo'; light: boolean; look: { skin: number; hair: number; cloth: number } }
 interface Actor { c: Character; boss: boolean; x: number; z: number; yaw: number }
 
 /** Estúdio de arte: os modelos novos e os antigos lado a lado, com a mesma câmera, a mesma luz e os mesmos golpes. */
@@ -44,11 +45,13 @@ export class Studio {
     for (let i = -3; i <= 3; i++) floor.add(this.piece(i % 2 ? 'wall' : 'wall_arched', stone, i * 4, -5));
     for (const x of [-6, 6]) floor.add(this.piece('pillar', stone, x, -3.4));
     this.scene.add(floor);
+    void loadLate().then(() => { this.built = ''; });
     this.raf = requestAnimationFrame(this.frame);
   }
   private piece(name: string, mat: ReturnType<typeof dungeonMaterial>, x: number, z: number) {
     const m = new Mesh(pieces.get(name)!, mat); m.position.set(x, 0, z); m.receiveShadow = true; return m;
   }
+  private hero(wear: number, old: boolean) { const { worn } = WARDROBE[wear]!; return makeHero(worn, worn.classId && 'espada', this.setup.look, old); }
   private boss(old: boolean, masked: boolean) {
     if (old) { const c = new Character('barbarian', 1.45, { cloth: '#4a2d35', skin: '#b9b3a6', hair: '#2b2630' }, /Hat/); c.hold('r', 'axe_2handed', 1.2); return c; }
     const c = new Character('cravo', 1.45, { skin: '#c99a7c', hair: '#2f2b38' });
@@ -57,17 +60,19 @@ export class Studio {
   }
   private build() {
     if (this.setup.take !== 'andar' && this.setup.take !== 'correr') for (const a of this.actors) if (a.c.life) a.c.life.drift = 0;
-    const s = this.setup, key = JSON.stringify([s.cast, s.compare, s.look]);
+    const s = this.setup, key = JSON.stringify([s.cast, s.wear, s.compare, s.look]);
     setFinish(s.soft);
     if (key !== this.built) {
       this.built = key;
       this.actors.forEach((a) => a.c.dispose()); this.actors = [];
       const add = (c: Character, boss: boolean, x: number, z = 0, yaw = 0) => { c.setRim(boss ? '#ff8f6b' : '#FFC24A', 0.8); this.scene.add(c.root); this.actors.push({ c, boss, x, z, yaw }); };
       if (s.cast === 'duelo') {
-        add(makeHero('espadachim', 'espada', s.look, false), false, 0, 1.7, Math.PI); add(this.boss(false, s.masked), true, 0, -1.7);
+        add(this.hero(s.wear, false), false, 0, 1.7, Math.PI); add(this.boss(false, s.masked), true, 0, -1.7);
         const g = new Character('knight', 1.1); g.hold('r', 'sword_1handed', 1.15); g.hold('l', 'shield_square', 1.1); for (const m of g.materials) { m.u.gray.value = 0.72; m.u.tint.value.set('#aebcd0'); } add(g, false, 2.6, -1.9, -0.5);
+      } else if (s.cast === 'evolucao') {
+        WARDROBE.forEach((_, i) => add(this.hero(i, false), false, (i - (WARDROBE.length - 1) / 2) * 1.12));
       } else {
-        const boss = s.cast === 'cravo', gap = boss ? 1.75 : 0.95, make = (old: boolean) => (boss ? this.boss(old, s.masked) : makeHero(s.cast === 'espadachim' ? 'espadachim' : null, s.cast === 'espadachim' ? 'espada' : null, s.look, old));
+        const boss = s.cast === 'cravo', gap = boss ? 1.75 : 0.95, make = (old: boolean) => (boss ? this.boss(old, s.masked) : this.hero(s.wear, old));
         add(make(false), boss, s.compare ? -gap : 0); if (s.compare) add(make(true), boss, gap);
       }
     }
@@ -131,7 +136,7 @@ export class Studio {
       look.y = 1.75 + (boss ? 0.6 : 0); look.z = s.cast === 'duelo' ? 1.7 : 0;
       this.camera.position.set(look.x + Math.sin(a) * d * Math.cos(p), look.y + Math.sin(p) * d, look.z + Math.cos(a) * d * Math.cos(p));
     } else {
-      this.camera.fov = 32; const wide = s.compare || s.cast === 'duelo' ? (boss ? 3.3 : 1.75) : boss ? 1.9 : 0.95, tan = Math.tan((16 * Math.PI) / 180);
+      this.camera.fov = 32; const wide = s.cast === 'evolucao' ? 3.35 : s.compare || s.cast === 'duelo' ? (boss ? 3.3 : 1.75) : boss ? 1.9 : 0.95, tan = Math.tan((16 * Math.PI) / 180);
       const d = Math.max((boss ? 1.75 : 1.18) / (tan * freeH), wide / (tan * this.camera.aspect * free)) / this.zoom;
       if (this.zoom > 1) look.y += (boss ? 0.95 : 0.62) * clamp((this.zoom - 1) / 1.6, 0, 1);
       const a = s.cast === 'duelo' ? this.yaw : 0; this.camera.position.set(Math.sin(a) * d, look.y + 0.35, Math.cos(a) * d);

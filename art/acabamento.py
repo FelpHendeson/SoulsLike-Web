@@ -6,7 +6,12 @@ import bpy
 import numpy as np
 from base import BI, BONES, PARENT
 from pecas import Part, fan, merge, neighbours, normals, smooth, unit
-from pintura import PAINT
+from pintura import PAINT, strands
+
+
+# Grupos que o jogo liga e desliga; a ordem é a mesma de scripts/build-art.mjs.
+GRUPOS = ['corpo', 'franja', 'mascara', 'cinto', 'faixa', 'bainha1', 'bainha2', 'aura', 'vento']
+def grupo(p): return getattr(p, 'grupo', None) or (p.tag if p.tag in ('franja', 'mascara') else 'corpo')
 
 
 def hexrgb(h): return np.array([int(h[i:i + 2], 16) for i in (1, 3, 5)]) / 255
@@ -39,13 +44,15 @@ def finish(parts, name, out, size=1024, samples=24, ao_dist=.16, nodes=None, rig
         t, n = crease(p, 38 if p.flat else 66); P.append(p.v); T.append(t + vert); N.append(n); own += [k] * len(t); C.append(convexity(p)); vert += len(p.v)
     P, T, N, own, C = np.concatenate(P), np.concatenate(T), np.concatenate(N), np.array(own), np.concatenate(C)
     A, B_, E = (np.concatenate([getattr(p, x) for p in parts]) for x in 'abe')
-    # A máscara e a franja saem de cena ao assar: elas trocam de lugar na fase 2 e não podem sujar o rosto.
-    loose = np.concatenate([np.full(len(p.v), p.tag in ('mascara', 'franja')) for p in parts]); PB = P + np.where(loose[:, None], [0, 20.0, 0], 0)
+    # O que o jogo troca sai de cena ao assar: a sombra da máscara ou da faixa não pode ficar no corpo quando ela some.
+    far = np.concatenate([np.full(len(p.v), {'corpo': 0, 'cinto': 0, 'mascara': 1, 'franja': 1}.get(grupo(p), GRUPOS.index(grupo(p)))) for p in parts]); PB = P + far[:, None] * np.array([0, 20.0, 0])
     # --- UV ---
     for o in list(bpy.data.objects): bpy.data.objects.remove(o)
     me = bpy.data.meshes.new(name); me.from_pydata([(x, -z, y) for x, y, z in PB], [], [tuple(map(int, t)) for t in T]); me.validate(clean_customdata=False); assert len(me.polygons) == len(T), (len(me.polygons), len(T))
     o = bpy.data.objects.new(name, me); bpy.context.scene.collection.objects.link(o); bpy.context.view_layer.objects.active = o; o.select_set(True)
-    me.uv_layers.new(name='uv'); bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT')
+    # As mechas dividem quatro faixas pintadas à parte; o resto do atlas fica para rosto e roupa.
+    lockT = np.array([getattr(p, 'fita', None) is not None for p in parts])[own]; strip = 64 / size if lockT.any() else 0.0
+    me.uv_layers.new(name='uv'); me.polygons.foreach_set('select', ~lockT); bpy.context.tool_settings.mesh_select_mode = (False, False, True); bpy.ops.object.mode_set(mode='EDIT')
     bpy.ops.uv.smart_project(angle_limit=math.radians(62), island_margin=0, area_weight=.3, correct_aspect=False, scale_to_bounds=False)
     bpy.ops.object.mode_set(mode='OBJECT')
     uv = np.zeros(len(T) * 6); me.uv_layers['uv'].data.foreach_get('uv', uv); uv = uv.reshape(-1, 3, 2)
@@ -56,7 +63,7 @@ def finish(parts, name, out, size=1024, samples=24, ao_dist=.16, nodes=None, rig
     if face_uv.any():
         for k in np.where(face_uv)[0]: ix = own == k; w[ix] = parts[k].uvf(P[T[ix]].mean(1))
     # Uma ilha tem um peso só: usa a média dos triângulos ligados por UV igual.
-    key = {}; par = list(range(len(T)))
+    w[lockT] = 0; key = {}; par = list(range(len(T)))
     def root(i):
         while par[i] != i: par[i] = par[par[i]]; i = par[i]
         return i
@@ -67,9 +74,13 @@ def finish(parts, name, out, size=1024, samples=24, ao_dist=.16, nodes=None, rig
             else: key[e] = i
     isl = np.array([root(i) for i in range(len(T))]); ws = {r: w[isl == r].mean() for r in np.unique(isl)}
     uv *= np.array([ws[r] for r in isl])[:, None, None] * base
-    me.uv_layers['uv'].data.foreach_set('uv', uv.ravel()); bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.select_all(action='SELECT')
+    me.uv_layers['uv'].data.foreach_set('uv', uv.ravel()); me.polygons.foreach_set('select', ~lockT); bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.uv.select_all(action='SELECT')
     bpy.ops.uv.pack_islands(rotate=True, scale=True, margin_method='FRACTION', margin=2.5 / size, shape_method='CONCAVE'); bpy.ops.object.mode_set(mode='OBJECT')
-    uv = np.zeros(len(T) * 6); me.uv_layers['uv'].data.foreach_get('uv', uv); uv = uv.reshape(-1, 3, 2)
+    uv = np.zeros(len(T) * 6); me.uv_layers['uv'].data.foreach_get('uv', uv); uv = uv.reshape(-1, 3, 2); uv[~lockT, :, 0] *= 1 - strip
+    if strip:
+        fita = np.concatenate([getattr(p, 'fita', np.zeros((len(p.v), 2))) if getattr(p, 'fita', None) is not None else np.zeros((len(p.v), 2)) for p in parts]); f_ = fita[T]; k_ = (own * 7 % 4)[:, None]
+        uv = np.where(lockT[:, None, None], np.stack([1 - strip + strip * (.10 + .80 * f_[:, :, 0]), (k_ + .03 + .94 * f_[:, :, 1]) / 4], 2), uv)
+    me.uv_layers['uv'].data.foreach_set('uv', uv.ravel())
     # --- Oclusão ---
     s = bpy.context.scene; s.render.engine = 'CYCLES'; s.cycles.samples = samples; s.cycles.device = 'CPU'
     if not s.world: s.world = bpy.data.worlds.new('w')
@@ -81,7 +92,7 @@ def finish(parts, name, out, size=1024, samples=24, ao_dist=.16, nodes=None, rig
     tid = -np.ones((size, size), int); bary = np.zeros((size, size, 3))
     q = uv * size - .5
     for grow in (1.2, 0):
-        for i in range(len(T)):
+        for i in np.where(~lockT)[0]:
             a, b, c = q[i]; lo = np.floor(q[i].min(0) - grow).astype(int).clip(0, size - 1); hi = np.ceil(q[i].max(0) + grow).astype(int).clip(0, size - 1)
             X, Y = np.meshgrid(np.arange(lo[0], hi[0] + 1), np.arange(lo[1], hi[1] + 1)); den = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1])
             if abs(den) < 1e-9: continue
@@ -106,6 +117,7 @@ def finish(parts, name, out, size=1024, samples=24, ao_dist=.16, nodes=None, rig
         for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0)): r = np.roll(have, (dy, dx), (0, 1)); s_ += np.roll(tex, (dy, dx), (0, 1)) * r[:, :, None]; n_ += r
         new = ~have & (n_ > 0); tex[new] = (s_[new] / n_[new][:, None]); have |= new
     tex[~have] = col.mean(0)
+    if strip: n_ = round(strip * size); tex[:, -n_:] = strands(n_, size)
     from PIL import Image
     png = f'{out}/{name}.png'; Image.fromarray((tex[::-1] * 255).round().astype(np.uint8)).save(png)
     # --- Vértices finais: divide só onde UV ou normal mudam ---
@@ -115,7 +127,7 @@ def finish(parts, name, out, size=1024, samples=24, ao_dist=.16, nodes=None, rig
     pid = np.concatenate([np.full(len(p.v), k) for k, p in enumerate(parts)])[src]
     zone = {'pele': (1, 0, 0), 'cabelo': (0, 1, 0), 'pano': (0, 0, 1)}
     mask = np.array([zone.get(ZONE.get(p.mat, ''), (0, 0, 0)) for p in parts], float)[pid]
-    line = np.concatenate([p.line * np.ones(len(p.v)) for p in parts])[src]; alt = np.array([1.0 if p.tag == 'mascara' else .5 if p.tag == 'franja' else 0.0 for p in parts])[pid]
+    line = np.concatenate([p.line * np.ones(len(p.v)) for p in parts])[src]; alt = np.array([GRUPOS.index(grupo(p)) / 255 for p in parts])[pid]
     uvf = uu[first].copy(); uvf[:, 1] = 1 - uvf[:, 1]
     # Sem emendas: uma normal por posição para o contorno.
     sm = np.zeros_like(P); np.add.at(sm, vi, nn); sm = unit(sm)[src]
@@ -129,7 +141,7 @@ def finish(parts, name, out, size=1024, samples=24, ao_dist=.16, nodes=None, rig
     return P, T, uv, png
 
 
-ZONE = {'pele': 'pele', 'cabelo': 'cabelo', 'sobrancelha': 'cabelo', 'pano': 'pano', 'pano_aba': 'pano'}
+ZONE = {'pele': 'pele', 'cabelo': 'cabelo', 'sobrancelha': 'cabelo', 'pano': 'pano', 'pano_aba': 'pano', 'calca_trapo': 'pano', 'camisa': 'pano', 'capa': 'pano'}
 
 
 def write_glb(path, name, attrs, index, png, nodes):

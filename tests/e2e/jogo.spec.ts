@@ -140,7 +140,7 @@ test.describe('celular', () => {
     const errors = await boot(page);
     await page.getByText('Nova história').first().tap();
     const pic = page.locator('.pic canvas');
-    const shot = () => pic.evaluate((c: HTMLCanvasElement) => { const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data; let warm = 0; for (let y = 200; y < 300; y++) for (let x = 180; x < 300; x++) { const i = (y * c.width + x) * 4; if (d[i]! > d[i + 2]! + 40) warm++; } return warm; });
+    const shot = () => pic.evaluate((c: HTMLCanvasElement) => { const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data; let warm = 0; for (let y = 140; y < 205; y++) for (let x = 200; x < 280; x++) { const i = (y * c.width + x) * 4; if (d[i]! > d[i + 2]! + 40) warm++; } return warm; });
     await page.waitForTimeout(300);
     const front = await shot();
     const b = (await pic.boundingBox())!, cdp = await page.context().newCDPSession(page);
@@ -174,7 +174,7 @@ test.describe('celular', () => {
 test('estúdio de arte mostra cada modelo e volta ao título', async ({ page }) => {
   const errors = await boot(page);
   await page.getByRole('button', { name: 'Estúdio de arte' }).click();
-  for (const who of ['Descartado', 'Cravo', 'Duelo', 'Espadachim']) { await page.getByRole('button', { name: who, exact: true }).click(); await expect(page.locator('.studio .small')).toContainText(/[1-9]\d* chamadas/); }
+  for (const who of ['Evolução', 'Cravo', 'Duelo', 'Herói', 'Couro de Guarda', 'III, traje completo']) { await page.getByRole('button', { name: who, exact: true }).click(); await expect(page.locator('.studio .small')).toContainText(/[1-9]\d* chamadas/); }
   await page.getByRole('button', { name: 'B: suave' }).click();
   await page.getByRole('button', { name: 'Voltar' }).click();
   await page.waitForSelector('.slotrow');
@@ -192,10 +192,29 @@ test('a máscara de Cravo cai na fase 2 e o visual troca durante a luta', async 
     e.hp = e.def.hp * 0.5; e.state = 'chase'; __game.step(600);
     return { before, old, after: state(), phase: e.phase };
   });
-  expect(seen.before).toMatchObject({ hero: 'espadachim', boss: 'cravo', mask: true });
+  expect(seen.before).toMatchObject({ hero: 'descartado', boss: 'cravo', mask: true });
   expect(seen.old).toMatchObject({ hero: 'rogue', boss: 'barbarian' });
   expect(seen.phase).toBe(2);
   expect(seen.after).toMatchObject({ boss: 'cravo', mask: false });
+  expect(errors).toEqual([]);
+});
+
+test('trocar de armadura muda a roupa do boneco e o save guarda', async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  const errors = await boot(page);
+  await page.evaluate(async () => { await __game.quick('espadachim'); __game.step(100); __game.game.world.grant([{ type: 'armor', id: 'arm_guarda' }], false, __game.game.world.player.pos); __game.state.open('character'); });
+  const look = () => page.evaluate(() => { const g = __game.game; return { model: g.view.hero.model, pieces: g.view.hero.pieces, armor: g.save.equipped.armor, def: g.world.stats.def, covered: g.covered }; });
+  const before = await look();
+  expect(before).toMatchObject({ model: 'descartado', pieces: ['faixa', 'bainha1'], armor: 'arm_trapos' });
+  await page.getByRole('tab', { name: 'Equipamento' }).click();
+  await expect(page.locator('.wear canvas')).toBeVisible();
+  expect((await look()).covered).toBe(true);
+  await page.getByRole('button', { name: /Couro de Guarda/ }).click();
+  const after = await look();
+  expect(after).toMatchObject({ model: 'guarda', pieces: ['faixa', 'bainha1'], armor: 'arm_guarda' });
+  expect(after.def).toBe(before.def + 4);
+  await page.getByRole('tab', { name: 'Atributos' }).click();
+  expect((await look()).covered).toBe(false);
   expect(errors).toEqual([]);
 });
 

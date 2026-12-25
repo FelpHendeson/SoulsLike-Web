@@ -12,8 +12,8 @@ declare global { interface Window { __ASSETS?: Record<string, string> } }
 
 export type Model = 'knight' | 'barbarian' | 'mage' | 'rogue' | 'rogue_hooded' | 'skeleton_minion' | 'skeleton_rogue' | Sculpted;
 /** Personagens modelados para o jogo (pasta art/), de proporção adulta. */
-export type Sculpted = 'descartado' | 'espadachim' | 'cravo';
-const SCULPTED: Sculpted[] = ['descartado', 'espadachim', 'cravo'];
+export type Sculpted = 'descartado' | 'guarda' | 'espadachim' | 'cravo';
+const SCULPTED: Sculpted[] = ['descartado', 'guarda', 'espadachim', 'cravo'];
 export const isSculpted = (m: Model): m is Sculpted => (SCULPTED as Model[]).includes(m);
 const MODELS: Model[] = ['knight', 'barbarian', 'mage', 'rogue', 'rogue_hooded', 'skeleton_minion', 'skeleton_rogue'];
 export interface Palette { skin?: string; hair?: string; cloth?: string }
@@ -34,7 +34,7 @@ async function load(name: string): Promise<GLTF> {
 }
 
 export async function loadAssets(onProgress: (done: number, total: number) => void) {
-  const files = [...MODELS, ...SCULPTED].map((m) => `${m}.glb`).concat('anims.glb', 'dungeon.glb', 'weapons.glb', 'armas.glb');
+  const early = SCULPTED.filter((m) => m !== LATE), files = [...MODELS, ...early].map((m) => `${m}.glb`).concat('anims.glb', 'dungeon.glb', 'weapons.glb', 'armas.glb');
   let done = 0;
   const [dungeon, arms, newArms, anims, ...models] = await Promise.all([...files.slice(-3), 'anims.glb', ...files.slice(0, -4)].map(async (f) => {
     const g = await load(f);
@@ -42,7 +42,7 @@ export async function loadAssets(onProgress: (done: number, total: number) => vo
     return g;
   }));
   for (const c of anims!.animations) clips.set(c.name, c);
-  models.splice(MODELS.length).forEach((g, i) => sculpted.set(SCULPTED[i]!, sculpt(g!.scene)));
+  models.splice(MODELS.length).forEach((g, i) => sculpted.set(early[i]!, sculpt(g!.scene)));
   source = readSkeleton(anims!.scene, sculpted.get('cravo')!.names);
   models.forEach((g, i) => {
     let map: Texture | null = null;
@@ -58,6 +58,11 @@ export async function loadAssets(onProgress: (done: number, total: number) => vo
     weapons.set(node.name, { geo, map: crisp(firstMap(node)), art: true });
   }
 }
+/** O traje do estágio III só é baixado quando alguém o veste; até lá vale a roupa do estágio anterior. */
+const LATE: Sculpted = 'espadachim';
+export const isLoaded = (m: Model) => !isSculpted(m) || sculpted.has(m);
+let late: Promise<void> | null = null;
+export const loadLate = () => (late ??= load(`${LATE}.glb`).then((g) => { sculpted.set(LATE, sculpt(g.scene)); }).catch(() => { late = null; }));
 function crisp(t: Texture) { t.colorSpace = SRGBColorSpace; t.magFilter = LinearFilter; t.anisotropy = 2; return t; }
 function firstMap(o: Object3D): Texture {
   let map: Texture | null = null;
@@ -101,8 +106,8 @@ export function smoothNormals(g: BufferGeometry): BufferGeometry {
 
 export interface Rig {
   root: Group; mesh: SkinnedMesh; outline: SkinnedMesh; bones: Record<string, Bone>; mat: CharacterMaterial;
-  /** Só nos modelos novos: troca entre a malha inteira e a leve, com ou sem a máscara. */
-  shape?: (light: boolean, masked: boolean) => void;
+  /** Só nos modelos novos: malha inteira ou leve, e quais peças aparecem. */
+  shape?: (light: boolean, pieces: string[]) => void;
 }
 const cache = new Map<string, { geo: BufferGeometry; inverses: Matrix4[]; names: string[] }>();
 
@@ -244,9 +249,9 @@ function joinIndex(...list: (BufferAttribute | undefined)[]) {
   for (const a of all) { out.set(a.array as Uint16Array, k); k += a.count; }
   return new BufferAttribute(out, 1);
 }
-function variant(model: Sculpted, light: boolean, masked: boolean): BufferAttribute {
-  const s = sculpted.get(model)!, key = `=${light}|${masked}`, end = light ? '_leve' : '';
-  return (s.index[key] ??= joinIndex(s.index[`corpo${end}`], s.index[(masked && s.index.mascara ? 'mascara' : 'franja') + end]));
+function variant(model: Sculpted, light: boolean, pieces: string[]): BufferAttribute {
+  const s = sculpted.get(model)!, key = `=${light}|${pieces}`, end = light ? '_leve' : '';
+  return (s.index[key] ??= joinIndex(...['corpo', ...pieces].map((p) => s.index[p + end])));
 }
 function makeSculpted(model: Sculpted, palette: Palette): Rig {
   const s = sculpted.get(model)!, src = s.root.clone(true), byName: Record<string, Bone> = {};
@@ -271,8 +276,8 @@ function makeSculpted(model: Sculpted, palette: Palette): Rig {
   const geo = share(), mesh = new SkinnedMesh(geo, mat), outline = new SkinnedMesh(geo, inkMaterial);
   for (const m of [mesh, outline]) { m.bind(skeleton, new Matrix4()); m.frustumCulled = false; }
   mesh.castShadow = true; mesh.receiveShadow = true;
-  const root = new Group(), shape = (light: boolean, masked: boolean) => { geo.setIndex(variant(model, light, masked)); };
-  shape(false, true);
+  const root = new Group(), shape = (light: boolean, pieces: string[]) => { geo.setIndex(variant(model, light, pieces)); };
+  shape(false, []);
   root.add(src); src.add(mesh, outline);
   return { root, mesh, outline, bones: byName, mat, shape };
 }
@@ -293,13 +298,15 @@ function carryFor(model: Model, name: string): Carry | undefined {
   const boss = model === 'cravo', clip = clips.get(boss ? '2H_Melee_Idle' : 'Idle');
   return clip && { clip, l: boss ? 0.92 : 0, r: boss ? 0.92 : 0.6 };
 }
+export const SWORD_GUARD = 'Guarda';
 /** Clipe para o corpo do modelo: o original na KayKit, adaptado uma vez nos novos. */
 export function clipFor(model: Model, name: string): AnimationClip | undefined {
-  const clip = clips.get(name);
+  // Sem escudo, o herói apara com a espada nas duas mãos: a base de duas mãos com pegada curta.
+  const swordGuard = name === SWORD_GUARD, clip = clips.get(swordGuard ? '2H_Melee_Idle' : name);
   if (!clip || !isSculpted(model)) return clip;
   const s = sculpted.get(model)!;
   let made = s.clips.get(name);
-  if (!made) s.clips.set(name, (made = retarget(clip, source, s.skeleton, carryFor(model, name))));
+  if (!made) s.clips.set(name, (made = retarget(clip, source, s.skeleton, carryFor(model, name), swordGuard ? -0.095 : undefined)));
   return made;
 }
 

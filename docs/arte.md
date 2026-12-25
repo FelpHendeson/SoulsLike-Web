@@ -6,7 +6,7 @@ Etapa atual: pilotos do Descartado, do Espadachim e do Cravo. Os outros personag
 
 | Arquivo | Fonte | Licença |
 | --- | --- | --- |
-| `descartado.glb`, `espadachim.glb`, `cravo.glb` | Roupa, cabelo, armadura e pintura feitos em `art/`, sobre a malha humana e as variações de corpo do MakeHuman (commit `a8bc2d54`) | CC0 |
+| `descartado.glb` (Trapos), `guarda.glb` (Couro de Guarda), `espadachim.glb` (traje do estágio III), `cravo.glb` | Roupa, cabelo, armadura e pintura feitos em `art/`, sobre a malha humana e as variações de corpo do MakeHuman (commit `a8bc2d54`) | CC0 |
 | `armas.glb` | Feitas em `art/armas.py` | Do projeto |
 | Animações | Clipes da KayKit, adaptados ao abrir o jogo por `src/render/retarget.ts` | CC0 |
 
@@ -16,25 +16,42 @@ Nenhum serviço pago nem gerador de imagem entrou no processo.
 
 | Modelo | Triângulos | Malha leve | Texturas | Arquivo |
 | --- | --- | --- | --- | --- |
-| Descartado | 15.999 | 6.726 | 1 | 0,70 MB |
-| Espadachim | 16.000 | 8.517 | 1 | 0,87 MB |
-| Cravo, corpo | 18.964 | 9.896 | 1 | 1,16 MB com tudo |
-| Cravo, franja que aparece sem a máscara | 1.610 | 774 | a mesma | |
-| Cravo, máscara | 1.424 | 684 | a mesma | |
-| Espada e machado | 732 e 1.168 | | 1 cada | 0,17 MB |
+| Trapos da Cerimônia, sem classe | 14.177 | cerca de 6.500 | 1 | 0,86 MB com as peças de classe |
+| Couro de Guarda, vestido no estágio II | 15.997 | cerca de 8.200 | 1 | 0,92 MB com as peças de classe |
+| Espadachim, estágio III | 15.999 | 9.200 | 1 | 0,88 MB, baixado só ao vestir |
+| Cravo, corpo | 20.443 | 9.900 | 1 | 1,16 MB com tudo |
+| Cravo, franja que aparece sem a máscara | 1.556 | 770 | a mesma | |
+| Cravo, máscara | 1.552 | 690 | a mesma | |
+| Duas espadas e machado | cerca de 700 e 1.168 | | 1 cada | 0,21 MB |
 
 As malhas usam os 23 ossos e os nomes da KayKit, sem clipe novo, e mais alguns só de balanço (pálpebras, mechas, abas, chaves e correntes), que os clipes não conhecem. A malha leve entra na qualidade baixa.
 
 | Cena | Chamadas antes | Agora | Triângulos antes | Agora |
 | --- | --- | --- | --- | --- |
-| Poço, computador | 86 | 86 | 114.575 | 150.830 |
-| Cravo, computador | 52 | 47 | 89.360 | 177.492 |
-| Poço, celular 844×390 | 71 | 71 | 111.924 | 121.128 |
-| Cravo, celular 844×390 | 38 | 34 | 86.303 | 110.863 |
+| Poço, computador | 86 | 86 | 114.575 | 146.915 |
+| Cravo, computador | 52 | 47 | 89.360 | 178.398 |
+| Poço, celular 844×390 | 71 | 71 | 111.924 | 117.988 |
+| Cravo, celular 844×390 | 38 | 34 | 86.303 | 107.497 |
 
-Em luta, com faíscas, labaredas e cacos na tela, o computador chegou a 94 chamadas e 213.513 triângulos.
+Em luta, com faíscas, labaredas e cacos na tela, o computador chegou a 94 chamadas e 208.296 triângulos.
 
 O teto para celular é de 150 chamadas e 250 mil triângulos. Os quadros por segundo em aparelho real ainda não foram medidos: o ambiente de desenvolvimento desenha por software.
+
+O primeiro download soma 11,5 MB.
+
+## Roupas e evolução
+
+Quem começa usa camisa rasgada, corda e pés enfaixados. A armadura veste o corpo inteiro e a classe põe peças por cima; no mesmo lugar, a peça da classe vence. `src/data/wardrobe.ts` decide o modelo e as peças a partir do que o save já guarda: armadura, classe, estágio, caminho e melhoria da arma. O save não mudou.
+
+Cada roupa é um arquivo com os mesmos vértices e várias listas de triângulos (`cinto`, `faixa`, `bainha1`, `bainha2`, `aura`, `vento`), então vestir ou tirar uma peça não aumenta as chamadas de desenho. O número do grupo vai em `_MASCARA.w`, na ordem de `GRUPOS`, em `art/acabamento.py`. Se um traje ainda não foi baixado, aparece o do estágio anterior.
+
+No jogo de hoje dá para ver Trapos, o Espadachim no estágio I e o Couro de Guarda, na sala P8. Os estágios II e III estão no Estúdio de arte, em "Roupa e evolução", porque a evolução de classe ainda não existe no jogo. A espada de recruta é lisa e ganha gravação acesa a partir de +4.
+
+![Do começo ao estágio III](img/evolucao-espadachim.jpg)
+
+## Postura
+
+Parado e andando, os braços pendem ao lado do corpo e a espada fica baixa. Correndo, os cotovelos fecham. Sem escudo, a defesa é com a espada nas duas mãos. Isso acontece ao adaptar os clipes; tempos, alcances e colisões continuam iguais.
 
 ## Pegada
 

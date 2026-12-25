@@ -1,4 +1,4 @@
-"""Descartado e Espadachim: a mesma pessoa, duas roupas."""
+"""O herói: a mesma pessoa em cada roupa. As peças da classe vão no mesmo arquivo, em grupos que o jogo liga e desliga."""
 import math
 import numpy as np
 import base
@@ -10,8 +10,8 @@ TARGETS = {
     'macrodetails/caucasian-male-young': .45, 'macrodetails/asian-male-young': .55,
     'macrodetails/universal-male-young-averagemuscle-averageweight': .45, 'macrodetails/universal-male-young-maxmuscle-minweight': .55,
     'macrodetails/proportions/male-young-averagemuscle-averageweight-idealproportions': .9,
-    'chin/chin-width-decr': .55, 'chin/chin-prominent-incr': .3, 'chin/chin-bones-incr': .35, 'chin/chin-height-incr': .15, 'nose/nose-width1-decr': .4, 'nose/nose-width3-decr': .55, 'nose/nose-nostrils-width-decr': .4,
-    'nose/nose-point-width-decr': .5, 'nose/nose-scale-depth-incr': .2, 'eyes/{s}-eye-scale-incr': .85, 'eyes/{s}-eye-height1-incr': .5, 'eyes/{s}-eye-height2-incr': .7, 'eyes/{s}-eye-height3-incr': .5, 'eyes/{s}-eye-corner1-up': .25, 'mouth/mouth-scale-horiz-decr': .25, 'cheek/{s}-cheek-volume-decr': .5, 'cheek/{s}-cheek-bones-incr': .2, 'neck/neck-scale-horiz-decr': .3,
+    'chin/chin-width-decr': .8, 'chin/chin-prominent-incr': .3, 'chin/chin-bones-incr': .35, 'chin/chin-height-incr': .15, 'nose/nose-width1-decr': .4, 'nose/nose-width3-decr': .55, 'nose/nose-nostrils-width-decr': .4,
+    'nose/nose-point-width-decr': .5, 'nose/nose-scale-depth-incr': .2, 'eyes/{s}-eye-scale-incr': 1.0, 'eyes/{s}-eye-height1-incr': .5, 'eyes/{s}-eye-height2-incr': .7, 'eyes/{s}-eye-height3-incr': .5, 'eyes/{s}-eye-corner1-up': .6, 'mouth/mouth-scale-horiz-decr': .4, 'cheek/{s}-cheek-volume-decr': .5, 'cheek/{s}-cheek-bones-incr': .2, 'neck/neck-scale-horiz-decr': .3,
 }
 ARM = lambda s: ('upperarm' + s, 'lowerarm' + s, 'wrist' + s, 'hand' + s)
 LEG = lambda s: ('upperleg' + s, 'lowerleg' + s, 'foot' + s, 'toes' + s)
@@ -81,7 +81,7 @@ def hair(B, rng, style='curto', cap_gap=.010, n_scale=1.0):
         d = np.array([math.sin(az) * math.cos(el), math.sin(el), math.cos(az) * math.cos(el)]); q = scalp.ray(C + d * .4, -d, .5); return q if q is not None else C + d * .1
     long = style == 'longo'
     # az em graus: 0 = testa, 180 = nuca
-    layers = [(-22, 15, .070, .032, .05), (-6, 15, .085, .034, .08), (14, 17, .100, .034, .16), (34, 15, .115, .038, .20), (54, 13, .125, .044, .26), (72, 9, .125, .046, .26), (80, 5, .11, .05, .3)]
+    layers = [(-22, 13, .090, .040, .16), (-6, 12, .110, .044, .24), (14, 13, .130, .046, .34), (34, 12, .140, .050, .40), (54, 10, .145, .056, .44), (72, 7, .140, .058, .42), (80, 5, .12, .06, .4)]
     for li, (el, n, L, wd, fl) in enumerate(layers):
         for i in range(int(n * n_scale)):
             az = 360 / int(n * n_scale) * (i + .5 * (li % 2)) + rng.uniform(-7, 7); a180 = abs((az + 180) % 360 - 180)
@@ -101,7 +101,7 @@ def hair(B, rng, style='curto', cap_gap=.010, n_scale=1.0):
     for k in range(5):  # redemoinho
         t = k * 1.257 + .4; q, nn, _, _ = scalp.near(crown + np.array([math.sin(t), .0, math.cos(t)]) * .004); out.append(lock(scalp, q, np.array([math.sin(t), 0, math.cos(t)]), .085 * h, .046 * h, 'cabelo', gap=.020 * h, drop=.35, flick=.22, uv=.9, seg=5))
     # Franja: mechas grandes que abrem sobre a testa.
-    for az, ln, wd, bx in ((-54, .098, .030, -.5), (-38, .084, .034, -.35), (-22, .066, .034, .25), (-6, .058, .034, .45), (9, .082, .034, .50), (24, .070, .034, .15), (40, .086, .034, .35), (55, .100, .030, .5)):
+    for az, ln, wd, bx in ((-54, .098, .030, -.5), (-38, .084, .034, -.35), (-22, .054, .032, .25), (-6, .047, .031, .45), (9, .060, .031, .50), (24, .055, .032, .15), (40, .086, .034, .35), (55, .100, .030, .5)):
         p = at(math.radians(az), math.radians(47)); q, nn, _, _ = scalp.near(p); d = np.array([bx * .6, -.55, 1.0]); d = d - nn * (d @ nn)
         out.append(lock(scalp, q, d, ln * h * (1.0 if not long else .95 if abs(az) > 30 else .62), wd * h, 'cabelo', gap=.014 * h, drop=.75, flick=.13, bend=np.array([(bx if not long else math.copysign(.9, az)) * .55, 0, 0]), uv=1.0))
     for p in out[1:]:
@@ -198,11 +198,9 @@ def limb_folds(B, s, bones, spots, amp):
 
 
 def build(outfit, rng):
-    B = base.Body(TARGETS, 1.80); scale_head(B, 1.05); esp = outfit == 'espadachim'; B.relax('.L')
-    if esp: B.grip('.R', .0168)
-    else: B.relax('.R')
+    B = base.Body(TARGETS, 1.80); scale_head(B, 1.05); esp = outfit == 'espadachim'; rags = outfit == 'descartado'; B.relax('.L'); B.grip('.R', .0168)
     B.make_joints(); J = B.J
-    F = dict(iris=.0068, irisc='#4d5f86', look=0, irisy=-.0005, b0=.011, b1=.050, brow_up=.0215, arch=.0055, tilt=.0065, browt=.0036, browc=pintura.hx('#1c1720'), hollow=.45); face_landmarks(B, F)
+    F = dict(iris=.0084, irisc='#d08a24' if esp else '#5f7fb8', look=0, irisy=-.0004, b0=.0095, b1=.052, brow_up=.0190, arch=.0050, tilt=.0105, browt=.0056, browc=pintura.hx('#15111a'), hollow=.62, ember=esp); face_landmarks(B, F)
     if True: pintura.FACE['mark'] = [(J['hand.l'] + np.array([0.02, .035, .02]), .013)]
     P = []; X = np.array; full = Skin.of(body_part(B, 'body', 'pele')); neck = J['head']; w_y = J['spine'][1] + .005
     elbow = {s: J['lowerarm' + s] for s in ('.l', '.r')}; upd = {s: unit(J['lowerarm' + s] - J['upperarm' + s]) for s in elbow}; lod = {s: unit(J['wrist' + s] - J['lowerarm' + s]) for s in elbow}; ll = np.linalg.norm(J['wrist.l'] - J['lowerarm.l']); ul = np.linalg.norm(J['lowerarm.l'] - J['upperarm.l'])
@@ -210,29 +208,30 @@ def build(outfit, rng):
     # --- Pele: cabeça, colo e antebraços ---
     vneck = lambda p: .052 * smooth(1.30, 1.47, p[1]) + .004
     head = skin_part(B, lambda c, W: W[BI['head']] > .35 or (c[1] > 1.27 and abs(c[0]) < .10 and c[2] > .02) or (c[1] > neck[1] - .13 and abs(c[0]) < .10), 2900)
-    hands = skin_part(B, lambda c, W: max((c - elbow[s]) @ lod[s] / ll if W[BI['lowerarm' + s]] + W[BI['hand' + s]] + W[BI['wrist' + s]] > .5 else 0 for s in elbow) > (.12 if not esp else .22) or (not esp and c[0] < 0 and W[BI['upperarm.r']] + W[BI['lowerarm.r']] > .5 and (c - J['upperarm.r']) @ upd['.r'] > ul * .35), 1200 if esp else 1500); hands.line = .5 * np.ones(len(hands.v))
+    hands = skin_part(B, lambda c, W: max((c - elbow[s]) @ lod[s] / ll if W[BI['lowerarm' + s]] + W[BI['hand' + s]] + W[BI['wrist' + s]] > .5 else 0 for s in elbow) > (.12 if rags else .22 if esp else .55) or (rags and c[0] < 0 and W[BI['upperarm.r']] + W[BI['lowerarm.r']] > .5 and (c - J['upperarm.r']) @ upd['.r'] > -ul * .08) or (rags and np.linalg.norm(c - J['upperarm.r']) < .15), 1500 if rags else 1200); hands.line = .5 * np.ones(len(hands.v))
     head.tag = outfit; P += [head, hands] + eyes(B)
     # --- Camisa de linho ---
     def vopen(p): return 1.0 if p[2] < neck[2] - .02 or p[1] < 1.29 else abs(p[0]) - (.048 * smooth(1.29, 1.48, p[1]) + .001)
-    shirt = shell(B, lambda c, W: W[BI['head']] < .25 and (W[BI['chest']] + W[BI['spine']] + W[BI['hips']] > .5 and c[1] > w_y - .06 or arm_w(W, '.l') + arm_w(W, '.r') > .4), .010, 'linho', relaxes=7, drop=vopen, target=950,
-                  cuts=[(ARM('.l'), elbow['.l'] + lod['.l'] * ll * .26, lod['.l']), (ARM('.r'), elbow['.r'] + lod['.r'] * ll * (.26 if esp else -.35), lod['.r']), ((), X([0, neck[1] - .055, 0]), X([0, 1, -.35])), ((), X([0, w_y - .05, 0]), X([0, -1, 0]))],
-                  disp=lambda p: sum(limb_folds(B, s, ('upperarm', 'lowerarm'), [(.9, .22, 1), (.45, .2, .5)], .0035)(p) for s in elbow if (p[0] > .2) == (s == '.l') and abs(p[0]) > .2))
+    shirt = shell(B, lambda c, W: W[BI['head']] < .25 and (W[BI['chest']] + W[BI['spine']] + W[BI['hips']] > .5 and c[1] > w_y - .06 or arm_w(W, '.l') + arm_w(W, '.r') > .4), .010 if esp else .015, 'linho' if esp else 'linho_velho' if rags else 'camisa', relaxes=7, drop=vopen, target=950 if esp else 1500,
+                  cuts=[(ARM('.l'), elbow['.l'] + lod['.l'] * ll * (.26 if esp or rags else .66), lod['.l']), (ARM('.r'), elbow['.r'] + lod['.r'] * ll * (.26 if esp else -.35 if rags else .66), lod['.r'] + (X([.35, 0, .3]) if rags else 0)), ((), X([0, neck[1] - .055, 0]), X([0, 1, -.35])), ((), X([0, w_y - .05, 0]), X([0, -1, 0]))],
+                  disp=lambda p: sum(limb_folds(B, s, ('upperarm', 'lowerarm'), [(.9, .22, 1), (.45, .2, .5)], .0035 if esp else .0055)(p) for s in elbow if (p[0] > .2) == (s == '.l') and abs(p[0]) > .2) + (0 if esp else .0045 * math.sin(p[0] * 58 + math.sin(p[1] * 13) * 1.6 + (3 if p[2] < 0 else 0)) * (1 - smooth(1.16, 1.34, p[1])) * (abs(p[0]) < .2)))
     P.append(shirt); inner = Skin.of(shirt)
     for s in elbow:  # punho enrolado
-        if s == '.r' and not esp: continue
-        c = elbow[s] + lod[s] * ll * .20; pth, o = ring_on(inner, c, lod[s], 14, far=.14); r = np.linalg.norm(pth - pth.mean(0), axis=1).mean(); a, b, d = frame(lod[s]); m = pth.mean(0)
-        rr = [ellipse(m + d * z, a, b, r + g, r + g, 14) for z, g in ((-.022, -.002), (-.026, .008), (-.010, .013), (.004, .009), (.016, .014), (.032, .012), (.036, .001), (.028, -.006))]; q = loft(rr, 'linho', caps=(False, False)); q.e[:] = .2; q.W = full.weights(q.v); P.append(q)
+        if s == '.r' and rags: continue
+        c = elbow[s] + lod[s] * ll * (.20 if esp or rags else .62); pth, o = ring_on(inner, c, lod[s], 14, far=.14); r = np.linalg.norm(pth - pth.mean(0), axis=1).mean(); a, b, d = frame(lod[s]); m = pth.mean(0)
+        rr = [ellipse(m + d * z, a, b, r + g, r + g, 14) for z, g in ((-.022, -.002), (-.026, .008), (-.010, .013), (.004, .009), (.016, .014), (.032, .012), (.036, .001), (.028, -.006))]; q = loft(rr, shirt.mat, caps=(False, False)); q.e[:] = .2; q.W = full.weights(q.v); P.append(q)
     # --- Calça ---
     boot_t = .40; folds = {s: limb_folds(B, s, ('upperleg', 'lowerleg'), [(.05, .10, .7), (1.0, .16, 1.1), (1.28, .10, 1.3)], .0065) for s in elbow}
-    pants = shell(B, lambda c, W: c[1] < w_y + .05 and sum(W[BI[b]] for s in elbow for b in ('upperleg' + s, 'lowerleg' + s)) + W[BI['hips']] + W[BI['spine']] > .5, lambda p: .012 + .012 * smooth(J['lowerleg.l'][1] + .12, J['lowerleg.l'][1] - .12, p[1]) if False else .013 + .010 * smooth(.36, .42, p[1]) * (1 - smooth(J['lowerleg.l'][1] - .06, J['lowerleg.l'][1] + .14, p[1])) - .006 * (1 - smooth(.33, .38, p[1])), 'calca' if esp else 'calca_gasta', relaxes=8, target=950,
+    pants = shell(B, lambda c, W: c[1] < w_y + .05 and sum(W[BI[b]] for s in elbow for b in ('upperleg' + s, 'lowerleg' + s)) + W[BI['hips']] + W[BI['spine']] > .5, lambda p: .012 + .012 * smooth(J['lowerleg.l'][1] + .12, J['lowerleg.l'][1] - .12, p[1]) if False else .013 + .010 * smooth(.36, .42, p[1]) * (1 - smooth(J['lowerleg.l'][1] - .06, J['lowerleg.l'][1] + .14, p[1])) - .006 * (1 - smooth(.33, .38, p[1])), 'calca_trapo' if rags else 'calca', relaxes=8, target=950,
                   cuts=[((), X([0, w_y + .015, 0]), X([0, 1, 0]))] + [(LEG(s), J['lowerleg' + s] + (J['foot' + s] - J['lowerleg' + s]) * (boot_t + .03), X([0, -1, 0])) for s in elbow], disp=lambda p: folds['.l' if p[0] > 0 else '.r'](p)); P.append(pants)
     legs = Skin.of(pants, body_part(B, 'body', 'pele')); torso = Skin.of(shirt, pants)
-    for s in elbow: P += boots(B, s, full, top_t=boot_t, worn=not esp)
+    if not esp: return plain(B, outfit, rng, P, dict(shirt=shirt, pants=pants, legs=legs, torso=torso, full=full, neck=neck, w_y=w_y, elbow=elbow, upd=upd, lod=lod, ll=ll, ul=ul))
+    for s in elbow: P += boots(B, s, full, top_t=boot_t)
     # --- Casaco ---
-    open_w = (lambda y: .040 + .038 * smooth(1.10, 1.42, y) + .02 * (1 - smooth(1.02, 1.14, y))) if esp else (lambda y: .062 + .03 * smooth(1.05, 1.42, y))
-    jy = w_y - .01 if esp else w_y + .055
+    open_w = lambda y: .040 + .038 * smooth(1.10, 1.42, y) + .02 * (1 - smooth(1.02, 1.14, y))
+    jy = w_y - .01
     def jdrop(p): return 1.0 if p[2] < .0 or abs(p[0]) > .2 else abs(p[0]) - open_w(p[1])
-    sl = {'.l': .62, '.r': .62} if esp else {'.l': .80, '.r': .22}
+    sl = {'.l': .90, '.r': .90}
     jac = shell(B, lambda c, W: W[BI['head']] < .3 and (W[BI['chest']] + W[BI['spine']] + W[BI['hips']] > .5 and c[1] > jy - .05 or W[BI['upperarm.l']] + W[BI['upperarm.r']] > .35), .021, 'pano', relaxes=9, drop=jdrop, target=1050, thick=.010, under=inner, min_gap=.011, tag=outfit,
                 cuts=[(ARM(s), J['upperarm' + s] + upd[s] * ul * sl[s], upd[s] + (X([0, 0, .25]) if s == '.l' else 0)) for s in elbow] + [((), X([0, neck[1] - .045, 0]), X([0, 1, -.35])), ((), X([0, jy, 0]), X([0, -1, 0]))],
                 disp=lambda p: .0035 * math.sin(p[1] * 70 + p[0] * 22) * (1 - smooth(1.12, 1.3, p[1])))
@@ -240,7 +239,7 @@ def build(outfit, rng):
     shirt_all = Skin.of(shirt); hid = lambda c: c[1] > jy + .04 and (c[2] < -.02 or abs(c[0]) > open_w(c[1]) + .035) and all((c - J['upperarm' + s]) @ upd[s] < ul * sl[s] - .05 for s in elbow if (c[0] > 0) == (s == '.l'))
     shirt.f = [f for f in shirt.f if not hid(shirt.v[f].mean(0))]; clean(shirt); P.append(jac); outer = Skin.of(jac, shirt, pants)
     # Gola
-    nc = X([0, neck[1] - .05, neck[2] - .012]); a_s = np.radians(np.linspace(118, 422, 19) if esp else np.linspace(125, 415, 17)); H = .060 if esp else .030; rings = []
+    nc = X([0, neck[1] - .05, neck[2] - .012]); a_s = np.radians(np.linspace(118, 422, 19)); H = .060; rings = []
     for gi, (h, r0) in enumerate(((-.050, 1.42), (.004, 1.04), (.5, 1.10), (1.0, 1.34), (1.0, 1.28), (.5, 1.03), (-.02, .96))):
         z = []
         for x in a_s:
@@ -249,46 +248,152 @@ def build(outfit, rng):
     js = Skin.of(jac)
     for r in rings[:1]:
         for i, q in enumerate(r): h, nn, _, _ = js.near(q); r[i] = h + nn * .003 - X([0, .004, 0])
-    col = loft(rings, 'pano', caps=(False, False), closed=False, uv=1); col.W = full.weights(col.v); col.W[:, :] = 0; col.W[:, BI['chest']] = 1; col.e[:] = np.where((col.a > .45) & (col.a < .72), .013, .2) if esp else .2; col.tag = 'gola'; P.append(col)
-    if outfit == 'espadachim':
-        c0 = X([0, w_y - .010, J['spine'][2] + .012])
-        # Duas camadas de aba, compridas do lado esquerdo.
-        P.append(tail(B, outer, c0, (0, 1, 0), 128, 415, lambda u: .30 + .34 * smooth(.35, .92, u) , rng, legs=legs, nu=26, nv=8, folds=6.5, gap=.004, rag=.035, uv=.9))
-        P.append(tail(B, outer, c0, (0, 1, 0), 140, 372, lambda u: .20 + .14 * smooth(.2, .95, u), rng, legs=legs, nu=20, nv=5, folds=5, gap=.013, rag=.018, flare=.42, uv=.9))
-        P[-1].W = P[-1].W
-        waist = Skin.of(jac, shirt, pants, P[-1], P[-2]); b1, bp, bo = belt(waist, c0 + [0, .012, 0], (0, 1, 0), 24, .044, .008, 'couro', gap=.004); b1.W = full.weights(b1.v); P.append(b1); fr = bp[np.argmax(bp[:, 2])]; bk = buckle(fr + [0, 0, .010], (0, 0, 1), (0, 1, 0), .046, .050); P.append(bk.rigid('spine')); b1.W[:] = 0; b1.W[:, BI['spine']] = .5; b1.W[:, BI['hips']] = .5; bk.W = np.tile(b1.W[:1], (len(bk.v), 1))
-        nrm = unit([.30, 1, .10]); w2 = Skin.of(*[q for q in P if q.mat in ('pano_aba', 'calca', 'pano')]); b2, bp2, bo2 = belt(w2, c0 + [0, -.060, 0], nrm, 22, .034, .007, 'couro_escuro', gap=.004, ); b2.rigid('hips'); P.append(b2)
-        k = int(np.argmin(np.linalg.norm(bp2 - (c0 + X([.05, -.05, .2])), axis=1))); P.append(buckle(bp2[k] + bo2[k] * .010, bo2[k], nrm, .036, .038).rigid('hips'))
-        # Ponta do cinto e bolsas.
-        for ang, sz in ((200, (.066, .070, .034)), (232, (.052, .058, .030))):
-            x = X([math.cos(math.radians(ang)), 0, -abs(math.sin(math.radians(ang)))]); h = w2.ray(c0 + x * .5 + [0, -.075, 0], -x); s_ = np.cross((0, 1, 0), x); R = np.stack([s_, X([0, 1., 0]), x], 1); P.append(box(h + x * sz[2] * .45, R, sz, 'couro', bevel=.008, uv=.9).rigid('hips')); P.append(box(h + x * sz[2] * .55 + [0, sz[1] * .27, 0], R, (sz[0] * 1.08, sz[1] * .52, sz[2] * 1.08), 'couro_escuro', bevel=.007, uv=.9).rigid('hips')); P.append(dome(h + x * sz[2] * 1.08 + [0, sz[1] * .10, 0], x, .006, .005, 'latao').rigid('hips'))
-        # Bainha: do quadril esquerdo para trás.
-        h = w2.ray(c0 + X([.5, -.08, -.03]), X([-1, 0, 0])) + X([.030, 0, 0]); d = unit([.10, -.80, -.42]); s_, u_, _ = frame(d, (1, 0, 0)); rg = [ellipse(h + d * z, s_, u_, w, t, 8, 2.6) for z, w, t in ((-.050, .027, .015), (-.046, .031, .018), (.0, .031, .018), (.004, .027, .014), (.30, .025, .012), (.56, .020, .010))]
-        sc = loft(rg, 'couro_escuro', uv=.8); sc.a[:] = 0; sc.b[:] = 0; tip = loft([ellipse(h + d * z, s_, u_, w, t, 8, 2.4) for z, w, t in ((.50, .026, .015), (.505, .028, .017), (.585, .022, .013), (.615, .006, .005))], 'latao', uv=.8); mouth = loft([ellipse(h + d * z, s_, u_, w, t, 8, 2.4) for z, w, t in ((-.056, .030, .018), (-.054, .034, .021), (-.018, .034, .021), (-.014, .030, .018))], 'latao', uv=.8); band_ = loft([ellipse(h + d * z, s_, u_, w, t, 8, 2.4) for z, w, t in ((.10, .029, .017), (.102, .031, .019), (.128, .031, .019), (.13, .029, .017))], 'latao', uv=.6)
-        for q in (sc, tip, mouth, band_): P.append(q.rigid('hips'))
-        # Tira na coxa direita.
-        t0 = J['upperleg.r'] + (J['lowerleg.r'] - J['upperleg.r']) * .42; tb, tp, to_ = belt(Skin(pants.v, [f for f in pants.f if pants.v[f][:, 0].mean() < -.01]), t0, J['upperleg.r'] - J['lowerleg.r'], 14, .026, .006, 'couro', gap=.001); P += [tb.rigid('upperleg.r'), buckle(tp[int(np.argmax(tp[:, 2] - tp[:, 0]))] + unit(X([-.7, 0, .7])) * .009, (-.7, 0, .7), (0, 1, 0), .030, .032).rigid('upperleg.r')]
-        # Correia no peito e ombreira do lado da espada.
-        ch = Skin.of(jac, shirt); fwd = [(-.105, 1.56, -.01), (-.115, 1.47, .10), (-.07, 1.37, .14), (-.02, 1.29, .15), (.04, 1.20, .15), (.095, 1.12, .13), (.13, 1.075, .09)]; bck = [(-.105, 1.56, -.01), (-.115, 1.47, -.09), (-.08, 1.37, -.14), (-.03, 1.28, -.15), (.03, 1.19, -.14), (.09, 1.11, -.11), (.135, 1.07, -.03)]
-        for path in (fwd, bck):
-            q = np.array(path); L = np.linspace(0, len(q) - 1, 15); q = np.stack([np.interp(L, range(len(q)), q[:, k]) for k in range(3)], 1); pp, oo = project(ch, q, .004); pp[1:-1] = (pp[:-2] + pp[1:-1] * 2 + pp[2:]) / 4; oo = unit(np.array([oo[max(0, i - 2):i + 3].mean(0) for i in range(len(oo))])); st = strap(pp, oo, .032, .007, 'couro'); st.W = full.weights(st.v); aw = st.W[:, [BI['upperarm.r'], BI['upperarm.l']]].sum(1); st.W[:, BI['chest']] += aw; st.W[:, [BI['upperarm.r'], BI['upperarm.l']]] = 0; P.append(st)
-            if path is fwd: P.append(buckle(pp[7] + oo[7] * .009, oo[7], unit(pp[6] - pp[8]), .036, .036).rigid('chest'))
-        P += pauldron(B, '.r', 3, .098, 'aco', 'latao')
-        sh = J['upperarm.r']; o = unit(X([-.62, .78, .12])); P += [set_weights(q, {'upperarm.r': .55, 'chest': .45}) for q in gem(sh + o * .108, o, (0, 0, 1), .021)]
-        P += scarf(B, nc, rng)
-    else:
-        # Cinto de pano amarrado e tira solta nas costas.
-        c0 = X([0, w_y - .020, J['spine'][2] + .012]); b1, bp, bo = belt(torso, c0, unit([-.10, 1, .05]), 28, .058, .012, 'faixa', gap=.003); b1.W = np.zeros((len(b1.v), len(BONES))); b1.W[:, BI['hips']] = 1; b1.e[:] = np.where(np.abs(b1.b) > .95, .01, .2); P.append(b1)
-        k = int(np.argmin(np.linalg.norm(bp - (c0 + X([-.09, 0, .13])), axis=1))); kn = box(bp[k] + bo[k] * .016, np.stack(frame(bo[k]), 1), (.044, .040, .030), 'faixa', bevel=.011); kn.e[:] = .2; P.append(kn.rigid('hips'))
-        for a0, a1, L in ((108, 124, .24), (120, 134, .17)): P.append(tail(B, torso, c0 + X([0, -.02, 0]), (0, 1, 0), a0, a1, L, rng, mat='faixa', legs=legs, nu=5, nv=6, folds=.8, depth=.006, gap=.018, rag=.018, flare=.14))
-        P.append(tail(B, torso, c0, (0, 1, 0), 246, 290, .52, rng, mat='trapo', legs=legs, nu=8, nv=9, folds=1.4, depth=.012, gap=.010, rag=.05, flare=.20)); P.append(tail(B, torso, c0, (0, 1, 0), 284, 306, .34, rng, mat='trapo', legs=legs, nu=5, nv=6, folds=1, depth=.008, gap=.014, rag=.04, flare=.24))
-        P.append(tail(B, torso, c0, (0, 1, 0), 262, 265, .66, rng, mat='trapo', legs=legs, nu=2, nv=9, folds=.3, depth=.01, gap=.022, rag=.0, flare=.22, thick=.004))
-    # --- Grilhão aberto no pulso esquerdo ---
+    col = loft(rings, 'pano', caps=(False, False), closed=False, uv=1); col.W = full.weights(col.v); col.W[:, :] = 0; col.W[:, BI['chest']] = 1; col.e[:] = np.where((col.a > .45) & (col.a < .72), .013, .2); col.tag = 'gola'; P.append(col)
+    c0 = X([0, w_y - .010, J['spine'][2] + .012])
+    # Duas camadas de aba, compridas do lado esquerdo.
+    P.append(tail(B, outer, c0, (0, 1, 0), 128, 268, lambda u: .44 + .22 * smooth(.2, .95, u), rng, legs=legs, nu=14, nv=8, folds=3.2, gap=.004, rag=.05, flare=.40, uv=.9, tag=outfit))
+    P.append(tail(B, outer, c0, (0, 1, 0), 272, 415, lambda u: .70 - .12 * smooth(.2, .95, u), rng, legs=legs, nu=14, nv=8, folds=3.2, gap=.005, rag=.05, flare=.40, uv=.9, tag=outfit))
+    P.append(tail(B, outer, c0, (0, 1, 0), 140, 400, lambda u: .17 + .09 * abs(math.sin(u * 9.4)), rng, legs=legs, nu=20, nv=4, folds=5, gap=.013, rag=.018, flare=.50, uv=.9, tag=outfit))
+    P[-1].W = P[-1].W
+    waist = Skin.of(jac, shirt, pants, P[-1], P[-2], P[-3]); b1, bp, bo = belt(waist, c0 + [0, .012, 0], (0, 1, 0), 24, .044, .008, 'couro', gap=.004); b1.W = full.weights(b1.v); P.append(b1); fr = bp[np.argmax(bp[:, 2])]; bk = buckle(fr + [0, 0, .010], (0, 0, 1), (0, 1, 0), .046, .050); P.append(bk.rigid('spine')); b1.W[:] = 0; b1.W[:, BI['spine']] = .5; b1.W[:, BI['hips']] = .5; bk.W = np.tile(b1.W[:1], (len(bk.v), 1))
+    nrm = unit([.30, 1, .10]); w2 = Skin.of(*[q for q in P if q.mat in ('pano_aba', 'calca', 'pano')]); b2, bp2, bo2 = belt(w2, c0 + [0, -.060, 0], nrm, 22, .034, .007, 'couro_escuro', gap=.004, ); b2.rigid('hips'); P.append(b2)
+    k = int(np.argmin(np.linalg.norm(bp2 - (c0 + X([.05, -.05, .2])), axis=1))); P.append(buckle(bp2[k] + bo2[k] * .010, bo2[k], nrm, .036, .038).rigid('hips'))
+    # Ponta do cinto e bolsas.
+    for ang, sz in ((200, (.066, .070, .034)), (232, (.052, .058, .030))):
+        x = X([math.cos(math.radians(ang)), 0, -abs(math.sin(math.radians(ang)))]); h = w2.ray(c0 + x * .5 + [0, -.075, 0], -x); s_ = np.cross((0, 1, 0), x); R = np.stack([s_, X([0, 1., 0]), x], 1); P.append(box(h + x * sz[2] * .45, R, sz, 'couro', bevel=.008, uv=.9).rigid('hips')); P.append(box(h + x * sz[2] * .55 + [0, sz[1] * .27, 0], R, (sz[0] * 1.08, sz[1] * .52, sz[2] * 1.08), 'couro_escuro', bevel=.007, uv=.9).rigid('hips')); P.append(dome(h + x * sz[2] * 1.08 + [0, sz[1] * .10, 0], x, .006, .005, 'latao').rigid('hips'))
+    # Bainha: do quadril esquerdo para trás.
+    h = w2.ray(c0 + X([.5, -.08, -.03]), X([-1, 0, 0])) + X([.030, 0, 0]); d = unit([.10, -.80, -.42]); s_, u_, _ = frame(d, (1, 0, 0)); rg = [ellipse(h + d * z, s_, u_, w, t, 8, 2.6) for z, w, t in ((-.050, .027, .015), (-.046, .031, .018), (.0, .031, .018), (.004, .027, .014), (.30, .025, .012), (.56, .020, .010))]
+    sc = loft(rg, 'couro_escuro', uv=.8); sc.a[:] = 0; sc.b[:] = 0; tip = loft([ellipse(h + d * z, s_, u_, w, t, 8, 2.4) for z, w, t in ((.50, .026, .015), (.505, .028, .017), (.585, .022, .013), (.615, .006, .005))], 'latao', uv=.8); mouth = loft([ellipse(h + d * z, s_, u_, w, t, 8, 2.4) for z, w, t in ((-.056, .030, .018), (-.054, .034, .021), (-.018, .034, .021), (-.014, .030, .018))], 'latao', uv=.8); band_ = loft([ellipse(h + d * z, s_, u_, w, t, 8, 2.4) for z, w, t in ((.10, .029, .017), (.102, .031, .019), (.128, .031, .019), (.13, .029, .017))], 'latao', uv=.6)
+    for q in (sc, tip, mouth, band_): P.append(q.rigid('hips'))
+    # Tira na coxa direita.
+    t0 = J['upperleg.r'] + (J['lowerleg.r'] - J['upperleg.r']) * .42; tb, tp, to_ = belt(Skin(pants.v, [f for f in pants.f if pants.v[f][:, 0].mean() < -.01]), t0, J['upperleg.r'] - J['lowerleg.r'], 14, .026, .006, 'couro', gap=.001); P += [tb.rigid('upperleg.r'), buckle(tp[int(np.argmax(tp[:, 2] - tp[:, 0]))] + unit(X([-.7, 0, .7])) * .009, (-.7, 0, .7), (0, 1, 0), .030, .032).rigid('upperleg.r')]
+    # Correia no peito e ombreira do lado da espada.
+    ch = Skin.of(jac, shirt); fwd = [(-.105, 1.56, -.01), (-.115, 1.47, .10), (-.07, 1.37, .14), (-.02, 1.29, .15), (.04, 1.20, .15), (.095, 1.12, .13), (.13, 1.075, .09)]; bck = [(-.105, 1.56, -.01), (-.115, 1.47, -.09), (-.08, 1.37, -.14), (-.03, 1.28, -.15), (.03, 1.19, -.14), (.09, 1.11, -.11), (.135, 1.07, -.03)]
+    for path in (fwd, bck):
+        q = np.array(path); L = np.linspace(0, len(q) - 1, 15); q = np.stack([np.interp(L, range(len(q)), q[:, k]) for k in range(3)], 1); pp, oo = project(ch, q, .004); pp[1:-1] = (pp[:-2] + pp[1:-1] * 2 + pp[2:]) / 4; oo = unit(np.array([oo[max(0, i - 2):i + 3].mean(0) for i in range(len(oo))])); st = strap(pp, oo, .032, .007, 'couro'); st.W = full.weights(st.v); aw = st.W[:, [BI['upperarm.r'], BI['upperarm.l']]].sum(1); st.W[:, BI['chest']] += aw; st.W[:, [BI['upperarm.r'], BI['upperarm.l']]] = 0; P.append(st)
+        if path is fwd: P.append(buckle(pp[7] + oo[7] * .009, oo[7], unit(pp[6] - pp[8]), .036, .036).rigid('chest'))
+    P += pauldron(B, '.r', 4, .118, 'aco', 'latao', wide=1.15); P += pauldron(B, '.l', 2, .096, 'aco', 'latao'); P += armor(B, full, elbow, lod, ll)
+    sh = J['upperarm.r']; o = unit(X([-.62, .78, .12])); P += [set_weights(q, {'upperarm.r': .55, 'chest': .45}) for q in gem(sh + o * .130, o, (0, 0, 1), .026)]
+    P += scarf(B, nc, rng)
+    return ending(B, P, rng, full, lod)
+
+
+def ending(B, P, rng, full, lod):
+    J = B.J; X = np.array
+    # --- Grilhão aberto no pulso esquerdo e cabelo ---
     cw = J['wrist.l'] - lod['.l'] * .032; pth, o = ring_on(full, cw, lod['.l'], 12, far=.10); r = np.linalg.norm(pth - pth.mean(0), axis=1).mean() + .009; a, b, d = frame(lod['.l']); m = pth.mean(0)
     P.append(loft([ellipse(m + d * z, a, b, r + g, r + g, 14) for z, g in ((-.017, -.004), (-.017, .004), (-.012, .007), (.012, .007), (.017, .004), (.017, -.004))], 'ferro', caps=(False, False), uv=1.1, flat=True).rigid('lowerarm.l'))
     low = min((m + a * r * math.cos(x) + b * r * math.sin(x) for x in np.linspace(0, 6.28, 24)), key=lambda q: q[1] - q[2] * .2); P.append(chain([low, low + [.004, -.055, .004], low + [.010, -.115, .0]], 'ferro', R=.0125, r=.0048, long=.007).rigid('pingol')); J['pingol'] = low
     P += hair(B, rng); B.blink(P)
     return B, P
+
+
+def group(name, *parts):
+    """Peças que o jogo mostra ou esconde juntas."""
+    for p in parts: p.grupo = name
+    return list(parts)
+
+
+def cord(path, out, r, mat='corda', closed=False, **kw):
+    """Corda: seção redonda ao longo do caminho."""
+    p = np.asarray(path, float); o = np.asarray(out, float); n = len(p); d = unit(np.roll(p, -1, 0) - np.roll(p, 1, 0)) if closed else unit(np.gradient(p, axis=0)); rings = []
+    for i in range(n): s = unit(np.cross(d[i], o[i])); rings.append(ellipse(p[i], s, unit(np.cross(s, d[i])), r, r, 6))
+    return fix(loft(rings + rings[:1] if closed else rings, mat, caps=(not closed, not closed), **kw))
+
+
+def foot_wraps(B, s, full):
+    """Pés enfaixados: o volume do pé, sem salto nem cano, e voltas de pano na canela."""
+    out = [p for p in boots(B, s, full, top_t=.50, mat='atadura', cuff=False, wide=.90, k=.93)]
+    kn, an, to = B.J['lowerleg' + s], B.J['foot' + s], B.J['toes' + s]; f = unit((to - an) * [1, 0, 1]); side = np.cross((0, 1, 0), f)
+    for i, t in enumerate((.54, .67, .80, .93)):
+        c = kn + (an - kn) * t; nrm = unit(an - kn + side * (.10 if i % 2 else -.12)); pth, _ = ring_on(Skin.of(out[0]), c, nrm, 14, gap=.001, far=.2)
+        q = strap(pth, unit(pth - pth.mean(0)), .046 - .004 * i, .006, 'atadura', closed=True, uv=.7, line=.5); q.W = leg_weights(B, q.v, s); out.append(q)
+    return out
+
+
+def plain(B, outfit, rng, P, k):
+    """Trapos da Cerimônia e Couro de Guarda: roupa simples, com lugar para as peças da classe."""
+    J = B.J; X = np.array; rags = outfit == 'descartado'; shirt, pants, legs, torso, full, neck, w_y, elbow, upd, lod, ll, ul = (k[n] for n in ('shirt', 'pants', 'legs', 'torso', 'full', 'neck', 'w_y', 'elbow', 'upd', 'lod', 'll', 'ul'))
+    c0 = X([0, w_y - .010, J['spine'][2] + .012])
+    if rags:
+        for s in elbow: P += foot_wraps(B, s, full)
+        # Barra da camisa solta sobre a calça.
+        P.append(tail(B, torso, c0 + X([0, .012, 0]), (0, 1, 0), 92, 268, lambda u: .150 + .03 * math.sin(u * 5), rng, mat='linho_velho', legs=legs, nu=14, nv=4, folds=3.6, depth=.010, gap=.004, rag=.030, flare=.30)); P.append(tail(B, torso, c0 + X([0, .012, 0]), (0, 1, 0), 272, 448, lambda u: .165 - .03 * math.sin(u * 4), rng, mat='linho_velho', legs=legs, nu=14, nv=4, folds=3.6, depth=.010, gap=.004, rag=.034, flare=.30))
+        body = Skin.of(shirt, pants, P[-1], P[-2])
+        for i, (dy, tilt) in enumerate(((.006, .05), (-.012, -.04))):
+            pth, o = ring_on(body, c0 + X([0, dy, 0]), unit([tilt, 1, .04]), 26, gap=.006); q = cord(pth, o, .0085, closed=True, uv=.8); q.rigid('hips'); q.W[:] = 0; q.W[:, BI['hips']] = .5; q.W[:, BI['spine']] = .5; P += group('cinto', q)
+        i = int(np.argmin(np.linalg.norm(pth - (c0 + X([.05, 0, .14])), axis=1))); K = pth[i] + o[i] * .012; P += group('cinto', dome(K, o[i], .021, .017, 'corda', seg=8).rigid('hips'))
+        for dx, L in ((-.012, .17), (.016, .12)): t = np.linspace(0, 1, 6); path = K + np.outer(t, [dx * 2.0, -L, .012]) + np.outer(np.sin(t * 5), [.006, 0, 0]); q = cord(path, np.tile(o[i], (6, 1)), .0068, uv=.7); q.W = np.zeros((len(q.v), len(BONES))); w = smooth(.1, 1, (K[1] - q.v[:, 1]) / L) * .8; q.W[:, BI['hips']] = 1 - w; q.W[:, BI['aba0a']] = w; P += group('cinto', q)
+        over = Skin.of(shirt, pants, *[p for p in P if p.mat == 'linho_velho'])
+    else:
+        for s in elbow: P += boots(B, s, full, top_t=.40)
+        inner = Skin.of(shirt); jy = w_y - .01
+        vest = shell(B, lambda c, W: W[BI['head']] < .3 and (W[BI['chest']] + W[BI['spine']] + W[BI['hips']] > .5 and c[1] > jy - .05 or W[BI['upperarm.l']] + W[BI['upperarm.r']] > .5), .024, 'colete', relaxes=10, drop=lambda p: 1.0 if p[2] < 0 or p[1] < 1.30 else abs(p[0]) - .062 * smooth(1.30, 1.46, p[1]), target=1000, thick=.012, under=inner, min_gap=.011,
+                     cuts=[(ARM(s), J['upperarm' + s] + upd[s] * ul * .10, upd[s] + X([0, .35, 0])) for s in elbow] + [((), X([0, neck[1] - .050, 0]), X([0, 1, -.35])), ((), X([0, jy, 0]), X([0, -1, 0]))]); P.append(vest)
+        body = Skin.of(vest, shirt, pants)
+        for a0, a1, L in ((98, 176, .17), (184, 266, .20), (274, 356, .20), (4, 82, .17)): P.append(tail(B, body, c0, (0, 1, 0), a0, a1, L, rng, mat='colete', legs=legs, nu=7, nv=4, folds=.5, depth=.004, gap=.004, rag=.004, flare=.34, thick=.010))
+        w1 = Skin.of(vest, shirt, pants, *P[-4:]); b1, bp, bo = belt(w1, c0 + X([0, .010, 0]), (0, 1, 0), 24, .046, .009, 'couro_escuro', gap=.004); b1.W = np.zeros((len(b1.v), len(BONES))); b1.W[:, BI['spine']] = .5; b1.W[:, BI['hips']] = .5; fr = bp[np.argmax(bp[:, 2])]; bk = buckle(fr + [0, 0, .011], (0, 0, 1), (0, 1, 0), .046, .052, mat='ferro'); bk.W = np.tile(b1.W[:1], (len(bk.v), 1)); P += group('cinto', b1, bk)
+        # Tiras cruzadas no peito e nas costas, com fivela de ferro.
+        for sg in (1, -1):
+            fwd = [(-.105, 1.56, -.01), (-.112, 1.47, .10), (-.075, 1.37, .15), (-.02, 1.28, .16), (.04, 1.19, .16), (.10, 1.09, .13)]; bck = [(-.105, 1.56, -.01), (-.112, 1.47, -.10), (-.07, 1.36, -.15), (0, 1.25, -.16), (.06, 1.16, -.15), (.11, 1.09, -.11)]
+            for path in ((fwd, bck) if sg > 0 else (bck,)):
+                q = np.array(path) * [sg, 1, 1]; L = np.linspace(0, 5, 13); q = np.stack([np.interp(L, range(6), q[:, j]) for j in range(3)], 1); pp, oo = project(Skin.of(vest), q, .004 if sg > 0 else .009); pp[1:-1] = (pp[:-2] + pp[1:-1] * 2 + pp[2:]) / 4; oo = unit(np.array([oo[max(0, i - 2):i + 3].mean(0) for i in range(len(oo))])); st = strap(pp, oo, .034, .007, 'couro'); st.W = full.weights(st.v); aw = st.W[:, [BI['upperarm.r'], BI['upperarm.l']]].sum(1); st.W[:, BI['chest']] += aw; st.W[:, [BI['upperarm.r'], BI['upperarm.l']]] = 0; P.append(st)
+                if path is fwd: P.append(buckle(pp[6] + oo[6] * .010, oo[6], unit(pp[5] - pp[7]), .038, .038, mat='ferro').rigid('chest'))
+        # Braçais de couro e bolsa no quadril direito.
+        for s in elbow: P.append(bracer(B, full, s, elbow, lod, ll, 'couro', .013, .30, .86))
+        x = unit(X([-.8, 0, -.6])); h = w1.ray(c0 + x * .5 + [0, -.070, 0], -x); R = np.stack([np.cross((0, 1, 0), x), X([0, 1., 0]), x], 1); P += [box(h + x * .018, R, (.074, .076, .038), 'couro', bevel=.009, uv=.9).rigid('hips'), box(h + x * .022 + [0, .020, 0], R, (.080, .040, .041), 'couro_escuro', bevel=.007, uv=.9).rigid('hips')]
+        over = Skin.of(vest, shirt, pants, *[p for p in P if p.mat == 'colete'])
+    P += swordsman(B, rng, over, legs, c0, full, elbow, lod, ll)
+    return ending(B, P, rng, full, lod)
+
+
+def bracer(B, skin, s, elbow, lod, ll, mat, g, t0, t1):
+    a, b, _ = frame(lod[s]); rr = []
+    for t, k in ((t0, -.006), (t0, g + .004), (t0 + .03, g), ((t0 + t1) / 2, g), (t1 - .03, g), (t1, g + .003), (t1, -.004)):
+        pth, _ = ring_on(skin, elbow[s] + lod[s] * ll * t, lod[s], 14, far=.12); m = pth.mean(0); r = np.linalg.norm(pth - m, axis=1).mean() + k; rr.append(ellipse(m, a, b, r * 1.04, r * 1.04, 14))
+    return loft(rr, mat, caps=(False, False), uv=1.0).rigid('lowerarm' + s)
+
+
+def sheath(top, d, wood):
+    """Bainha: madeira amarrada com corda no começo; couro com filete dourado depois."""
+    s_, u_, _ = frame(d, (1, 0, 0)); at = lambda z, w, t: ellipse(top + d * z, s_, u_, w, t, 8, 2.5); ring = lambda z0, z1, w, t, mat: loft([at(z0, w - .003, t - .003), at(z0 + .003, w, t), at(z1 - .003, w, t), at(z1, w - .003, t - .003)], mat, uv=.8)
+    if wood:
+        out = [loft([at(z, w, t) for z, w, t in ((-.052, .027, .016), (-.046, .031, .020), (.30, .028, .017), (.60, .024, .014), (.615, .018, .010))], 'bainha', uv=.9)]
+        for z0, n in ((-.02, 4), (.27, 3), (.50, 2)):
+            for i in range(n): p = at(z0 + i * .0125, .0305 - z0 * .008, .0205 - z0 * .007); out.append(cord(p, unit(p - p.mean(0)), .0058, closed=True, uv=.6, line=.5))
+        return out
+    out = [loft([at(z, w, t) for z, w, t in ((-.050, .027, .015), (-.046, .031, .018), (.004, .031, .018), (.30, .027, .014), (.56, .022, .012))], 'couro_escuro', uv=.8), ring(-.056, -.012, .034, .021, 'latao'), ring(.10, .128, .032, .020, 'latao'), ring(.30, .322, .030, .018, 'latao'), loft([at(z, w, t) for z, w, t in ((.49, .025, .015), (.495, .029, .018), (.585, .023, .014), (.620, .005, .004))], 'latao', uv=.8)]
+    # Filete por fora, da boca à ponteira.
+    for sg in (1, -1): q = np.array([top + d * z + u_ * sg * (.0185 - z * .009) for z in np.linspace(-.01, .50, 6)]); out.append(strap(q, np.tile(u_ * sg, (6, 1)), .008, .004, 'latao', uv=.6, line=.3))
+    return out
+
+
+def swordsman(B, rng, over, legs, c0, full, elbow, lod, ll):
+    """Espadachim por cima da roupa: faixa e bainha no estágio I; meia capa e ombreira, ou cachecol e braçadeiras, no II."""
+    J = B.J; X = np.array; out = []; n0 = unit([-.08, 1, .04]); neck = J['head']
+    b, bp, bo = belt(over, c0 + X([0, -.004, 0]), n0, 28, .074, .014, 'faixa', gap=.005); b.W = np.zeros((len(b.v), len(BONES))); b.W[:, BI['hips']] = .55; b.W[:, BI['spine']] = .45; b.e[:] = np.where(np.abs(b.b) > .95, .01, .2)
+    i = int(np.argmin(np.linalg.norm(bp - (c0 + X([-.09, 0, .13])), axis=1))); kn = box(bp[i] + bo[i] * .018, np.stack(frame(bo[i]), 1), (.050, .046, .034), 'faixa', bevel=.012); kn.e[:] = .2; out += group('faixa', b, kn.rigid('hips'))
+    for a0, a1, L in ((108, 125, .30), (121, 136, .21)): out += group('faixa', tail(B, over, c0 + X([0, -.03, 0]), (0, 1, 0), a0, a1, L, rng, mat='faixa', legs=legs, nu=4, nv=6, folds=.8, depth=.006, gap=.024, rag=.018, flare=.16))
+    waist = Skin(np.concatenate([over.v, b.v]), [list(t) for t in over.t] + [[int(x) + len(over.v) for x in t] for t in fan(b.f)])
+    top = waist.ray(c0 + X([.5, -.05, -.03]), X([-1, 0, 0])) + X([.030, 0, 0]); d = unit([.12, -.74, -.52])
+    out += group('bainha1', *[q.rigid('hips') for q in sheath(top, d, True)]); out += group('bainha2', *[q.rigid('hips') for q in sheath(top, d, False)])
+    # Lâmina de Aura: meia capa no ombro esquerdo, ombreira fina no braço da espada.
+    cut = ragged(rng, 9, .035); z0 = J['chest'][2]
+    def pos(u, v):
+        # Passa por cima do ombro, da frente para as costas, e abre em leque até a coxa.
+        x0 = .205 - .135 * u; t = v / .28
+        if v <= .28:
+            a = -.9 + 1.9 * t; q = over.ray(X([x0, J['upperarm.l'][1] - .02, z0 + .005]) + X([0, math.cos(a), -math.sin(a)]) * .5, X([0, -math.cos(a), math.sin(a)]), 1.0); q = q if q is not None else X([x0, 1.47, z0]); return q + X([.006 * (1 - u), math.cos(a), -math.sin(a)]) * (.016 + .004 * math.sin(u * 14))
+        t = (v - .28) / .72; b = pos(u, .28); L = .74 - .20 * u + (cut(u) if v > .99 else 0)
+        p = b + X([(.075 - .245 * u) * smooth(0, .8, t), -L * t, -.045 * smooth(0, .3, t) - .10 * t - .018 * math.sin(u * 16 + 1) * smooth(0, .5, t)]); q, n, _, dist = over.near(p); m = .024
+        return q + unit(n * [1, .1, 1]) * m if v > 0 and (p - q) @ n < m and dist < .12 else p
+    def W(p, u, v):
+        w = np.zeros(len(BONES)); k = smooth(.45, .80, v); low = smooth(.65, 1, v); w[BI['chest']] = (1 - k); l = smooth(-.10, .16, p[0]); w[BI['aba2a']] = k * l * (1 - low); w[BI['aba2b']] = k * l * low; w[BI['aba3a']] = k * (1 - l) * (1 - low); w[BI['aba3b']] = k * (1 - l) * low; return w
+    cape = sheet(pos, 12, 15, .008, 'capa', W, lambda u: X([0, .5, -1.]), uv=.85); out += group('aura', cape)
+    q = np.array([(.150, 1.475, -.08), (.135, 1.50, .01), (.105, 1.44, .10), (.04, 1.38, .15), (-.05, 1.40, .14), (-.115, 1.47, .08), (-.115, 1.50, -.01), (-.10, 1.46, -.10)]); L = np.linspace(0, 7, 18); q = np.stack([np.interp(L, range(8), q[:, j]) for j in range(3)], 1); pp, oo = project(over, q, .010); pp[1:-1] = (pp[:-2] + pp[1:-1] * 2 + pp[2:]) / 4; st = strap(pp, oo, .024, .007, 'couro_escuro').rigid('chest'); out += group('aura', st, *[g.rigid('chest') for g in gem(pp[7] + oo[7] * .014, oo[7], (0, 1, 0), .020)]); out += group('aura', *pauldron(B, '.r', 3, .112, 'aco', 'latao', wide=1.1))
+    # Duelista do Vento: cachecol comprido e braçadeiras leves.
+    out += group('vento', *scarf(B, X([0, neck[1] - .05, neck[2] - .012]), rng)); out += group('vento', *[bracer(B, full, s, elbow, lod, ll, 'couro_escuro', .018, .27 if s == '.l' else .22, .74 if s == '.l' else .88) for s in elbow])
+    return out
 
 
 def set_weights(q, W):
@@ -297,16 +402,39 @@ def set_weights(q, W):
     return q
 
 
+def armor(B, skin, elbow, lod, ll):
+    """Braçais, joelheiras e caneleiras: chapa escura, filete dourado e uma pedra de luz."""
+    out = []; X = np.array
+    for s in elbow:
+        sg = 1 if s == '.l' else -1; a, b, d = frame(lod[s]); rr = []; end = .74 if s == '.l' else .84
+        for t, g in ((.24, .004), (.235, .017), (.40, .015), (.62, .012), (end, .014), (end + .005, .003)):
+            pth, _ = ring_on(skin, elbow[s] + lod[s] * ll * t, lod[s], 14, far=.12); m = pth.mean(0); r = np.linalg.norm(pth - m, axis=1).mean() + g; rr.append(ellipse(m, a, b, r * 1.04, r * 1.04, 14))
+        out.append(loft(rr, 'couro_escuro', caps=(False, False), uv=1.1).rigid('lowerarm' + s))
+        o = unit(np.cross(np.cross(lod[s], X([sg * 1.0, .45, -.55])), lod[s])); c = rr[2].mean(0); R0 = np.linalg.norm(rr[2] - c, axis=1).mean(); side = np.cross(lod[s], o)
+        pl = curved([(-.034, -.078), (-.043, -.02), (-.040, .060), (0, .108), (.040, .060), (.043, -.02), (.034, -.078), (0, -.096)], .011, .30, 'aco'); pl.v = pl.v @ np.stack([side, -lod[s], o], 1).T + c + o * (R0 + .004) + lod[s] * .035; out.append(fix(pl).rigid('lowerarm' + s))
+        out += [q.rigid('lowerarm' + s) for q in gem(c + o * (R0 + .021) + lod[s] * .030, o, lod[s], .013)]
+        for i in (1, 4): m = rr[i].mean(0); out.append(strap(rr[i], unit(rr[i] - m), .010, .004, 'latao', closed=True, uv=.6, line=.3).rigid('lowerarm' + s))
+        kn, an, to = B.J['lowerleg' + s], B.J['foot' + s], B.J['toes' + s]; f = unit((to - an) * [1, 0, 1]); sd = np.cross((0, 1, 0), f); ax = unit(an - kn); M = np.stack([sd, -ax, unit(f + ax * -(f @ ax))], 1)
+        k = curved([(-.050, -.045), (-.056, .015), (-.036, .055), (0, .092), (.036, .055), (.056, .015), (.050, -.045), (0, -.080)], .013, .17, 'aco'); k.v = k.v @ M.T + kn + f * .074; out.append(fix(k).rigid('lowerleg' + s)); out += [q.rigid('lowerleg' + s) for q in gem(kn + f * .092 + X([0, .006, 0]), f, (0, 1, 0), .013)]
+        g = curved([(-.036, -.115), (-.046, -.02), (-.050, .085), (0, .125), (.050, .085), (.046, -.02), (.036, -.115), (0, -.145)], .011, .22, 'aco'); g.v = g.v @ M.T + kn + ax * .235 + f * .076; out.append(fix(g).rigid('lowerleg' + s))
+    return out
+
+
+def curved(*a, **k):
+    from cravo import curved_plate
+    return curved_plate(*a, uv=1.2, **k)
+
+
 def scarf(B, nc, rng):
     """Cachecol: volta grossa no pescoço e duas pontas compridas que o vento leva."""
     X = np.array; n = 26; out = []
     # Duas voltas achatadas que se cruzam, com dobras no sentido do pano.
-    for y0, r0, tx, tz, ph in ((.012, .118, .10, -.16, 0.0), (.040, .108, -.05, .14, 2.1)):
+    for y0, r0, tx, tz, ph in ((-.004, .126, .16, -.10, 0.0), (.034, .106, -.10, .12, 2.1)):
         rings = []
         for k in range(8):
             t = k / 8 * 2 * np.pi; z = []
             for i in range(n):
-                x = i / n * 2 * np.pi; fr = smooth(.1, 1, math.sin(x)); fold = 1 + .30 * math.sin(x * 5 + t * 2 + ph) * abs(math.sin(t)) + .12 * math.sin(x * 11 + ph); r, h = .017 * math.cos(t) * fold, .031 * math.sin(t) * (1 + .18 * math.sin(x * 3 + ph))
+                x = i / n * 2 * np.pi; fr = smooth(.1, 1, math.sin(x)) + .55 * smooth(.80, 1, math.sin(x)) * (ph == 0); fold = 1 + .45 * math.sin(x * 7 + t * 2 + ph) * abs(math.sin(t)) + .22 * math.sin(x * 13 - t + ph); r, h = .016 * math.cos(t) * fold - .010 * math.sin(t), .036 * math.sin(t) * (1 + .22 * math.sin(x * 3 + ph))
                 z.append(nc + X([math.cos(x) * (r0 + r), y0 + h - .050 * fr + tx * .1 * math.sin(x) + tz * .14 * math.cos(x), math.sin(x) * (r0 + .008 * fr + r)]))
             rings.append(X(z))
         q = loft(rings + rings[:1], 'cachecol', caps=(False, False), uv=1.1); q.e[:] = .2; out.append(q.rigid('chest'))

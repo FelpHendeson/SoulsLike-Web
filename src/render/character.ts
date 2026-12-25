@@ -1,7 +1,9 @@
 import { AnimationAction, AnimationMixer, Color, Group, LoopOnce, LoopRepeat, Mesh, type Object3D, Quaternion, Vector3 } from 'three';
+import { dress, type Worn } from '../data/wardrobe';
 import { CLOTHS, HAIRS, SKINS } from '../data/look';
-import { clipFor, isSculpted, makeRig, type Model, type Palette, type Rig, weapons } from './assets';
+import { clipFor, isLoaded, isSculpted, SWORD_GUARD, makeRig, type Model, type Palette, type Rig, weapons } from './assets';
 import { characterMaterial, type CharacterMaterial, inkMaterial, outlineMaterial, sculptedMaterial } from './materials';
+import type { Save } from '../sim/save';
 import { Life } from './life';
 import { Trail } from './trail';
 import { STRIDE } from './retarget';
@@ -37,9 +39,10 @@ export class Character {
   private burn = 0; private pulse = 0;
   /** Calor de base: 1 é o normal; a fase 2 de Cravo passa disso. */
   heat = 1;
+  private shield = false;
   private light = false; private masked = true;
 
-  constructor(readonly model: Model, readonly scale = 1, palette: Palette = {}, hide?: RegExp, slim = true) {
+  constructor(readonly model: Model, readonly scale = 1, palette: Palette = {}, hide?: RegExp, slim = true, readonly pieces: string[] = []) {
     this.rig = makeRig(model, palette, hide);
     this.root.add(this.rig.root);
     this.rig.root.scale.setScalar(scale);
@@ -51,6 +54,7 @@ export class Character {
     // Cravo luta no escuro: roupa e machado ganham luz própria para a silhueta não sumir na arena.
     if (model === 'cravo') this.rig.mat.u.tint.value.setScalar(1.12);
     if (isSculpted(model)) this.life = new Life(this.root, this.rig.root, this.rig.bones, idlePose(model), scale, model === 'cravo');
+    this.reshape();
     this.play('Idle', 0);
   }
   /** Cabeça menor e pernas mais longas, para sair do infantil. As animações não mexem em escala. */
@@ -63,10 +67,12 @@ export class Character {
     this.rig.root.children[0]!.position.y = 0.2;
   }
   /** Malha leve para a qualidade baixa, e a máscara de quem tem. */
-  detail(light: boolean, masked = this.masked) { if (light === this.light && masked === this.masked) return; this.light = light; this.masked = masked; this.rig.shape?.(light, masked); }
+  detail(light: boolean, masked = this.masked) { if (light === this.light && masked === this.masked) return; this.light = light; this.masked = masked; this.reshape(); }
+  private reshape() { this.rig.shape?.(this.light, this.model === 'cravo' ? [this.masked ? 'mascara' : 'franja'] : this.pieces); }
   hold(side: 'l' | 'r', name: string | null, scale = 1, tint?: string): Mesh | null {
     const slot: Object3D = this.rig.bones[`handslot${side}`]!;
     for (const c of slot.children.slice()) slot.remove(c);
+    if (side === 'l') this.shield = !!name;
     if (!name) return null;
     const made = name === 'foice' ? makeScythe() : null, w = made ? null : weapons.get(name)!;
     const geo = made ? made.geo : w!.geo;
@@ -85,6 +91,7 @@ export class Character {
     return mesh;
   }
   private action(name: string): AnimationAction {
+    if (name === 'Blocking' && !this.shield && this.model !== 'cravo' && isSculpted(this.model)) name = SWORD_GUARD;
     let a = this.actions.get(name);
     if (!a) {
       const clip = clipFor(this.model, name);
@@ -169,6 +176,8 @@ function fillWeapon(geo: BufferGeometry) {
   geo.setAttribute('color', new BufferAttribute(new Float32Array(n * 3).fill(1), 3));
 }
 
+/** O que o save manda vestir. */
+export const wornBy = (s: Save): Worn => ({ classId: s.hero.classId, armor: s.equipped.armor, plus: s.items.weapons.find((w) => w.id === s.equipped.weapon)?.plus, ...(s.hero.classId ? s.hero.stages[s.hero.classId] : null) });
 const BODY: Record<string, { model: Model; hide?: RegExp; right?: string; left?: string }> = {
   none: { model: 'rogue' },
   espadachim: { model: 'rogue' }, mago: { model: 'mage' }, assassino: { model: 'rogue_hooded' },
@@ -178,11 +187,10 @@ export const HANDS: Record<string, { r: string; l?: string; scale?: number }> = 
   espada: { r: 'sword_1handed', scale: 1.15 }, espadao: { r: 'sword_2handed', scale: 1.15 }, machado: { r: 'axe_1handed', l: 'shield_round', scale: 1.1 },
   adagas: { r: 'dagger', l: 'dagger', scale: 1.15 }, cajado: { r: 'staff' }, foice: { r: 'foice' },
 };
-export function makeHero(classId: string | null, family: string | null, look: { skin: number; hair: number; cloth: number }, old = settings.value.visual === 'antigo'): Character {
-  const b = { ...BODY[classId ?? 'none']! };
-  if (!old) { if (!classId) b.model = 'descartado'; else if (classId === 'espadachim') b.model = 'espadachim'; }
-  const c = new Character(b.model, 1, { skin: SKINS[look.skin]!, hair: HAIRS[look.hair]!, cloth: CLOTHS[look.cloth]! }, b.hide);
-  if (family === 'espada' && isSculpted(b.model)) c.hold('r', 'arma_recruta');
+export function makeHero(worn: Worn, family: string | null, look: { skin: number; hair: number; cloth: number }, old = settings.value.visual === 'antigo'): Character {
+  const { classId } = worn, b = BODY[classId ?? 'none']!, full = old ? null : dress(worn), look3d = full && !isLoaded(full.model) ? dress({ ...worn, stage: 2 }) : full, model = look3d?.model ?? b.model;
+  const c = new Character(model, 1, { skin: SKINS[look.skin]!, hair: HAIRS[look.hair]!, cloth: CLOTHS[look.cloth]! }, b.hide, true, look3d?.pieces);
+  if (family === 'espada' && isSculpted(model)) c.hold('r', (worn.plus ?? 0) >= 4 ? 'arma_recruta' : 'arma_simples');
   else if (family) { const h = HANDS[family]!; c.hold('r', h.r, h.scale ?? 1, classId === 'lamina' ? '#bfeaff' : undefined); c.hold('l', h.l ?? null, h.scale ?? 1); }
   return c;
 }

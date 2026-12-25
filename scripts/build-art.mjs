@@ -36,12 +36,17 @@ async function write(doc, name) {
 }
 
 // Teto de triângulos por personagem, da página 09A.
-const LIMIT = { descartado: 16000, espadachim: 16000, cravo: 22000 };
-for (const name of ['descartado', 'espadachim', 'cravo']) {
+const LIMIT = { descartado: 16000, guarda: 16000, espadachim: 16000, cravo: 22000 };
+// Grupos que o jogo liga e desliga; a ordem é a de art/acabamento.py. Abaixo, tudo o que pode aparecer junto.
+const GROUPS = ['corpo', 'franja', 'mascara', 'cinto', 'faixa', 'bainha1', 'bainha2', 'aura', 'vento'];
+const TOGETHER = [['corpo', 'mascara'], ['corpo', 'franja'], ['corpo', 'cinto'], ['corpo', 'faixa', 'bainha1'], ['corpo', 'faixa', 'bainha2', 'aura'], ['corpo', 'faixa', 'bainha2', 'vento']];
+for (const name of Object.keys(LIMIT)) {
   const doc = await io.read(join(from, `${name}.glb`)), root = doc.getRoot(), mesh = root.listMeshes()[0], prim = mesh.listPrimitives()[0], node = root.listNodes().find((n) => n.getMesh());
   const pos = new Float32Array(prim.getAttribute('POSITION').getArray()), all = prim.getIndices().getArray(), tag = prim.getAttribute('_MASCARA');
-  const zone = (i) => Math.round(tag.getElement(i, [])[3] * 2), groups = { corpo: [], franja: [], mascara: [] };
-  for (let i = 0; i < all.length; i += 3) groups[['corpo', 'franja', 'mascara'][zone(all[i])]].push(all[i], all[i + 1], all[i + 2]);
+  const zone = (i) => Math.round(tag.getElement(i, [])[3] * 255), groups = Object.fromEntries(GROUPS.map((g) => [g, []]));
+  for (let i = 0; i < all.length; i += 3) groups[GROUPS[zone(all[i])]].push(all[i], all[i + 1], all[i + 2]);
+  const most = Math.max(...TOGETHER.map((set) => set.reduce((n, g) => n + groups[g].length / 3, 0)));
+  console.log(name, 'maior combinação', most);
   pack(prim);
   const add = (id, index) => {
     const p = prim.clone().setIndices(doc.createAccessor(id).setType('SCALAR').setArray(new Uint16Array(index)).setBuffer(root.listBuffers()[0]));
@@ -52,11 +57,11 @@ for (const name of ['descartado', 'espadachim', 'cravo']) {
   };
   for (const [id, index] of Object.entries(groups)) {
     if (!index.length) continue;
-    const limit = LIMIT[name] * (index.length / all.length) * 3;
+    const limit = (LIMIT[name] / most) * index.length;
     const main = index.length <= limit ? index : MeshoptSimplifier.simplify(new Uint32Array(index), pos, 3, Math.floor(limit / 3) * 3, 0.004)[0];
     add(id, main);
     // Versão leve para a qualidade baixa: menos triângulos sobre os mesmos vértices.
-    const [low] = MeshoptSimplifier.simplify(new Uint32Array(index), pos, 3, Math.floor((index.length * 0.42) / 3) * 3, 0.02, ['Prune']);
+    const [low] = MeshoptSimplifier.simplify(new Uint32Array(index), pos, 3, Math.floor((index.length * 0.42) / 3) * 3, 0.02, id.startsWith('bainha') ? [] : ['Prune']);
     add(`${id}_leve`, low);
   }
   node.dispose(); mesh.dispose(); prim.dispose();
@@ -65,10 +70,10 @@ for (const name of ['descartado', 'espadachim', 'cravo']) {
   await write(doc, `${name}.glb`);
 }
 {
-  const doc = await io.read(join(from, 'arma_recruta.glb')), other = await io.read(join(from, 'arma_cravo.glb'));
-  mergeDocuments(doc, other);
-  const [scene, extra] = doc.getRoot().listScenes();
-  extra.listChildren().forEach((n) => scene.addChild(n)); extra.dispose();
+  const doc = await io.read(join(from, 'arma_recruta.glb')), others = ['arma_simples.glb', 'arma_cravo.glb'];
+  for (const f of others) mergeDocuments(doc, await io.read(join(from, f)));
+  const [scene, ...extra] = doc.getRoot().listScenes();
+  for (const x of extra) { x.listChildren().forEach((n) => scene.addChild(n)); x.dispose(); }
   for (const m of doc.getRoot().listMeshes()) for (const p of m.listPrimitives()) pack(p);
   await texture(doc, 512);
   await write(doc, 'armas.glb');

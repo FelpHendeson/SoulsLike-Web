@@ -1,4 +1,4 @@
-"""Uso: python3 art/construir.py [descartado|espadachim|cravo|armas ...]  Precisa do módulo bpy 5.x, numpy, scipy e pillow."""
+"""Uso: python3 art/construir.py [descartado|guarda|espadachim|cravo|armas ...]  Precisa do módulo bpy 5.x, numpy, scipy e pillow."""
 import os
 import sys
 import time
@@ -13,7 +13,7 @@ def main(names):
     os.makedirs(OUT, exist_ok=True)
     for n in names:
         t = time.time(); bpy.ops.wm.read_factory_settings(use_empty=True)
-        if n in ('descartado', 'espadachim'):
+        if n in ('descartado', 'guarda', 'espadachim'):
             import heroi; B, P = heroi.build(n, np.random.default_rng(7)); print('modelado', round(time.time() - t, 1)); finish(P, n, OUT, nodes=B.nodes())
         elif n == 'cravo':
             import cravo; B, P = cravo.build(np.random.default_rng(11)); finish(P, n, OUT, nodes=B.nodes())
@@ -21,4 +21,4 @@ def main(names):
             import armas; armas.build(finish, OUT)
         print(n, round(time.time() - t, 1), 's', flush=True)
 
-main(sys.argv[1:] or ['descartado', 'espadachim', 'cravo', 'armas'])
+main(sys.argv[1:] or ['descartado', 'guarda', 'espadachim', 'cravo', 'armas'])

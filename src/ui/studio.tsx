@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { CLOTHS, HAIRS, SKINS } from '../data/look';
+import { WARDROBE } from '../data/wardrobe';
 import { game } from '../game/game';
 import { settings } from '../platform/settings';
 import { setFinish } from '../render/materials';
@@ -7,8 +8,8 @@ import { type Cast, type Setup, Studio, type Take, TAKES } from '../render/studi
 import { screen } from './state';
 import { Button, num, Window } from './widgets';
 
-const CASTS: [Cast, string][] = [['descartado', 'Descartado'], ['espadachim', 'Espadachim'], ['cravo', 'Cravo'], ['duelo', 'Duelo']];
-const START: Setup = { cast: 'espadachim', take: 'parado', compare: true, soft: false, masked: true, camera: 'estudio', light: false, look: { skin: 2, hair: 0, cloth: 0 } };
+const CASTS: [Cast, string][] = [['heroi', 'Herói'], ['evolucao', 'Evolução'], ['cravo', 'Cravo'], ['duelo', 'Duelo']];
+const START: Setup = { cast: 'heroi', wear: 0, take: 'parado', compare: false, soft: false, masked: true, camera: 'estudio', light: false, look: { skin: 2, hair: 0, cloth: 0 } };
 
 /** Tela de avaliação dos modelos: visual novo e antigo lado a lado. */
 export function StudioView() {
@@ -31,15 +32,16 @@ export function StudioView() {
   return (
     <main class="studio" data-layer>
       <div class="stage" role="img" aria-label="Modelos do jogo. Arraste para girar." onPointerDown={grab} onPointerMove={spin} onPointerUp={drop} onPointerCancel={drop}>
-        {s.compare && s.cast !== 'duelo' && <p class="tags"><b>Novo</b><b>Antigo</b></p>}
+        {s.compare && (s.cast === 'heroi' || s.cast === 'cravo') && <p class="tags"><b>Novo</b><b>Antigo</b></p>}
       </div>
       <Window title="Estúdio de arte" onClose={() => { screen.value = 'title'; }}>
         <Seg label="Quem" items={CASTS} value={s.cast} pick={(cast) => { const list = TAKES[cast === 'cravo' ? 'cravo' : 'heroi']; set({ ...s, cast, take: list.some(([t]) => t === s.take) ? s.take : 'parado', camera: cast === 'duelo' ? 'jogo' : s.camera }); }} />
+        {(s.cast === 'heroi' || s.cast === 'duelo') && <Seg label="Roupa e evolução" items={WARDROBE.map((w, i) => [i, w.name] as const)} value={s.wear} pick={(wear) => set({ ...s, wear })} />}
         {takes.length > 0 && <Seg<Take> label="Movimento" items={takes} value={s.take} pick={(take) => set({ ...s, take, masked: take === 'provoca' ? false : s.masked })} />}
         <Seg label="Acabamento do modelo novo" items={[[0, 'A: manhwa'], [1, 'B: suave']]} value={s.soft ? 1 : 0} pick={(v) => set({ ...s, soft: !!v })} />
         <Seg label="Câmera" items={[['estudio', 'De perto'], ['jogo', 'Do jogo']]} value={s.camera} pick={(camera) => set({ ...s, camera })} />
         <div class="pick"><div class="chips">
-          {s.cast !== 'duelo' && <button type="button" aria-pressed={s.compare} onClick={() => set({ ...s, compare: !s.compare })}>Lado a lado</button>}
+          {(s.cast === 'heroi' || s.cast === 'cravo') && <button type="button" aria-pressed={s.compare} onClick={() => set({ ...s, compare: !s.compare })}>Lado a lado</button>}
           {(s.cast === 'cravo' || s.cast === 'duelo') && <button type="button" aria-pressed={!s.masked} onClick={() => set({ ...s, masked: !s.masked })}>Sem máscara</button>}
           <button type="button" aria-pressed={slow} onClick={() => setSlow(!slow)}>Câmera lenta</button>
           {s.camera === 'estudio' && <button type="button" aria-pressed={zoom > 1} onClick={() => setZoom(zoom > 1 ? 1 : 2.6)}>Rosto</button>}

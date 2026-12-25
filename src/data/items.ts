@@ -1,6 +1,7 @@
 // Armaduras, carretéis, consumíveis, itens-chave e Lembranças que existem até o primeiro chefe.
 export const ARMORS: Record<string, { name: string; defense: number; text: string }> = {
   arm_trapos: { name: 'Trapos da Cerimônia', defense: 10, text: '5% mais Fios.' },
+  arm_guarda: { name: 'Couro de Guarda', defense: 14, text: 'Colete e botas de quem vigiava o Poço. A primeira roupa que parece roupa.' },
 };
 export const RINGS: Record<string, { name: string; text: string; color: string }> = {
   car_vermelho: { name: 'Carretel Vermelho', text: 'Vida máxima +8%.', color: '#E0484F' },

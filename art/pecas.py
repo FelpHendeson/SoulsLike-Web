@@ -367,4 +367,5 @@ def lock(skin, p, d, length, width, mat, gap=.006, drop=.6, flick=0.0, thick=.42
     for i in range(seg - 1):
         for j in range(m): a, b = i * m + j, i * m + (j + 1) % m; f.append([a, b, b + m, a + m])
     tip = len(v) - 1; f += [[(seg - 1) * m + j, (seg - 1) * m + (j + 1) % m, tip] for j in range(m)] + [[3, 2, 1, 0]]
-    q = fix(Part(v, f, mat, a=np.concatenate([np.repeat(np.arange(seg) / seg, m), [1]]), b=np.concatenate([np.tile([0, 1, 0, .2], seg), [.5]]), line=.7, uv=uv)); return q
+    q = fix(Part(v, f, mat, a=np.concatenate([np.repeat(np.arange(seg) / seg, m), [1]]), b=np.concatenate([np.tile([0, 1, 0, .2], seg), [.5]]), line=.7, uv=uv))
+    q.fita = np.stack([np.concatenate([np.tile([0, .5, 1, .5], seg), [.5]]), q.a], 1); return q

@@ -36,7 +36,9 @@ export default defineConfig(({ mode }) => {
       preact(),
       ...(single ? [singleFile()] : app ? [] : [VitePWA({
         registerType: 'autoUpdate',
-        workbox: { globPatterns: ['**/*.{js,css,html,glb,woff2,svg,png}'], maximumFileSizeToCacheInBytes: 8e6 },
+        workbox: { globPatterns: ['**/*.{js,css,html,glb,woff2,svg,png}'], maximumFileSizeToCacheInBytes: 8e6,
+          // O traje do estágio III fica fora do primeiro download e é guardado quando for vestido.
+          globIgnores: ['**/espadachim.glb'], runtimeCaching: [{ urlPattern: /espadachim\.glb$/, handler: 'StaleWhileRevalidate' }] },
         manifest: {
           name: 'Roda das Almas', short_name: 'Roda das Almas', lang: 'pt-BR', description: 'Soulslike 3D no navegador.',
           display: 'fullscreen', orientation: 'landscape', background_color: '#17131F', theme_color: '#17131F',

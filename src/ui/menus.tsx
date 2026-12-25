@@ -10,7 +10,9 @@ import { game, ROCAS } from '../game/game';
 import { device, glyph, keyName, padButton } from '../input/input';
 import { DEFAULT_KEYS, DEFAULT_PAD, type Settings, settings, setSetting } from '../platform/settings';
 import { computeStats, levelCost, MAX_LEVEL, type Stats } from '../sim/rules';
+import { makeHero, wornBy } from '../render/character';
 import { Icon } from './icons';
+import { Mannequin } from './mannequin';
 import { ask, close, dialog, open, rev, textBox, toast, touched } from './state';
 import { Button, num, Tabs, time, Window } from './widgets';
 
@@ -50,7 +52,7 @@ export function CharacterMenu() {
   if (!s.hero.classId) return null;
   const c = CLASSES[s.hero.classId], st = game.world!.stats;
   return (
-    <div class="layer" data-layer data-screen="character">
+    <div class={`layer ${tab === 'equipamento' ? 'solid' : ''}`} data-layer data-screen="character">
       <Window wide title={s.hero.name} onClose={() => close('character')} aside={<span class="count" style={{ color: c.color }}>{c.name}, nível {s.hero.level}</span>}>
         <Tabs items={CHAR_TABS} value={tab} set={setTab} />
         {tab === 'atributos' && <div class="cols">
@@ -72,6 +74,8 @@ function Equipment() {
   const s = game.save!, cls = CLASSES[s.hero.classId!];
   const attack = (id: string) => computeStats({ ...s, equipped: { ...s.equipped, weapon: id } }).attack;
   return (
+    <div class="wear">
+    <Mannequin make={() => makeHero(wornBy(s), WEAPONS[s.equipped.weapon]?.family ?? null, s.hero.look)} on={`${s.equipped.weapon}|${s.equipped.armor}`} />
     <div class="list">
       <h3>Armas</h3>
       {s.items.weapons.map((w) => { const d = WEAPONS[w.id]!; return <Item key={w.id} on={s.equipped.weapon === w.id} name={d.name + (w.plus ? ` +${w.plus}` : '')} meta={`${FAMILIES[d.family].name} · Ataque ${num(attack(w.id))}${cls.favored.includes(d.family) ? ' · favorita: +10% de dano' : ''}`} text={d.text} act={() => { s.equipped.weapon = w.id; game.changed(true); }} />; })}
@@ -79,7 +83,8 @@ function Equipment() {
       {s.items.rings.length === 0 && <p class="small">Nenhum ainda.</p>}
       {s.items.rings.map((id) => { const r = RINGS[id]!, on = s.equipped.rings.includes(id); return <Item key={id} on={on} name={r.name} text={r.text} color={r.color} act={() => { const at = s.equipped.rings.indexOf(id); if (at >= 0) s.equipped.rings[at] = null; else { const free = s.equipped.rings.indexOf(null); s.equipped.rings[free < 0 ? 0 : free] = id; } game.changed(); }} />; })}
       <h3>Roupa</h3>
-      {s.items.armors.map((id) => <Item key={id} on={s.equipped.armor === id} name={ARMORS[id]!.name} meta={`Defesa ${ARMORS[id]!.defense}`} text={ARMORS[id]!.text} act={() => { s.equipped.armor = id; game.changed(); }} />)}
+      {s.items.armors.map((id) => <Item key={id} on={s.equipped.armor === id} name={ARMORS[id]!.name} meta={`Defesa ${ARMORS[id]!.defense}`} text={ARMORS[id]!.text} act={() => { s.equipped.armor = id; game.changed(true); }} />)}
+    </div>
     </div>
   );
 }

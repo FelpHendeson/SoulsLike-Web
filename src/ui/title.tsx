@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { CLASSES } from '../data/classes';
 import { game, ROCAS } from '../game/game';
 import { eraseSlot, listSlots, persistent, type Slot, type SlotInfo, writeSave } from '../platform/saves';
@@ -8,7 +8,7 @@ import { ask, open, screen, textBox } from './state';
 import { Button, time, Window } from './widgets';
 import { canFullscreen, toggleFullscreen } from './menus';
 import { makeHero } from '../render/character';
-import { Portrait } from '../render/portrait';
+import { Mannequin } from './mannequin';
 
 export const draft: { slot: Slot; save: Save | null } = { slot: 0, save: null };
 export function Title() {
@@ -46,15 +46,6 @@ export function Title() {
 const PRESETS = ['Sem nome', 'Ciano', 'Bruma', 'Noa', 'Raio', 'Lume'];
 export function Create() {
   const [name, setName] = useState(''), [look, setLook] = useState({ skin: 2, hair: 0, cloth: 0 });
-  const canvas = useRef<HTMLCanvasElement>(null), stage = useRef<Portrait | null>(null), drag = useRef<{ id: number; x: number } | null>(null);
-  useEffect(() => {
-    const p = stage.current = new Portrait(game.view.renderer, canvas.current!);
-    return () => { p.dispose(); game.view.resize(); };
-  }, []);
-  useEffect(() => stage.current!.show(makeHero(null, null, look)), [look]);
-  const grab = (e: PointerEvent) => { e.preventDefault(); (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); drag.current = { id: e.pointerId, x: e.clientX }; };
-  const spin = (e: PointerEvent) => { const d = drag.current; if (d?.id !== e.pointerId) return; stage.current!.turn((e.clientX - d.x) * 0.012); d.x = e.clientX; };
-  const drop = (e: PointerEvent) => { if (drag.current?.id === e.pointerId) drag.current = null; };
   const go = () => {
     const seed = crypto.getRandomValues(new Int32Array(1))[0]!;
     draft.save = newSave(crypto.randomUUID?.() ?? String(Date.now() + Math.random()), name.trim() || PRESETS[0]!, look, seed);
@@ -63,10 +54,7 @@ export function Create() {
   const Row = ({ k, label, colors }: { k: keyof typeof look; label: string; colors: string[] }) => <fieldset><legend>{label}</legend>{colors.map((c, i) => <button type="button" key={c} class="swatch" aria-label={`${label} ${i + 1}`} aria-pressed={look[k] === i} style={{ background: c }} onClick={() => setLook({ ...look, [k]: i })} />)}</fieldset>;
   return (
     <main class="create" data-layer>
-      <div class="pic">
-        <canvas ref={canvas} width={480} height={640} role="img" aria-label="Prévia da personagem. Arraste para girar." onPointerDown={grab} onPointerMove={spin} onPointerUp={drop} onPointerCancel={drop} />
-        <div class="spin"><Button kind="quiet" class="x" label="Girar para a esquerda" onClick={() => stage.current!.turn(-Math.PI / 4)}>↺</Button><Button kind="quiet" class="x" label="Girar para a direita" onClick={() => stage.current!.turn(Math.PI / 4)}>↻</Button></div>
-      </div>
+      <Mannequin make={() => makeHero({ classId: null, armor: 'arm_trapos' }, null, look)} on={JSON.stringify(look)} />
       <Window title="Quem vai cair" onClose={() => { screen.value = 'title'; }}>
         <label class="name"><span>Nome</span><input type="text" maxLength={16} value={name} placeholder={PRESETS[0]} autocomplete="off" enterkeyhint="done" onInput={(e) => setName(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} /></label>
         <div class="chips">{PRESETS.slice(1).map((n) => <button type="button" key={n} onClick={() => setName(n)}>{n}</button>)}</div>

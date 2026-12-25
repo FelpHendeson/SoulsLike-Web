@@ -1,3 +1,4 @@
+import { dress } from '../data/wardrobe';
 import {
   Frustum, Matrix4, Sphere, ACESFilmicToneMapping, Color, DirectionalLight, FogExp2, Group, HemisphereLight, Mesh, MeshBasicMaterial, PerspectiveCamera, PointLight, RingGeometry, Scene, SpriteMaterial, Vector2, Vector3, WebGLRenderer, PCFShadowMap,
   CylinderGeometry, SphereGeometry, BoxGeometry, type Object3D, NormalBlending,
@@ -13,8 +14,8 @@ import type { ActorBase, Enemy, SimEvent } from '../sim/types';
 import type { World } from '../sim/world';
 import { DODGE_MS } from '../sim/player';
 import { settings } from '../platform/settings';
-import { Character, makeHero } from './character';
-import { looseMask } from './assets';
+import { Character, makeHero, wornBy } from './character';
+import { isLoaded, loadLate, looseMask } from './assets';
 import { Effects } from './effects';
 import { inkMaterial, setFinish, sculptedMaterial } from './materials';
 import { LevelView, THEMES } from './levelview';
@@ -157,9 +158,10 @@ export class GameView {
     this.focus.set(world.player.pos.x, world.player.pos.y + 1.7, world.player.pos.z);
   }
   rebuildHero() {
-    const w = this.world!;
+    const w = this.world!, want = dress(wornBy(w.save))?.model;
+    if (want && !isLoaded(want)) void loadLate().then(() => { if (this.world === w && isLoaded(want)) this.rebuildHero(); });
     this.hero?.dispose();
-    this.hero = makeHero(w.save.hero.classId, w.save.hero.classId ? w.stats.family : null, w.save.hero.look);
+    this.hero = makeHero(wornBy(w.save), w.save.hero.classId ? w.stats.family : null, w.save.hero.look);
     const color = w.save.hero.classId ? CLASSES[w.save.hero.classId].color : '#bcd6ff';
     this.hero.setRim(color, 0.95); if (this.hero.life) this.hero.setGlow(color);
     this.hero.detail(this.quality === 0);
