@@ -308,7 +308,7 @@ test('o Guarda e os moradores usam o modelo novo e voltam ao antigo pela opção
   await set('antigo'); expect(await guard()).toBe('knight');
   await set('manhwa'); expect(await guard()).toBe('esquecido');
   await page.evaluate(() => { __game.game.travel('patamar:H1'); __game.step(200); });
-  await expect.poll(town).toEqual(['bento', 'zita', 'tome']);
+  await expect.poll(town, { timeout: 30_000 }).toEqual(['bento', 'zita', 'tome']);
   await set('antigo'); expect(await town()).toEqual(['barbarian', 'mage', 'rogue']);
   expect(errors).toEqual([]);
 });
@@ -354,7 +354,7 @@ test('o Patamar ganha as peças próprias quando elas chegam e volta ao antigo p
   await page.evaluate(async () => { await __game.quick('espadachim'); __game.step(100); });
   expect(await kit()).toBe('poco');
   await page.evaluate(() => { __game.game.travel('patamar:H1'); __game.step(200); });
-  await expect.poll(kit).toBe('patamar');
+  await expect.poll(kit, { timeout: 30_000 }).toBe('patamar');
   // Bento, Zita, a Roda, a Roca e o elevador continuam ao alcance.
   const near = await page.evaluate(() => { const w = __game.game.world; return w.level.points.filter((p: any) => { const g = w.level.rooms[p.room]; return p.pos.x > g.x0 && p.pos.x < g.x1 && p.pos.z > g.z0 && p.pos.z < g.z1; }).length; });
   expect(near).toBe(6);

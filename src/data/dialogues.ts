@@ -38,7 +38,7 @@ export const LINES: Record<string, Line[]> = {
 /** Dicas de sala do Poço e do Ossuário. {ação} vira o botão do controle em uso. */
 export const HINTS: Record<string, string> = {
   P1: 'Ande com {move} e olhe com {look}. Itens no chão: {interact}.',
-  P2: 'Ataque com {light}. Segure {heavy} para um golpe pesado.',
+  P2: 'Ataque com {light}. {heavy} dá um golpe pesado.',
   P3: 'Ele não viu você. Um golpe pelas costas é crítico.',
   P4: 'Acenda a Roca com {interact}. Ela cura, e os inimigos voltam.',
   P5: 'Esquive com {dodge}. Use {guard} no instante do golpe para aparar.',
