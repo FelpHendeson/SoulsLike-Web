@@ -61,9 +61,10 @@ Os personagens novos, as armas deles e o cenário são gerados por código. Os a
 pip install bpy==5.3.1 numpy scipy pillow
 git clone --depth 1 https://github.com/makehumancommunity/makehuman .cache/makehuman
 python3 art/construir.py            # ou só um: python3 art/construir.py cravo
-python3 art/cenario.py              # paredes, pisos e objetos; não precisa do MakeHuman
+python3 art/cenario.py              # Poço: paredes, pisos e objetos; não precisa do MakeHuman
+python3 art/patamar.py              # Patamar
 npm run art                         # malha leve, compressão e public/assets
-npm run art -- cenario              # só o cenário
+npm run art -- cenario patamar      # só os cenários
 ```
 
 Origem, medidas e orçamento estão em [docs/arte.md](docs/arte.md). O **Estúdio de arte**, na tela inicial, mostra o modelo novo e o antigo lado a lado.

@@ -222,7 +222,7 @@ class Kit:
                 if along is not None and ax[along] == u:
                     w, l = 2 * I[v], 2 * I[u]; mw, mh = REG[mat][4:]; f = min(1, mw / w, mh / l); a0, b0 = s.r.randint(0, max(1, int((mw - w * f) / .25) + 1)) * .25, s.r.rand() * (mh - l * f); st = [(a0 + (kk[1] + 1) / 2 * w * f, b0 + (kk[0] + 1) / 2 * l * f) for kk in k]
                     st = [(min(q[0], mw), q[1]) for q in st]
-                s.quad(c + e, mat, st, sub=(max(1, int(np.ceil(2 * I[u] / sub))), max(1, int(np.ceil(2 * I[v] / sub)))) if sub < 1.01 and max(h) > .8 else (1, 1))
+                s.quad(c + e, mat, st, sub=(max(1, int(np.ceil(2 * I[u] / sub))), max(1, int(np.ceil(2 * I[v] / sub)))) if sub < .5 or sub < 1.01 and max(h) > .8 else (1, 1))
         if ch <= .004: return
         for a in range(3):  # 12 arestas
             u, v = (a + 1) % 3, (a + 2) % 3
@@ -324,7 +324,7 @@ def wall_half():
 def ring(K, r0, r1, zc, depth, spring, n, mat='cut', k=1.):
     """Aduelas de um arco: blocos em leque, alternando a saliência."""
     for i in range(n):
-        a, b = np.pi * i / n + .002, np.pi * (i + 1) / n - .002; d = depth + (.03 if i % 2 else 0); R = r1 + (.05 if i % 2 else 0) + (.09 if n % 2 and i == n // 2 else 0); C = [(np.cos(t) * r * 1., spring + np.sin(t) * r * k) for r, t in ((r0, a), (R, a), (R, b), (r0, b))]; F_ = np.array([(x, y, zc + d) for x, y in C]); B = np.array([(x, y, zc - d) for x, y in C]); K.quad(F_, mat); K.quad(B[::-1], mat); K.quad([F_[0], F_[3], B[3], B[0]], mat); K.quad([F_[2], F_[1], B[1], B[2]], 'stoneedge')
+        a, b = np.pi * i / n, np.pi * (i + 1) / n; d = depth + (.03 if i % 2 else 0); R = r1 + (.05 if i % 2 else 0) + (.09 if n % 2 and i == n // 2 else 0); C = [(np.cos(t) * r * 1., spring + np.sin(t) * r * k) for r, t in ((r0, a), (R, a), (R, b), (r0, b))]; F_ = np.array([(x, y, zc + d) for x, y in C]); B = np.array([(x, y, zc - d) for x, y in C]); K.quad(F_, mat); K.quad(B[::-1], mat); K.quad([F_[0], F_[3], B[3], B[0]], mat); K.quad([F_[2], F_[1], B[1], B[2]], 'stoneedge')
 def arch_door():
     """Moldura das passagens: não entra na colisão, então avança só 16 cm no vão."""
     K = Kit(5); r = 1.84; sp = 2.35; n = 11
@@ -490,7 +490,7 @@ def barrels():
     return K
 def crate(K, s, seed=0, open_=False):
     """Caixote: tábuas com moldura e travessa em diagonal."""
-    e = s * .13; h = s / 2; K.box((0, h, 0), (s - .07, s - .05, s - .07), 'wood', .0, skip='-y')
+    e = s * .13; h = s / 2; K.box((0, h, 0), (s - .07, s - .05, s - .07), 'wood', .0, skip='-y', sub=min(.49, s * .34))
     for x in (-1, 1):
         for z in (-1, 1): K.box((x * (h - e / 2), h, z * (h - e / 2)), (e, s, e), 'wood', .018, skip='-y')
     for i in range(4):

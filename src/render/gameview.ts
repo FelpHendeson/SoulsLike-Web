@@ -15,7 +15,7 @@ import type { World } from '../sim/world';
 import { DODGE_MS } from '../sim/player';
 import { settings } from '../platform/settings';
 import { Character, makeHero, wornBy } from './character';
-import { isLoaded, loadLate, looseMask, loadOldKit, sceneryKit } from './assets';
+import { isLoaded, loadLate, looseMask, loadOldKit, loadTownKit, sceneryKit } from './assets';
 import { type Folk, isFolk, loadFolk, makeFolk, outdated, PIT, TOWN } from './people';
 import { Effects } from './effects';
 import { inkMaterial, setFinish, sculptedMaterial } from './materials';
@@ -164,6 +164,7 @@ export class GameView {
     this.sun.color.set(theme.sun); this.sun.intensity = theme.sunPower;
     this.level = new LevelView(this.scene, world.level, world, old);
     if (old) void loadOldKit().then((came) => { if (came && this.world === world && settings.value.visual === 'antigo') this.dressLevel(); });
+    else if (world.level.id === 'patamar') void loadTownKit().then((came) => { if (came && this.world === world && settings.value.visual !== 'antigo') this.dressLevel(); });
   }
   private agedLevel = false;
   private settle(who: Folk, at: { x: number; y: number; z: number }, yaw: number) {
@@ -176,7 +177,7 @@ export class GameView {
   private bringFolk() {
     if (settings.value.visual === 'antigo') return;
     const w = this.world;
-    void loadFolk(this.npcs.size ? TOWN : PIT).then(() => { if (this.world === w) this.refreshFolk(); return loadFolk(TOWN); });
+    void loadFolk(this.npcs.size ? TOWN : PIT).then(() => { if (this.world === w) this.refreshFolk(); return Promise.all([loadFolk(TOWN), loadTownKit()]); });
   }
   /** O modelo novo chegou depois da zona montada: troca quem ainda está com o antigo. */
   private refreshFolk() {

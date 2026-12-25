@@ -37,8 +37,8 @@ export default defineConfig(({ mode }) => {
       ...(single ? [singleFile()] : app ? [] : [VitePWA({
         registerType: 'autoUpdate',
         workbox: { globPatterns: ['**/*.{js,css,html,glb,woff2,svg,png}'], maximumFileSizeToCacheInBytes: 8e6,
-          // Estas roupas e pessoas, e o cenário antigo, ficam fora do primeiro download e são guardados quando chegam.
-          globIgnores: ['**/{guarda,espadachim,esquecido,bento,zita,tome,colono,besteiro,dungeon}.glb'], runtimeCaching: [{ urlPattern: /(guarda|espadachim|esquecido|bento|zita|tome|colono|besteiro|dungeon)\.glb$/, handler: 'StaleWhileRevalidate' }] },
+          // Estas roupas e pessoas, o cenário do Patamar e o antigo ficam fora do primeiro download e são guardados quando chegam.
+          globIgnores: ['**/{guarda,espadachim,esquecido,bento,zita,tome,colono,besteiro,dungeon,patamar}.glb'], runtimeCaching: [{ urlPattern: /(guarda|espadachim|esquecido|bento|zita|tome|colono|besteiro|dungeon|patamar)\.glb$/, handler: 'StaleWhileRevalidate' }] },
         manifest: {
           name: 'Roda das Almas', short_name: 'Roda das Almas', lang: 'pt-BR', description: 'Soulslike 3D no navegador.',
           display: 'fullscreen', orientation: 'landscape', background_color: '#17131F', theme_color: '#17131F',

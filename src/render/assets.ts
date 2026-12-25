@@ -23,9 +23,9 @@ export interface Palette { skin?: string; hair?: string; cloth?: string }
 const templates = new Map<Model, { root: Group; map: Texture }>();
 export const clips = new Map<string, AnimationClip>();
 /** Peças do cenário e a textura delas. `fresh` é o jogo de peças feito em art/cenario.py; o outro é o da KayKit, do visual antigo. */
-export interface Kit { pieces: Map<string, BufferGeometry>; map: Texture; fresh: boolean }
-let newKit: Kit, oldKit: Kit | null = null, oldComing: Promise<void> | null = null;
-export const sceneryKit = (old: boolean): Kit => (old && oldKit) || newKit;
+export interface Kit { pieces: Map<string, BufferGeometry>; map: Texture; fresh: boolean; town?: boolean }
+let newKit: Kit, oldKit: Kit | null = null, oldComing: Promise<void> | null = null, townKit: Kit | null = null, townComing: Promise<void> | null = null;
+export const sceneryKit = (old: boolean, level = ''): Kit => (old ? oldKit : level === 'patamar' ? townKit : null) || newKit;
 function readKit(g: GLTF, fresh: boolean): Kit {
   const pieces = new Map<string, BufferGeometry>();
   for (const node of g.scene.children) pieces.set(node.name, bake(node));
@@ -38,6 +38,12 @@ export async function loadOldKit(): Promise<boolean> {
   if (oldKit) return false;
   await (oldComing ??= load('dungeon.glb').then((g) => { oldKit = readKit(g, false); }).catch(() => { oldComing = null; }));
   return !!oldKit;
+}
+/** As peças do Patamar chegam em segundo plano; até lá ele usa as do Poço. Diz se acabaram de chegar. */
+export async function loadTownKit(): Promise<boolean> {
+  if (townKit) return false;
+  await (townComing ??= load('patamar.glb').then((g) => { townKit = { ...readKit(g, true), town: true }; }).catch(() => { townComing = null; }));
+  return !!townKit;
 }
 export const weapons = new Map<string, { geo: BufferGeometry; map: Texture; art?: boolean }>();
 

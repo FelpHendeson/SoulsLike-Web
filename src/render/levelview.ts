@@ -11,13 +11,25 @@ export interface Theme { fog: string; density: number; tint: string; sky: string
 /** O jogo de peças novo já tem cor própria: a luz é mais neutra, para o quente das tochas e o frio da sombra aparecerem. */
 export const FRESH: Record<string, Partial<Theme>> = {
   poco: { fog: '#171d30', density: 0.026, tint: '#d3dbe4', sky: '#8fa6cf', ground: '#33254a', skyPower: 1.4, sun: '#cfe0f6', sunPower: 2.9 },
-  patamar: { fog: '#2a2036', tint: '#f2dcc6', sky: '#d2ab9c', ground: '#54334a', skyPower: 1.6, sun: '#ffcb8e', sunPower: 3.2 },
+  patamar: { fog: '#2a2036', tint: '#efe6e4', sky: '#b3a2d2', ground: '#4c3656', skyPower: 1.35, sun: '#ffdfba', sunPower: 3.5, torch: '#ffb273' },
 };
 export const themeOf = (level: string, old: boolean): Theme => ({ ...THEMES[level]!, ...(old ? {} : FRESH[level]) });
 export const THEMES: Record<string, Theme> = {
   poco: { fog: '#142a30', density: 0.028, tint: '#9fc4c4', sky: '#7fb6c0', ground: '#2c2342', skyPower: 1.15, sun: '#bfe6ea', sunPower: 1.25, torch: '#ffab4d' },
   patamar: { fog: '#2a2036', density: 0.02, tint: '#d8c3b4', sky: '#c4a4c8', ground: '#3a2844', skyPower: 1.25, sun: '#ffdcae', sunPower: 1.5, torch: '#ffb866' },
 };
+
+/** Onde ficam, na pintura das peças novas, a brasa e o vidro das lanternas: x, y, largura e altura em pixels. */
+const EMBER = [1024, 1984, 128, 64] as const, GLASS = [1152, 1856, 128, 128] as const;
+/** Paredes especiais do Patamar, da mais perto do morador para a mais longe. */
+const TOWN_WALLS: Record<string, string[]> = { H1: ['wall_quilt', 'wall_machine', 'wall_quilt', 'wall_shelf'], H2: ['wall_forge', 'wall_tools', 'wall_tools'], H3: ['wall_quilt', 'wall_shelf'], H4: ['wall_machine', 'wall_machine'], H5: ['wall_shelf', 'wall_shelf', 'wall_quilt'] };
+/** Só imagem: o que é alto fica acima da cabeça, e o que é baixo é rente ao piso. Sala, peça, x, y, z e giro. */
+const TOWN_DECOR: [string, string, number, number, number, number][] = [
+  ['H1', 'floor_medal', 12, 0.015, 12, 0], ['H1', 'tent', 5, 6.1, 5.2, 0.25], ['H1', 'tent', 19, 6.4, 18.6, 0.2], ['H1', 'tent', 5.2, 6.3, 19, -0.3], ['H1', 'tent', 18.8, 6, 5, -0.2],
+  ...[4, 12, 20].flatMap((x) => [['H1', 'lanterns', x, 5.3, 8.2, 0], ['H1', 'lanterns', x, 5.3, 16.4, 0]] as [string, string, number, number, number, number][]),
+  ['H2', 'lanterns', 30, 5, 7, 0], ['H3', 'tent', -4.6, 5.6, 12.6, 0], ['H3', 'floor_rug', -5.6, 0.02, 10.6, Math.PI / 2], ['H3', 'lanterns', -6, 5, 7.4, 0],
+  ['H5', 'tent', 8, 5.6, 28.4, 0], ['H5', 'tent', 15.6, 5.8, 28.2, 0.1], ['H5', 'floor_rug', 8.2, 0.02, 28.4, 0], ['H5', 'lanterns', 12, 4.9, 26.4, 0],
+];
 
 interface Chunk { mesh: Mesh; rooms: string[] }
 interface Torch { x: number; y: number; z: number; rooms: string[]; flame: Sprite }
@@ -42,10 +54,11 @@ export class LevelView {
 
   private readonly kit: ReturnType<typeof sceneryKit>;
   constructor(scene: Scene, readonly level: Level, private world: World, old = false) {
-    this.kit = sceneryKit(old);
+    this.kit = sceneryKit(old, level.id);
     const { pieces, fresh } = this.kit, theme = themeOf(level.id, !fresh);
     const mat = fresh ? sceneryMaterial(this.kit.map, theme.tint) : dungeonMaterial(this.kit.map, theme.tint);
     this.placeTorches();
+    if (this.kit.town) this.furnish();
     const parts = new Map<string, BufferGeometry[]>();
     const add = (rooms: string[], piece: string, x: number, y: number, z: number, yaw = 0, sx = 1, sy = 1, tilt?: Euler) => {
       const key = [...rooms].sort().join('+');
@@ -110,6 +123,11 @@ export class LevelView {
       }
       return;
     }
+    if (this.kit.town) {
+      const kind = r.id === 'H2' || r.id === 'H4' ? 'floor_plate' : r.id === 'H1' ? '' : 'floor_plank';
+      for (let x = r.x0; x < r.x1; x += TILE) for (let z = r.z0; z < r.z1; z += TILE) add([r.id], kind || ((hash(`laje/${x}/${z}`) >>> 0) % 2 ? 'floor_tile_large' : 'floor_tile_b'), x + 2, r.y, z + 2);
+      return;
+    }
     const dirt = r.id === 'P1' || r.id === 'P13';
     for (let x = r.x0; x < r.x1; x += TILE) for (let z = r.z0; z < r.z1; z += TILE) {
       const v = rng.next();
@@ -133,6 +151,9 @@ export class LevelView {
         const lamp = this.kit.fresh && this.torches.some((t) => Math.hypot(t.x - w.x, t.z - w.z) < 2);
         const rib = this.kit.fresh && !lamp && (hash(`contraforte/${w.x}/${w.z}`) >>> 0) % (w.rooms.includes('P12') ? 3 : 6) === 0;
         const piece = rib ? (row > 0 ? 'wall_rib' : 'wall_pillar') : row > 0 || lamp ? 'wall' : v < 0.1 ? 'wall_archedwindow_gated' : v < 0.2 ? 'wall_pillar' : v < 0.28 ? 'wall_scaffold' : v < 0.34 ? 'wall_arched' : 'wall';
+        const own = row === 0 ? this.built.get(w) : undefined;
+        if (own) { add(w.rooms, own.piece, w.x, y, w.z, own.yaw); continue; }
+        if (this.kit.town) { const k = hash(`face/${w.x}/${w.z}/${y}`) >>> 0; add(w.rooms, row > 0 ? (k % 5 === 0 ? 'wall_cogs' : ['wall_up', 'wall_up_b'][k % 2]!) : ['wall', 'wall_b', 'wall_c'][k % 3]!, w.x, y, w.z, yaw + (k & 8 ? Math.PI : 0)); continue; }
         const side = yaw + (rng.next() < 0.5 ? Math.PI : 0), pick = hash(`face/${w.x}/${w.z}/${y}`) >>> 0;
         add(w.rooms, !this.kit.fresh || piece !== 'wall' ? piece : row > 0 ? ['wall_up', 'wall_up_b'][pick % 2]! : ['wall', 'wall_b', 'wall_c'][pick % 3]!, w.x, y, w.z, side);
       }
@@ -153,6 +174,7 @@ export class LevelView {
     for (const c of corners.values()) for (let y = c.y0; y < c.y1; y += WALL_HEIGHT) add(c.rooms, y === c.y0 ? 'pier' : 'pier_up', c.x, y, c.z);
     // A parede falsa não ganha moldura, para não entregar o segredo.
     for (const d of this.level.doors) if (d.type !== 'segredo') add([d.a, d.b], 'door_arch', d.x, d.y, d.z, d.axis === 'x' ? Math.PI / 2 : 0);
+    if (this.kit.town) for (const [room, piece, x, y, z, yaw] of TOWN_DECOR) add([room], piece, x, y, z, yaw);
     // Correntes e estandartes ficam acima da cabeça de todos: dão altura sem tapar a luta.
     const arena = this.level.rooms.P12;
     if (arena) {
@@ -161,6 +183,27 @@ export class LevelView {
       for (const s of [-1, 1]) for (const k of [-1, 1]) { add(['P12'], 'banner', cx + s * 5, arena.y + 7.5, k < 0 ? arena.z0 + 0.5 : arena.z1 - 0.5, k < 0 ? 0 : Math.PI); add(['P12'], 'banner', s < 0 ? arena.x0 + 0.5 : arena.x1 - 0.5, arena.y + 7.5, cz + k * 4, (-s * Math.PI) / 2); }
     }
     for (const [id, fx, fz] of [['P1', 0.2, 0.28], ['P1', 0.42, 0.75], ['P5', 0.25, 0.3], ['P7', 0.7, 0.4], ['P10', 0.6, 0.4], ['P13', 0.35, 0.4]] as const) { const r = this.level.rooms[id]; if (r) add([id], 'chains', r.x0 + (r.x1 - r.x0) * fx, r.y + 7.4, r.z0 + (r.z1 - r.z0) * fz, fx * 7); }
+  }
+  /** Paredes do Patamar com móvel embutido, viradas para a sala. */
+  private built = new Map<Level['walls'][number], { piece: string; yaw: number }>();
+  private hearths: { x: number; y: number; z: number; room: string; glow: Sprite }[] = [];
+  private furnish() {
+    for (const [id, list] of Object.entries(TOWN_WALLS)) {
+      const r = this.level.rooms[id]!, npc = this.level.points.find((p) => p.room === id && p.kind === 'npc')?.pos ?? { x: (r.x0 + r.x1) / 2, z: (r.z0 + r.z1) / 2 };
+      const free = this.level.walls.filter((w) => w.rooms.length === 1 && w.rooms[0] === id && w.len === 4 && w.y0 === r.y).sort((a, b) => Math.hypot(a.x - npc.x, a.z - npc.z) - Math.hypot(b.x - npc.x, b.z - npc.z));
+      for (const piece of list) {
+        const lit = (w: Level['walls'][number]) => this.torches.filter((t) => Math.hypot(t.x - w.x, t.z - w.z) < 2);
+        const i = free.findIndex((w) => piece === 'wall_forge' ? w.x === r.x1 : !lit(w).length), w = free.splice(i, 1)[0];
+        if (i < 0 || !w) continue;
+        const yaw = w.along === 'x' ? (r.z0 + r.z1 > w.z * 2 ? 0 : Math.PI) : r.x0 + r.x1 > w.x * 2 ? Math.PI / 2 : -Math.PI / 2;
+        this.built.set(w, { piece, yaw });
+        if (piece !== 'wall_forge') continue;
+        // A forja já ilumina: a tocha que ficaria na frente dela sai.
+        for (const t of lit(w)) { t.flame.removeFromParent(); this.torches.splice(this.torches.indexOf(t), 1); }
+        const s = glow('#ff7a2e', 3.4, 0.6); s.position.set(w.x + Math.sin(yaw) * 0.75, w.y0 + 1.1, w.z + Math.cos(yaw) * 0.75);
+        this.group.add(s); this.hearths.push({ x: s.position.x, y: w.y0 + 0.4, z: s.position.z, room: id, glow: s });
+      }
+    }
   }
   private placeTorches() {
     const theme = themeOf(this.level.id, !this.kit.fresh);
@@ -189,7 +232,7 @@ export class LevelView {
   /** Luz quente das tochas e escuridão nos cantos, por vértice. Só conta tocha da própria sala. */
   private bakeLight(g: BufferGeometry, theme: Theme, rooms: string[]) {
     const p = g.getAttribute('position'), n = g.getAttribute('normal'), out = new Float32Array(p.count * 3);
-    const fire = new Color('#ff5a1e'), pits = rooms.includes('P12') ? this.pits : [];
+    const fire = new Color('#ff5a1e'), pits = rooms.includes('P12') ? this.pits : this.hearths.filter((h) => rooms.includes(h.room));
     const warm = new Color(theme.torch), cold = new Color('#5f9bd6');
     const lights = this.torches.filter((t) => t.rooms.some((r) => rooms.includes(r) || this.level.doors.some((d) => (d.a === r && rooms.includes(d.b)) || (d.b === r && rooms.includes(d.a)))));
     for (let i = 0; i < p.count; i++) {
@@ -203,13 +246,26 @@ export class LevelView {
         const c = t.flame.userData.cold ? cold : warm;
         r += c.r * k; gg += c.g * k; b += c.b * k;
       }
+      // As lanternas do varal iluminam de cima, com alcance maior e mais fraco.
+      if (this.kit.town) for (const [room, piece, lx, ly, lz] of TOWN_DECOR) {
+        if (piece !== 'lanterns' || !rooms.includes(room)) continue;
+        const dx = lx + Math.max(-3, Math.min(3, x - lx)) - x, dy = ly - 1.3 - y, dz = lz - z, d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 > 80) continue;
+        const k = (Math.max(0.1, (n.getX(i) * dx + n.getY(i) * dy + n.getZ(i) * dz) / Math.sqrt(d2 + 0.01)) * 1.15) / (1 + d2 * 0.09) * (1 - d2 / 80);
+        r += k; gg += k * 0.8; b += k * 0.52;
+      }
       // A pintura nova já é clara: perto da tocha a luz satura devagar, sem estourar.
       if (this.kit.fresh) { const m = 1.05 / (1 + Math.max(r, gg, b) * 0.4); r *= m; gg *= m; b *= m; }
       for (const t of pits) { const d2 = (t.x - x) ** 2 + (t.z - z) ** 2 + (t.y + 0.7 - y) ** 2; if (d2 > 42) continue; const k = (Math.max(0.35, n.getY(i)) * 1.5) / (0.6 + d2 * 0.42) * (1 - d2 / 42); r += fire.r * k; gg += fire.g * k; b += fire.b * k; }
       out[i * 3] = r; out[i * 3 + 1] = gg; out[i * 3 + 2] = b;
     }
     g.setAttribute('aBaked', new BufferAttribute(out, 3));
-    if (this.kit.fresh) this.shadeCorners(g, rooms);
+    if (this.kit.fresh) { this.shadeCorners(g, rooms); this.kindle(g); }
+  }
+  /** Brasa e vidro de lanterna têm luz própria: quem usa essas partes da pintura fica claro em qualquer lugar. */
+  private kindle(g: BufferGeometry) {
+    const uv = g.getAttribute('uv'), lit = g.getAttribute('aBaked'), ao = g.getAttribute('aAO'), spots = this.kit.town ? [EMBER, GLASS] : [EMBER];
+    for (let i = 0; i < uv.count; i++) for (const [x, y, w, h] of spots) { const u = uv.getX(i) * 2048, v = uv.getY(i) * 2048; if (u > x && u < x + w && v > y && v < y + h) { lit.setXYZ(i, 2.3, 1.8, 1.2); ao.setX(i, 1); } }
   }
   /** Escurece o encontro de piso e parede e o alto das paredes, e varia o tom em manchas largas, para o desenho não se repetir. */
   private shadeCorners(g: BufferGeometry, rooms: string[]) {
@@ -268,7 +324,8 @@ export class LevelView {
         v.group.position.set(p.pos.x, p.pos.y, p.pos.z); v.group.rotation.y = yaw;
         this.group.add(v.group); this.rocas.push({ id: p.id, view: v, room: p.room, point: p });
       } else if (p.kind === 'wheel') {
-        this.wheel = makeWheel(1.7);
+        const hub = { ...p.pos, y: p.pos.y + 2.2 };
+        this.wheel = makeWheel(1.7, false, this.kit.town ? [this.stand('roda_base', hub, yaw, p.room, theme, mat), this.stand('roda_aro', hub, yaw, p.room, theme, mat)] : undefined);
         this.wheel.group.position.set(p.pos.x, p.pos.y + 2.2, p.pos.z); this.wheel.group.rotation.y = yaw;
         this.group.add(this.wheel.group);
       } else if (p.kind === 'elevator') {
@@ -366,7 +423,8 @@ export class LevelView {
       if (lit) { r.view.wheel.rotation.z -= dt * 0.9; r.view.light.scale.setScalar((3.2 + Math.sin(time * 2) * 0.3)); }
     }
     for (const e of this.elevators) e.obj.visible = (!e.after || s.bossesDown.includes(e.after)) && this.visible.has(e.room);
-    if (this.wheel) { this.wheel.group.visible = this.visible.has('H3'); this.wheel.spin.rotation.z -= dt * 0.12; }
+    if (this.wheel) { this.wheel.group.visible = this.visible.has('H3'); if (this.kit.town) this.wheel.spin.rotation.z = Math.sin(time * 0.7) * 0.035 + Math.sin(time * 1.9) * 0.012; else this.wheel.spin.rotation.z -= dt * 0.12; }
+    for (const h of this.hearths) { h.glow.visible = this.visible.has(h.room); h.glow.scale.setScalar(3.3 + Math.sin(time * 2.3) * 0.25 + Math.sin(time * 9.1) * 0.12); }
     const b = s.bloodstain;
     this.meada.group.visible = !!b && b.level === this.level.id;
     if (b) { this.meada.group.position.set(...b.pos); this.meada.ball.rotation.y += dt * 1.4; this.meada.ball.position.y = 0.7 + Math.sin(time * 2) * 0.08; }

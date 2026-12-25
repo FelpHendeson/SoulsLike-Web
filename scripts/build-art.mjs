@@ -87,10 +87,10 @@ if (wanted('armas')) {
   await texture(doc, 512, /cajado|adaga|machado|vidro|foice|guarda|martelo|besta/);
   await write(doc, 'armas.glb');
 }
-if (wanted('cenario')) {
-  const doc = await io.read(join(from, 'cenario.glb'));
+for (const set of ['cenario', 'patamar'].filter(wanted)) {
+  const doc = await io.read(join(from, `${set}.glb`));
   for (const m of doc.getRoot().listMeshes()) for (const p of m.listPrimitives()) { const a = p.getAttribute('_AO'); a.setArray(Uint8Array.from(a.getArray(), (v) => Math.round(v * 255))).setNormalized(true); }
   await doc.transform(reorder({ encoder: MeshoptEncoder }), quantize({ pattern: /^(POSITION|NORMAL|TEXCOORD_0)$/, quantizeTexcoord: 14 }));
   await texture(doc, 2048);
-  await write(doc, 'cenario.glb');
+  await write(doc, `${set}.glb`);
 }

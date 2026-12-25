@@ -39,6 +39,7 @@ As specs ficam no Notion do autor e não foram copiadas para cá, porque este re
 - O gume dos machados de Cravo e do Guardião foi virado para o lado do golpe. É só imagem: alcance e tempo não mudaram.
 - O menu do personagem mostra o boneco girando. As janelas altas agora rolam dentro da tela do celular.
 - O cenário novo troca só a imagem: as peças têm as medidas das antigas e a colisão não mudou. O antigo volta no visual antigo e só é baixado nessa hora.
+- O Patamar tem peças próprias, baixadas depois do título para não pesar no primeiro download. A Roda da Nona Zita não gira mais: está quebrada e só balança.
 
 ## Dados preparados para crescer
 

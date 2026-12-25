@@ -9,6 +9,7 @@ Etapa atual: as seis classes no primeiro estágio, o Espadachim até o estágio 
 | `descartado.glb` (Trapos), `guarda.glb` (Couro de Guarda), `espadachim.glb` (traje do estágio III), `cravo.glb`, `esquecido.glb` (Guarda Esquecido), `bento.glb`, `zita.glb`, `tome.glb`, `colono.glb`, `besteiro.glb` | Roupa, cabelo, armadura e pintura feitos em `art/`, sobre a malha humana e as variações de corpo do MakeHuman (commit `a8bc2d54`) | CC0 |
 | `armas.glb` | Feitas em `art/armas.py` | Do projeto |
 | `cenario.glb` | Peças e pintura feitas em `art/cenario.py` | Do projeto |
+| `patamar.glb` | Peças e pintura feitas em `art/patamar.py` | Do projeto |
 | `dungeon.glb` | Cenário da KayKit, baixado só no visual antigo | CC0 |
 | Animações | Clipes da KayKit, adaptados ao abrir o jogo por `src/render/retarget.ts` | CC0 |
 
@@ -30,7 +31,8 @@ Nenhum serviço pago nem gerador de imagem entrou no processo.
 | Besteiro de Vigia | 8.000 | 4.348 | 1 | 0,55 MB, em segundo plano |
 | Armas: três espadas, machado de Cravo, cajado, adaga, machado de lenha, dois escudos, espada de vidro, foice, martelo e besta | até 1.820 cada | | 1 cada | 0,64 MB |
 
-| Cenário: 46 peças e uma pintura de 2048 px | 26.329 no total | | 1 | 1,11 MB |
+| Cenário do Poço: 46 peças e uma pintura de 2048 px | 27.119 no total | | 1 | 1,15 MB |
+| Patamar: 41 peças e uma pintura de 2048 px | 28.239 no total | | 1 | 1,04 MB, em segundo plano |
 
 As malhas usam os 23 ossos e os nomes da KayKit, sem clipe novo, e mais alguns só de balanço (pálpebras, mechas, abas, chaves e correntes), que os clipes não conhecem. A malha leve entra na qualidade baixa.
 
@@ -103,9 +105,21 @@ No visual antigo volta o cenário da KayKit. Ele é baixado nessa hora, e a troc
 | P8 | 88 | 89 | 224.805 | 183.551 |
 | P8 olhando para a P7 | 98 | 98 | 238.500 | 191.936 |
 | P9 | 110 | 111 | 237.691 | 197.769 |
-| Patamar, praça | 85 | 46 | 123.614 | 108.818 |
+| Patamar, praça | 85 | 44 | 123.614 | 170.620 |
 
 ![Cenário, antes e depois](img/cenario-antes-depois.jpg)
+
+## Patamar
+
+`art/patamar.py` reaproveita as formas do Poço com outra pintura e soma peças próprias. É uma casa de máquinas que virou abrigo: reboco sobre tijolo, lambri, vigas, canos e engrenagens de bronze, toldos de retalhos e varais de lanternas. Cada sala tem função: medalhão em volta da Roca, forja e ferramentas do Bento, tapete e colcha da Nona Zita, prateleiras do Tomé e quadro de máquinas no elevador.
+
+A Roda perdeu três setores. Os fios da Nona Zita seguram as pontas do aro, e ela só balança.
+
+Móveis de parede ficam rentes a ela, e o que é alto fica acima da cabeça. Os toldos só existem vistos de baixo, então não tapam a câmera. Colisões, rotas e posição dos moradores não mudaram.
+
+`patamar.glb` chega em segundo plano. Até lá, o Patamar aparece com as peças do Poço, e a troca acontece no lugar. As vistas medidas em 844×390 foram de 21 a 60 chamadas e de 99.921 a 172.149 triângulos.
+
+![Patamar, antes e depois](img/patamar-antes-depois.jpg)
 
 ## Postura
 
@@ -131,7 +145,7 @@ O canal alfa da pintura diz quanto a cor escolhida na criação tinge aquele pon
 
 ## Fora deste piloto
 
-Os estágios II e III das outras classes ainda não têm modelo novo. O Patamar usa as mesmas peças do Poço, com outra luz. O pano tem dois segmentos por aba e não colide com a arma.
+Os estágios II e III das outras classes ainda não têm modelo novo. O boneco de treino do Patamar ainda é o antigo. O pano tem dois segmentos por aba e não colide com a arma.
 
 ![Espadachim](img/espadachim-antes-depois.jpg)
 

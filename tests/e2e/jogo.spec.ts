@@ -249,6 +249,22 @@ test('o cenário novo é o padrão, o antigo só é baixado por opção e a troc
   expect(errors).toEqual([]);
 });
 
+test('o Patamar ganha as peças próprias quando elas chegam e volta ao antigo pela opção', async ({ page }) => {
+  const errors = await boot(page);
+  const set = (visual: string) => page.evaluate((v) => { __game.settings.value = { ...__game.settings.value, visual: v }; __game.step(100); }, visual);
+  const kit = () => page.evaluate(() => { const k = __game.game.view.level.kit; return k.town ? 'patamar' : k.fresh ? 'poco' : 'antigo'; });
+  await page.evaluate(async () => { await __game.quick('espadachim'); __game.step(100); });
+  expect(await kit()).toBe('poco');
+  await page.evaluate(() => { __game.game.travel('patamar:H1'); __game.step(200); });
+  await expect.poll(kit).toBe('patamar');
+  // Bento, Zita, a Roda, a Roca e o elevador continuam ao alcance.
+  const near = await page.evaluate(() => { const w = __game.game.world; return w.level.points.filter((p: any) => { const g = w.level.rooms[p.room]; return p.pos.x > g.x0 && p.pos.x < g.x1 && p.pos.z > g.z0 && p.pos.z < g.z1; }).length; });
+  expect(near).toBe(6);
+  await set('antigo'); await expect.poll(kit).toBe('antigo');
+  await set('manhwa'); expect(await kit()).toBe('patamar');
+  expect(errors).toEqual([]);
+});
+
 test('trocar de armadura muda a roupa do boneco e o save guarda', async ({ page }) => {
   await page.setViewportSize({ width: 844, height: 390 });
   const errors = await boot(page);
