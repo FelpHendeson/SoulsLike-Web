@@ -61,3 +61,5 @@ Guardas, outras classes e moradores continuam nos modelos antigos e destoam ao l
 ![Espadachim](img/espadachim-antes-depois.jpg)
 
 ![Cravo](img/cravo-antes-depois.jpg)
+
+![Segunda e terceira versões](img/nivel-antes-agora.jpg)
