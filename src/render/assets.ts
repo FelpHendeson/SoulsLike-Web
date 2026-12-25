@@ -2,6 +2,7 @@ import {
   type AnimationClip, Bone, BufferAttribute, BufferGeometry, Color, DataTexture, Group, LinearFilter, Matrix3, Matrix4, Mesh, NearestFilter,
   RedFormat, SRGBColorSpace, Skeleton, SkinnedMesh, type Texture, TextureLoader, Uint16BufferAttribute, Vector3, type Object3D, type MeshStandardMaterial,
 } from 'three';
+import { signal } from '@preact/signals';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -34,7 +35,7 @@ async function load(name: string): Promise<GLTF> {
 }
 
 export async function loadAssets(onProgress: (done: number, total: number) => void) {
-  const early = SCULPTED.filter((m) => m !== LATE), files = [...MODELS, ...early].map((m) => `${m}.glb`).concat('anims.glb', 'dungeon.glb', 'weapons.glb', 'armas.glb');
+  const early = SCULPTED.filter((m) => !LATE.includes(m)), files = [...MODELS, ...early].map((m) => `${m}.glb`).concat('anims.glb', 'dungeon.glb', 'weapons.glb', 'armas.glb');
   let done = 0;
   const [dungeon, arms, newArms, anims, ...models] = await Promise.all([...files.slice(-3), 'anims.glb', ...files.slice(0, -4)].map(async (f) => {
     const g = await load(f);
@@ -58,11 +59,19 @@ export async function loadAssets(onProgress: (done: number, total: number) => vo
     weapons.set(node.name, { geo, map: crisp(firstMap(node)), art: true });
   }
 }
-/** O traje do estágio III só é baixado quando alguém o veste; até lá vale a roupa do estágio anterior. */
-const LATE: Sculpted = 'espadachim';
+/** Roupas fora do primeiro download: chegam quando alguém as veste. Até lá vale a anterior. */
+const LATE: Sculpted[] = ['guarda', 'espadachim'];
 export const isLoaded = (m: Model) => !isSculpted(m) || sculpted.has(m);
-let late: Promise<void> | null = null;
-export const loadLate = () => (late ??= load(`${LATE}.glb`).then((g) => { sculpted.set(LATE, sculpt(g.scene)); }).catch(() => { late = null; }));
+const coming = new Map<Model, Promise<void>>();
+/** Sobe a cada roupa que chega, para as telas abertas se redesenharem. */
+export const arrived = signal(0);
+export function loadLate(m: Model): Promise<void> {
+  if (isLoaded(m)) return Promise.resolve();
+  let p = coming.get(m);
+  // Sem rede, o próximo pedido tenta de novo.
+  if (!p) coming.set(m, (p = load(`${m}.glb`).then((g) => { sculpted.set(m as Sculpted, sculpt(g.scene)); arrived.value++; }).catch(() => { coming.delete(m); })));
+  return p;
+}
 function crisp(t: Texture) { t.colorSpace = SRGBColorSpace; t.magFilter = LinearFilter; t.anisotropy = 2; return t; }
 function firstMap(o: Object3D): Texture {
   let map: Texture | null = null;

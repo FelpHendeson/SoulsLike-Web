@@ -1,6 +1,6 @@
 # Arte dos personagens
 
-Etapa atual: pilotos do Descartado, do Espadachim e do Cravo. Os outros personagens esperam a aprovação da direção.
+Etapa atual: as seis classes no primeiro estágio, o Espadachim até o estágio III e Cravo. Guardas e moradores ainda usam os modelos antigos.
 
 ## Origem
 
@@ -16,13 +16,13 @@ Nenhum serviço pago nem gerador de imagem entrou no processo.
 
 | Modelo | Triângulos | Malha leve | Texturas | Arquivo |
 | --- | --- | --- | --- | --- |
-| Trapos da Cerimônia, com peças de classe | até 16.000 | cerca de 7.000 | 1 | 0,95 MB com as peças de classe |
-| Couro de Guarda, vestido no estágio II | 15.997 | cerca de 8.200 | 1 | 1,14 MB com as peças de classe |
+| Trapos da Cerimônia, com peças de classe | até 16.000 | cerca de 7.000 | 1 | 1,11 MB com as peças de classe |
+| Couro de Guarda, vestido no estágio II | 15.997 | cerca de 8.200 | 1 | 1,29 MB com as peças de classe, fora do primeiro download |
 | Espadachim, estágio III | 15.999 | 9.200 | 1 | 0,88 MB, baixado só ao vestir |
 | Cravo, corpo | 20.443 | 9.900 | 1 | 1,16 MB com tudo |
 | Cravo, franja que aparece sem a máscara | 1.556 | 770 | a mesma | |
 | Cravo, máscara | 1.552 | 690 | a mesma | |
-| Armas: duas espadas, machado de Cravo, cajado, adaga, machado de lenha e escudo | de 428 a 1.280 cada | | 1 cada | 0,38 MB |
+| Armas: duas espadas, machado de Cravo, cajado, adaga, machado de lenha, escudo, espada de vidro e foice | de 428 a 1.820 cada | | 1 cada | 0,49 MB |
 
 As malhas usam os 23 ossos e os nomes da KayKit, sem clipe novo, e mais alguns só de balanço (pálpebras, mechas, abas, chaves e correntes), que os clipes não conhecem. A malha leve entra na qualidade baixa.
 
@@ -37,13 +37,13 @@ As medidas de agora são com o Guardião, que leva duas peças nas mãos. Em lut
 
 O teto para celular é de 150 chamadas e 250 mil triângulos. Os quadros por segundo em aparelho real ainda não foram medidos: o ambiente de desenvolvimento desenha por software.
 
-O primeiro download soma 11,9 MB, perto do teto de 12 MB. As próximas roupas precisam ser baixadas só quando forem vestidas.
+O primeiro download soma 11,0 MB, para um teto de 12 MB. O Couro de Guarda vem em segundo plano, depois do título, e o traje do estágio III só ao vestir (`LATE`, em `src/render/assets.ts`). Enquanto a roupa não chega, o boneco segue com a anterior.
 
 ## Roupas e evolução
 
 Quem começa usa camisa rasgada, corda e pés enfaixados. A armadura veste o corpo inteiro e a classe põe peças por cima; no mesmo lugar, a peça da classe vence. `src/data/wardrobe.ts` decide o modelo e as peças a partir do que o save já guarda: armadura, classe, estágio, caminho e melhoria da arma. O save não mudou.
 
-Cada roupa é um arquivo com os mesmos vértices e várias listas de triângulos (`cinto`, `faixa`, `bainha1`, `bainha2`, `aura`, `vento`, `capuz`, `lenco`, `bainhas`, `ombreira`), então vestir ou tirar uma peça não aumenta as chamadas de desenho. O número do grupo vai em `_MASCARA.w`, na ordem de `GRUPOS`, em `art/acabamento.py`. Se um traje ainda não foi baixado, aparece o do estágio anterior.
+Cada roupa é um arquivo com os mesmos vértices e várias listas de triângulos (`cinto`, `faixa`, `bainha1`, `bainha2`, `aura`, `vento`, `capuz`, `lenco`, `bainhas`, `ombreira`, `runas`, `fusos`, `luvamao`, `luvapunho`), então vestir ou tirar uma peça não aumenta as chamadas de desenho. O número do grupo vai em `_MASCARA.w`, na ordem de `GRUPOS`, em `art/acabamento.py`. Se um traje ainda não foi baixado, aparece o do estágio anterior.
 
 No jogo de hoje dá para ver Trapos, o Espadachim no estágio I e o Couro de Guarda, na sala P8. Os estágios II e III estão no Estúdio de arte, em "Roupa e evolução", porque a evolução de classe ainda não existe no jogo. A espada de recruta é lisa e ganha gravação acesa a partir de +4.
 
@@ -51,9 +51,13 @@ No jogo de hoje dá para ver Trapos, o Espadachim no estágio I e o Couro de Gua
 
 No estágio I, o Mago usa capuz caído e bolsa de papéis, o Assassino usa lenço no rosto e duas bainhas em V, e o Guardião usa ombreira de couro e escudo remendado. Cada um tem arma própria no estilo novo (`arma_cajado`, `arma_adaga`, `arma_machado`, `arma_escudo`, em `art/armas.py`) e um porte: cajado em pé, pontas das adagas para baixo, escudo ao lado do corpo. A mão esquerda tem duas malhas, solta (`mao`) e fechada (`punho`), e o grilhão cobre a emenda. "Mostrar lenço no rosto", nas Opções, tira o lenço do Assassino.
 
-Sobre os Trapos só existem as peças do estágio I; as do II pedem o Couro de Guarda. Lâmina Arcana e Ceifador de Fios ainda usam os modelos da KayKit.
+Sobre os Trapos só existem as peças do estágio I; as do II pedem o Couro de Guarda.
 
-![As quatro classes no primeiro estágio](img/classes-estagio-1.jpg)
+A Lâmina Arcana usa uma braçadeira de runas no braço da espada e a Espada de Vidro. O Ceifador de Fios usa colar de fusos, fios soltos na nuca, luvas sem dedos e a Foice de Tecelão. Fora da luta ele leva a foice em pé, em uma mão; no golpe e na guarda a esquerda fecha na haste e a lâmina gira para a frente.
+
+Machados e foice têm o gume modelado em -X, e nos golpes a mão avança para +X. Por isso entram virados meia volta (`ONE_EDGE`, em `src/render/character.ts`).
+
+![As seis classes no primeiro estágio](img/classes-estagio-1.jpg)
 
 ## Postura
 
@@ -79,7 +83,7 @@ O canal alfa da pintura diz quanto a cor escolhida na criação tinge aquele pon
 
 ## Fora deste piloto
 
-Guardas, outras classes e moradores continuam nos modelos antigos e destoam ao lado dos novos. O pano tem dois segmentos por aba e não colide com a arma.
+Guardas, moradores e os estágios II e III das outras classes ainda não têm modelo novo. Guardas e moradores continuam nos modelos antigos e destoam ao lado dos novos. O pano tem dois segmentos por aba e não colide com a arma.
 
 ![Espadachim](img/espadachim-antes-depois.jpg)
 

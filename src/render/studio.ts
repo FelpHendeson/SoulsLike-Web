@@ -54,13 +54,13 @@ export class Studio {
     for (let i = -3; i <= 3; i++) floor.add(this.piece(i % 2 ? 'wall' : 'wall_arched', stone, i * 4, -5));
     for (const x of [-6, 6]) floor.add(this.piece('pillar', stone, x, -3.4));
     this.scene.add(floor);
-    void loadLate().then(() => { this.built = ''; });
+    for (const m of ['guarda', 'espadachim'] as const) void loadLate(m).then(() => { this.built = ''; });
     this.raf = requestAnimationFrame(this.frame);
   }
   private piece(name: string, mat: ReturnType<typeof dungeonMaterial>, x: number, z: number) {
     const m = new Mesh(pieces.get(name)!, mat); m.position.set(x, 0, z); m.receiveShadow = true; return m;
   }
-  private hero(wear: number, old: boolean) { const { worn } = WARDROBE[wear]!; return makeHero(worn, worn.classId && this.kit(wear).family, this.setup.look, old); }
+  private hero(wear: number, old: boolean) { const { worn } = WARDROBE[wear]!; return makeHero({ weapon: CLASSES[worn.classId ?? 'espadachim'].weapon, ...worn }, worn.classId && this.kit(wear).family, this.setup.look, old); }
   /** A arma e a cor com que a classe começa. */
   private kit(wear: number) { const def = CLASSES[WARDROBE[wear]!.worn.classId ?? 'espadachim']; return { family: WEAPONS[def.weapon]!.family, color: def.color }; }
   private boss(old: boolean, masked: boolean) {
@@ -81,7 +81,7 @@ export class Studio {
         add(this.hero(s.wear, false), false, 0, 1.7, Math.PI); add(this.boss(false, s.masked), true, 0, -1.7);
         const g = new Character('knight', 1.1); g.hold('r', 'sword_1handed', 1.15); g.hold('l', 'shield_square', 1.1); for (const m of g.materials) { m.u.gray.value = 0.72; m.u.tint.value.set('#aebcd0'); } add(g, false, 2.6, -1.9, -0.5);
       } else if (s.cast === 'evolucao' || s.cast === 'classes') {
-        const row = LINEUPS[s.cast], step = s.cast === 'classes' ? 1.3 : 1.12; row.forEach((wear, i) => add(this.hero(wear, false), false, (i - (row.length - 1) / 2) * step, 0, 0, wear));
+        const row = LINEUPS[s.cast], step = s.cast === 'classes' ? 1.25 : 1.12; row.forEach((wear, i) => add(this.hero(wear, false), false, (i - (row.length - 1) / 2) * step, 0, 0, wear));
       } else {
         const boss = s.cast === 'cravo', gap = boss ? 1.75 : 0.95, make = (old: boolean) => (boss ? this.boss(old, s.masked) : this.hero(s.wear, old));
         add(make(false), boss, s.compare ? -gap : 0); if (s.compare) add(make(true), boss, gap);
@@ -147,7 +147,7 @@ export class Studio {
       look.y = 1.75 + (boss ? 0.6 : 0); look.z = s.cast === 'duelo' ? 1.7 : 0;
       this.camera.position.set(look.x + Math.sin(a) * d * Math.cos(p), look.y + Math.sin(p) * d, look.z + Math.cos(a) * d * Math.cos(p));
     } else {
-      this.camera.fov = 32; const wide = s.cast === 'evolucao' ? 3.35 : s.cast === 'classes' ? 2.6 : s.compare || s.cast === 'duelo' ? (boss ? 3.3 : 1.75) : boss ? 1.9 : 0.95, tan = Math.tan((16 * Math.PI) / 180);
+      this.camera.fov = 32; const wide = s.cast === 'evolucao' ? 3.35 : s.cast === 'classes' ? 3.75 : s.compare || s.cast === 'duelo' ? (boss ? 3.3 : 1.75) : boss ? 1.9 : 0.95, tan = Math.tan((16 * Math.PI) / 180);
       const d = Math.max((boss ? 1.75 : 1.18) / (tan * freeH), wide / (tan * this.camera.aspect * free)) / this.zoom;
       if (this.zoom > 1) look.y += (boss ? 0.95 : 0.62) * clamp((this.zoom - 1) / 1.6, 0, 1);
       const a = s.cast === 'duelo' ? this.yaw : 0; this.camera.position.set(Math.sin(a) * d, look.y + 0.35, Math.cos(a) * d);

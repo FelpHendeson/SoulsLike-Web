@@ -21,9 +21,12 @@ export const IMPACT: Record<string, [number, number]> = {
 
 /** Fio de cada arma nova, da base à ponta, no espaço da mão, e a cor do rastro. Cajado e escudo não cortam. */
 const EDGE: Record<string, [number, number, number, number, string]> = {
-  arma_cravo: [-0.1, 0.62, -0.36, 0.98, '#ff7a2f'], arma_simples: [0, 0.3, 0, 1.06, '#FFC24A'], arma_recruta: [0, 0.3, 0, 1.06, '#FFC24A'],
-  arma_adaga: [0, 0.1, -0.05, 0.4, '#B06BFF'], arma_machado: [-0.05, 0.42, -0.2, 0.6, '#FF9A4A'],
+  arma_cravo: [0.1, 0.62, 0.36, 0.98, '#ff7a2f'], arma_simples: [0, 0.3, 0, 1.06, '#FFC24A'], arma_recruta: [0, 0.3, 0, 1.06, '#FFC24A'],
+  arma_adaga: [0, 0.1, -0.05, 0.4, '#B06BFF'], arma_machado: [0.05, 0.42, 0.2, 0.6, '#FF9A4A'],
+  arma_vidro: [0, 0.3, 0, 1.06, '#7FE0FF'], arma_foice: [0.12, 1.0, 0.7, 0.66, '#D66BFF'],
 };
+/** Armas de um gume só, modeladas com ele em -X. Nos golpes a mão avança para +X, então elas entram viradas. */
+const ONE_EDGE = /^arma_(cravo|machado|foice)$/;
 
 export class Character {
   readonly root = new Group();
@@ -76,7 +79,7 @@ export class Character {
   }
   /** Malha leve para a qualidade baixa, e a máscara de quem tem. */
   detail(light: boolean, masked = this.masked) { if (light === this.light && masked === this.masked) return; this.light = light; this.masked = masked; this.reshape(); }
-  private reshape() { this.rig.shape?.(this.light, this.model === 'cravo' ? [this.masked ? 'mascara' : 'franja'] : [...this.pieces, this.fist ? 'punho' : 'mao']); }
+  private reshape() { this.rig.shape?.(this.light, this.model === 'cravo' ? [this.masked ? 'mascara' : 'franja'] : [...this.pieces, this.fist ? 'punho' : 'mao', ...(this.pieces.includes('fusos') ? [this.fist ? 'luvapunho' : 'luvamao'] : [])]); }
   hold(side: 'l' | 'r', name: string | null, scale = 1, tint?: string): Mesh | null {
     const slot: Object3D = this.rig.bones[`handslot${side}`]!;
     for (const c of slot.children.slice()) slot.remove(c);
@@ -93,6 +96,7 @@ export class Character {
     mesh.castShadow = true;
     mesh.add(line);
     mesh.scale.setScalar(scale);
+    if (ONE_EDGE.test(name)) mesh.rotation.y = Math.PI;
     if (/shield/.test(name)) mesh.position.set(0, 0.02, 0.16);
     slot.add(mesh);
     this.held.push({ name, mesh, mat }); this.materials.push(mat);
@@ -101,7 +105,7 @@ export class Character {
     return mesh;
   }
   /** Mão esquerda fechada ou solta, e a pose de braço que a arma pede. */
-  private load?: Load;
+  load?: Load;
   carry(fist: boolean, load?: Load) {
     if (fist !== this.fist) { this.fist = fist; this.reshape(); }
     if (load === this.load) return;
@@ -109,7 +113,7 @@ export class Character {
     this.play('Idle', 0);
   }
   private action(name: string): AnimationAction {
-    if (name === 'Blocking' && !this.shield && this.model !== 'cravo' && isSculpted(this.model)) name = SWORD_GUARD;
+    if (name === 'Blocking' && !this.shield && this.model !== 'cravo' && isSculpted(this.model)) name = this.load === 'foice' ? '2H_Melee_Idle' : SWORD_GUARD;
     let a = this.actions.get(name);
     if (!a) {
       const clip = clipFor(this.model, name, this.load);
@@ -123,6 +127,8 @@ export class Character {
   play(name: string, fade = 0.15, speed = 1, loop = true, restart = false) {
     // Corpo adulto troca de gesto mais devagar; os golpes entram com o tempo que a regra pede.
     if (this.life && loop) fade *= 1.6;
+    // A foice vai em uma mão só fora da luta; no golpe e na guarda, a esquerda fecha na haste.
+    if (this.load === 'foice') { const fist = !/^(Idle|Walking|Running|Interact|Use_Item|Sit)/.test(name); if (fist !== this.fist) { this.fist = fist; this.reshape(); } }
     const a = this.action(name);
     a.timeScale = speed;
     if (this.currentName === name && !restart) return;
@@ -156,6 +162,8 @@ export class Character {
   update(dt: number) {
     this.life?.restore();
     this.mixer.update(dt);
+    // Em pé, a lâmina da foice fica para trás e para fora; ao armar o golpe, a haste gira na mão.
+    if (this.load === 'foice') { const m = this.held[0]?.mesh; if (m) m.rotation.y += ((this.fist ? Math.PI : 0) - m.rotation.y) * (1 - Math.exp(-dt * 14)); }
     if (this.life) { this.life.dead = /^Death/.test(this.currentName); if (this.flash === 1 && this.lastFlash < 1) this.life.punch(-0.05); this.life.update(dt, /^(Running|Walking)/.test(this.currentName)); }
     if (this.life) {
       for (const t of Object.values(this.trails)) { if (!t.mesh.parent) this.root.parent?.add(t.mesh); t.update(dt, this.life.strain > 0.55); }
@@ -195,7 +203,7 @@ function fillWeapon(geo: BufferGeometry) {
 }
 
 /** O que o save manda vestir. */
-export const wornBy = (s: Save): Worn => ({ classId: s.hero.classId, armor: s.equipped.armor, plus: s.items.weapons.find((w) => w.id === s.equipped.weapon)?.plus, ...(s.hero.classId ? s.hero.stages[s.hero.classId] : null) });
+export const wornBy = (s: Save): Worn => ({ classId: s.hero.classId, armor: s.equipped.armor, weapon: s.equipped.weapon, plus: s.items.weapons.find((w) => w.id === s.equipped.weapon)?.plus, ...(s.hero.classId ? s.hero.stages[s.hero.classId] : null) });
 const BODY: Record<string, { model: Model; hide?: RegExp; right?: string; left?: string }> = {
   none: { model: 'rogue' },
   espadachim: { model: 'rogue' }, mago: { model: 'mage' }, assassino: { model: 'rogue_hooded' },
@@ -207,15 +215,15 @@ export const HANDS: Record<string, { r: string; l?: string; scale?: number }> = 
 };
 /** Armas modeladas para as mãos adultas. As famílias que faltam usam as da KayKit. */
 const ART_HANDS: Record<string, { r: string; l?: string; load: Load }> = {
-  cajado: { r: 'arma_cajado', load: 'cajado' }, adagas: { r: 'arma_adaga', l: 'arma_adaga', load: 'adagas' }, machado: { r: 'arma_machado', l: 'arma_escudo', load: 'escudo' },
+  cajado: { r: 'arma_cajado', load: 'cajado' }, adagas: { r: 'arma_adaga', l: 'arma_adaga', load: 'adagas' }, machado: { r: 'arma_machado', l: 'arma_escudo', load: 'escudo' }, foice: { r: 'arma_foice', load: 'foice' },
 };
 export function makeHero(worn: Worn, family: string | null, look: { skin: number; hair: number; cloth: number }, old = settings.value.visual === 'antigo'): Character {
-  const { classId } = worn, b = BODY[classId ?? 'none']!, full = old ? null : dress(worn), look3d = full && !isLoaded(full.model) ? dress({ ...worn, stage: 2 }) : full, model = look3d?.model ?? b.model;
+  const { classId } = worn, b = BODY[classId ?? 'none']!, look3d = old ? null : [worn, { ...worn, stage: Math.min(2, worn.stage ?? 1) }, { ...worn, armor: 'arm_trapos', stage: 1 }].map(dress).find((d) => isLoaded(d.model))!, model = look3d?.model ?? b.model;
   const c = new Character(model, 1, { skin: SKINS[look.skin]!, hair: HAIRS[look.hair]!, cloth: CLOTHS[look.cloth]! }, b.hide, true, look3d?.pieces.filter((p) => p !== 'lenco' || settings.value.coverFace));
   const art = isSculpted(model) && family ? ART_HANDS[family] : undefined;
   if (art) { c.hold('r', art.r); c.hold('l', art.l ?? null); }
-  else if (family === 'espada' && isSculpted(model)) c.hold('r', (worn.plus ?? 0) >= 4 ? 'arma_recruta' : 'arma_simples');
+  else if (family === 'espada' && isSculpted(model)) c.hold('r', worn.weapon === 'esp_vidro' ? 'arma_vidro' : (worn.plus ?? 0) >= 4 ? 'arma_recruta' : 'arma_simples');
   else if (family) { const h = HANDS[family]!; c.hold('r', h.r, h.scale ?? 1, classId === 'lamina' ? '#bfeaff' : undefined); c.hold('l', h.l ?? null, h.scale ?? 1); }
-  if (c.life) c.carry(!!family && family !== 'espada' && family !== 'cajado', art?.load);
+  if (c.life) c.carry(!!family && family !== 'espada' && family !== 'cajado' && family !== 'foice', art?.load);
   return c;
 }

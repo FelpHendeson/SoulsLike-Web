@@ -82,9 +82,9 @@ function wrist(t: Pose, side: string, swing = true) {
 export interface Carry { clip: AnimationClip; l: number; r: number }
 
 /** O que as mãos levam fora do golpe, quando não é uma espada: muda só a pose de braço e pulso. */
-export type Load = 'cajado' | 'adagas' | 'escudo';
+export type Load = 'cajado' | 'adagas' | 'escudo' | 'foice';
 export function retarget(clip: AnimationClip, src: Skeletal, dst: Skeletal, carry?: Carry, grip?: number, load?: Load): AnimationClip {
-  const S = new Pose(src), T = new Pose(dst), n = Math.max(2, Math.round(clip.duration * FPS) + 1);
+  const pole = load === 'cajado' || load === 'foice', S = new Pose(src), T = new Pose(dst), n = Math.max(2, Math.round(clip.duration * FPS) + 1);
   const rot = src.bones.map(() => null as null | { evaluate(t: number): ArrayLike<number> }), mov = src.bones.map(() => null as null | { evaluate(t: number): ArrayLike<number> });
   for (const k of clip.tracks as (KeyframeTrack & { createInterpolant(): { evaluate(t: number): ArrayLike<number> } })[]) {
     const dot = k.name.lastIndexOf('.'), i = src.at[k.name.slice(0, dot)];
@@ -148,7 +148,7 @@ export function retarget(clip: AnimationClip, src: Skeletal, dst: Skeletal, carr
         const want = new Vector3(sign * x, y + (local.y - y) * k, z + (local.z - z) * k).normalize().applyQuaternion(torso);
         T.setWorld(i, new Quaternion().setFromUnitVectors(d, want).multiply(T.q[i]!));
       };
-      if (load === 'cajado' && s === 'r') { turn(u, e, 0.3, 0.02, -1, 0.15); turn(e, w, 0.42, 0.9, -0.45, 0.15); }
+      if (pole && s === 'r') { turn(u, e, 0.3, 0.02, -1, 0.15); turn(e, w, 0.42, 0.9, -0.45, 0.15); }
       else if (load === 'escudo' && s === 'l') { turn(u, e, 0.34, 0.04, -1, 0.15); turn(e, w, 0.16, 0.72, -0.8, 0.15); }
       else if (gait === 'idle') { turn(u, e, 0.17, -0.04, -1, 0.12); turn(e, w, 0.07, 0.24, -1, 0.12); }
       else if (gait === 'walk') { turn(u, e, 0.15, 0, -1, 0.55); turn(e, w, 0.04, 0.28, -1, 0.4); }
@@ -160,8 +160,8 @@ export function retarget(clip: AnimationClip, src: Skeletal, dst: Skeletal, carr
         const tip = new Vector3(0, 1, 0).applyQuaternion(T.q[slot]!);
         T.setWorld(wr, new Quaternion().setFromUnitVectors(tip, tip.clone().lerp(to, k).normalize()).multiply(T.q[wr]!));
       };
-      // O cajado é apoio: fica em pé. Nas adagas, as duas pontas descem.
-      if (load === 'cajado' && gait) lower(dst.at.wristr!, shR, new Vector3(0.05, 1, gait === 'run' ? 0.4 : -0.03).normalize(), 0.94);
+      // O cajado e a foice são apoio: ficam em pé. Nas adagas, as duas pontas descem.
+      if (pole && gait) lower(dst.at.wristr!, shR, new Vector3(0.05, 1, gait === 'run' ? 0.4 : -0.03).normalize(), 0.94);
       else lower(dst.at.wristr!, shR, new Vector3(0, -1, 0), gait === 'idle' ? 0.5 : 0.36);
       if (load === 'adagas') lower(dst.at.wristl!, dst.at.handslotl!, new Vector3(0.1, -1, 0.35).normalize(), 0.72);
       if (load === 'escudo' && gait) {

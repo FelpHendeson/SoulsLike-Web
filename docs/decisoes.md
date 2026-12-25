@@ -33,10 +33,10 @@ As specs ficam no Notion do autor e não foram copiadas para cá, porque este re
 
 ## Roupas
 
-- Mago, Assassino e Guardião ganharam a peça do estágio I. A cor dela é a da classe, apagada; a cor escolhida pelo jogador segue na calça e na camisa.
+- As seis classes têm a peça do estágio I. A cor dela é a da classe, apagada; a cor escolhida pelo jogador segue na calça e na camisa.
 - O Couro de Guarda (defesa 14) entrou na sala P8 do Poço, para a roupa mudar antes do primeiro chefe.
 - A armadura muda o corpo e a classe assina por cima. A aparência sai do que o save já guarda.
-- As classes sem modelo novo não mudam de aparência com a armadura por enquanto.
+- O gume dos machados de Cravo e do Guardião foi virado para o lado do golpe. É só imagem: alcance e tempo não mudaram.
 - O menu do personagem mostra o boneco girando. As janelas altas agora rolam dentro da tela do celular.
 
 ## Dados preparados para crescer

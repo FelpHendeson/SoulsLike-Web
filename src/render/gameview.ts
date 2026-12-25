@@ -158,8 +158,8 @@ export class GameView {
     this.focus.set(world.player.pos.x, world.player.pos.y + 1.7, world.player.pos.z);
   }
   rebuildHero() {
-    const w = this.world!, want = dress(wornBy(w.save))?.model;
-    if (want && !isLoaded(want)) void loadLate().then(() => { if (this.world === w && isLoaded(want)) this.rebuildHero(); });
+    const w = this.world!, want = dress(wornBy(w.save)).model;
+    if (!isLoaded(want)) void loadLate(want).then(() => { if (this.world === w && isLoaded(want)) this.rebuildHero(); });
     this.hero?.dispose();
     this.hero = makeHero(wornBy(w.save), w.save.hero.classId ? w.stats.family : null, w.save.hero.look);
     const color = w.save.hero.classId ? CLASSES[w.save.hero.classId].color : '#bcd6ff';
@@ -397,7 +397,7 @@ export class GameView {
   /** O rosto de outra personagem, para o olhar acompanhar. */
   private gaze(c: Character | null | undefined, out: Vector3) { return c ? c.bone('head').getWorldPosition(out) : null; }
   private updateHero(dt: number, alpha: number) {
-    const w = this.world!, p = w.player, c = this.hero!, act = p.act, idle = w.stats.fam.idle;
+    const w = this.world!, p = w.player, c = this.hero!, act = p.act, idle = c.load === 'foice' && p.lock === null ? 'Idle' : w.stats.fam.idle;
     this.locate(p, c.root, alpha);
     const frozen = p.freeze > 0;
     if (act?.type === 'attack') {

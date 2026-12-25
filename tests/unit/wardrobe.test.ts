@@ -20,11 +20,10 @@ describe('roupas', () => {
   });
   it('cada classe tem a sua peça no primeiro estágio, sobre as duas armaduras', () => {
     const of = (classId: ClassId, armor: string, stage = 1) => dress({ classId, armor, stage });
-    for (const armor of ['arm_trapos', 'arm_guarda']) expect(new Set((['espadachim', 'mago', 'assassino', 'guardiao'] as const).map((c) => String(of(c, armor)!.pieces))).size).toBe(4);
+    for (const armor of ['arm_trapos', 'arm_guarda']) expect(new Set((['espadachim', 'mago', 'assassino', 'guardiao', 'lamina', 'ceifador'] as const).map((c) => String(of(c, armor).pieces))).size).toBe(6);
     expect(of('mago', 'arm_guarda', 2)).toEqual(of('mago', 'arm_guarda')); expect(of('espadachim', 'arm_trapos', 2)).toEqual(of('espadachim', 'arm_trapos'));
   });
-  it('as classes únicas seguem no visual anterior', () => { for (const classId of ['lamina', 'ceifador'] as const) expect(dress({ classId, armor: 'arm_guarda' })).toBeNull(); });
-  it('a fila de classes do estúdio mostra as quatro', () => { expect(LINEUPS.classes.map((i) => WARDROBE[i]!.worn.classId)).toEqual(['espadachim', 'mago', 'assassino', 'guardiao']); });
+  it('a fila de classes do estúdio mostra todas', () => { expect(LINEUPS.classes.map((i) => WARDROBE[i]!.worn.classId)).toEqual(['espadachim', 'mago', 'assassino', 'guardiao', 'lamina', 'ceifador']); });
   it('as roupas do estúdio são todas diferentes e o Couro de Guarda está em P8', () => {
     expect(new Set(WARDROBE.map((w) => JSON.stringify(dress(w.worn)))).size).toBe(WARDROBE.length);
     expect(LOOT.poco!.find((l) => l.gives.some((g) => g.type === 'armor'))?.room).toBe('P8');

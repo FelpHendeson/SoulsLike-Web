@@ -10,7 +10,7 @@ import { WEAPONS } from '../data/weapons';
 import { device, glyph, Input } from '../input/input';
 import { type Slot, writeSave } from '../platform/saves';
 import { settings } from '../platform/settings';
-import { loadAssets } from '../render/assets';
+import { loadAssets, loadLate } from '../render/assets';
 import { GameView, type Quality } from '../render/gameview';
 import { buildLevel, type Level } from '../sim/level';
 import { initPhysics } from '../sim/physics';
@@ -52,6 +52,8 @@ export class Game {
     for (const ev of ['pointerdown', 'keydown'] as const) addEventListener(ev, () => audio.unlock(), { capture: true });
     document.addEventListener('visibilitychange', () => audio.suspend(document.hidden));
     await Promise.all([initPhysics(), loadAssets((d, t) => { progress.value = d / t; })]);
+    // O Couro de Guarda aparece logo na primeira zona: vem em segundo plano, com o título já na tela.
+    setTimeout(() => void loadLate('guarda'), 1500);
     const auto = (): Quality => (device.value === 'touch' || (navigator.hardwareConcurrency || 4) <= 4 ? 1 : 2);
     let current = '';
     let visual = '';

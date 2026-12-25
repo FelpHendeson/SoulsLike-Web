@@ -210,6 +210,8 @@ test('trocar de armadura muda a roupa do boneco e o save guarda', async ({ page 
   await expect(page.locator('.wear canvas')).toBeVisible();
   await expect.poll(async () => (await look()).covered).toBe(true);
   await page.getByRole('button', { name: /Couro de Guarda/ }).click();
+  // A roupa chega em segundo plano; até lá o boneco segue com a anterior.
+  await expect.poll(async () => (await look()).model).toBe('guarda');
   const after = await look();
   expect(after).toMatchObject({ model: 'guarda', pieces: ['faixa', 'bainha1'], armor: 'arm_guarda' });
   expect(after.def).toBe(before.def + 4);
@@ -218,9 +220,9 @@ test('trocar de armadura muda a roupa do boneco e o save guarda', async ({ page 
   expect(errors).toEqual([]);
 });
 
-test('Mago, Assassino e Guardião começam com a roupa e a arma da classe', async ({ page }) => {
+test('as outras classes começam com a roupa e a arma da classe', async ({ page }) => {
   const errors = await boot(page);
-  for (const [id, piece, right, left] of [['mago', 'capuz', 'arma_cajado', ''], ['assassino', 'lenco', 'arma_adaga', 'arma_adaga'], ['guardiao', 'ombreira', 'arma_machado', 'arma_escudo']] as const) {
+  for (const [id, piece, right, left] of [['mago', 'capuz', 'arma_cajado', ''], ['assassino', 'lenco', 'arma_adaga', 'arma_adaga'], ['guardiao', 'ombreira', 'arma_machado', 'arma_escudo'], ['lamina', 'runas', 'arma_vidro', ''], ['ceifador', 'fusos', 'arma_foice', '']] as const) {
     const seen = await page.evaluate(async (id) => {
       await __game.quick(id); __game.step(200); __game.step(300, { press: ['light'] });
       const h = __game.game.view.hero; return { model: h.model, pieces: h.pieces, held: h.held.map((x: { name: string }) => x.name) };

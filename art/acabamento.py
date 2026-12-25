@@ -10,7 +10,7 @@ from pintura import PAINT, strands
 
 
 # Grupos que o jogo liga e desliga; a ordem é a mesma de scripts/build-art.mjs.
-GRUPOS = ['corpo', 'franja', 'mascara', 'cinto', 'faixa', 'bainha1', 'bainha2', 'aura', 'vento', 'mao', 'punho', 'capuz', 'lenco', 'bainhas', 'ombreira']
+GRUPOS = ['corpo', 'franja', 'mascara', 'cinto', 'faixa', 'bainha1', 'bainha2', 'aura', 'vento', 'mao', 'punho', 'capuz', 'lenco', 'bainhas', 'ombreira', 'runas', 'fusos', 'luvamao', 'luvapunho']
 def grupo(p): return getattr(p, 'grupo', None) or (p.tag if p.tag in ('franja', 'mascara') else 'corpo')
 
 

@@ -102,7 +102,38 @@ def shield():
     return P
 
 
+def glass_sword():
+    """Espada de Vidro: lâmina facetada como cristal lascado, presa em uma guarda fina de prata."""
+    P = []; rows = []; y0 = .100
+    for t, l, r, th in ((0, .024, .026, .0090), (.07, .041, .036, .0110), (.24, .034, .040, .0105), (.31, .041, .036, .0105), (.52, .034, .035, .0095), (.60, .038, .029, .0090), (.80, .027, .028, .0075), (.90, .021, .016, .0055), (1, .002, .001, .0010)):
+        y = y0 + .98 * t; m = .006 * np.sin(t * 11); rows.append(np.array([(r, y, 0), (m + r * .30, y, th), (m - l * .35, y, th * .8), (-l, y, 0), (m - l * .30, y, -th), (m + r * .35, y, -th * .8)]))
+    q = loft(rows, 'vidro', uv=1.5, line=.7); q.flat = True; P.append(q)
+    # Guarda em duas garras que seguram o vidro.
+    for sg in (1, -1):
+        g = extrude([(.0, -.012), (.060, -.016), (.108, .006), (.122, .052), (.094, .022), (.050, .010), (.034, .046), (.022, .012), (.0, .012)], .020, .005, 'ferro'); g.v = g.v @ np.diag([sg, 1, sg]) + [0, y0 - .010, 0]; P.append(fix(g))
+    P += gem((0, y0 - .008, .010), (0, 0, 1), (0, 1, 0), .013, rim='ferro')[1:]; P.append(tube([(-.095, .0125, .0110), (.0, .0158, .0138), (.092, .0135, .0115)], 'couro_runa'))
+    for y in np.linspace(-.080, .078, 7): P.append(tube([(y - .005, .0145, .0125), (y, .0176, .0156), (y + .005, .0145, .0125)], 'couro_escuro', n=7, caps=(False, False)))
+    P.append(tube([(-.090, .011, .011), (-.096, .018, .018), (-.108, .018, .018), (-.112, .010, .010)], 'ferro')); k = tube([(-.108, .006, .006), (-.124, .014, .014), (-.150, .001, .001)], 'vidro', n=5); k.flat = True; P.append(k)
+    return P
+
+
+def scythe():
+    """Foice de Tecelão: haste torta, lâmina de tear e o fio que prende uma na outra. O gume aponta para -X, como nos machados."""
+    P = []; bot, top = -.82, 1.02; bow = lambda y: np.array([.030 * np.sin((y - .1) * 2.6) * smooth(.12, .5, abs(y)), 0, 0]); ys = np.linspace(bot, top, 14)
+    P.append(loft([ellipse(np.array([0, y, 0]) + bow(y), (1, 0, 0), (0, 0, 1), r, r, 8, 2.0, i * .3) for i, y in enumerate(ys) for r in [.0165 + .0025 * abs(np.sin(i * 2.1)) * (abs(y) > .35) + .004 * smooth(.6, 1, y)]], 'bainha', uv=.9))
+    h = np.array([0, top - .07, 0]) + bow(top - .07); a = np.linspace(0, 1, 11); outer = [(.72 * t - .02, .115 + .10 * np.sin(t * 2.2) - .47 * t ** 2.3) for t in a]; inner = [(.72 * t + .02, .115 + .10 * np.sin(t * 2.2) - .47 * t ** 2.3 - .135 * (1 - t) ** .75 - .012) for t in a[:-1]]
+    poly = [(-.06, .02), (-.05, .10)] + outer + inner[::-1]; bev = [.005] * 2 + [.006] * 11 + [.030 * (1 - .6 * t) for t in a[:-1]][::-1]
+    q = extrude(poly, .022, bev, 'lamina_foice', uv=1.3); q.v[:, 2] *= np.interp(q.v[:, 0], [0, .7], [1.1, .45]); q.v = q.v @ np.diag([-1.0, 1.0, -1.0]) + h; P.append(fix(q))
+    # O fio amarra a lâmina e a haste; dois anéis de ferro seguram as pontas.
+    for y0, n, m, r in ((top - .150, 13, 'fio', .0275), (-.075, 10, 'couro_escuro', .0185), (.27, 8, 'fio_escuro', .0190), (-.40, 8, 'fio', .0195)):
+        for i in range(n): y = y0 + i * .0150; c = np.array([0, y, 0]) + bow(y); P.append(loft([ellipse(c + [0, z, 0], (1, 0, 0), (0, 0, 1), r + g, r + g, 8) for z, g in ((-.0078, -.003), (0, .003), (.0078, -.003))], m, caps=(False, False), uv=.7, line=.5))
+    c = bow(top); P.append(tube([(top - .01, .020, .020), (top, .029, .029), (top + .035, .027, .027), (top + .075, .003, .003)], 'ferro', n=6).move(t=c)); c = bow(bot)
+    # Na outra ponta, um fuso faz de contrapeso.
+    P += [tube([(bot - .10, .003, .003), (bot - .06, .012, .012), (bot + .03, .022, .022), (bot + .04, .016, .016)], 'ferro').move(t=c), tube([(bot + .045, .019, .019), (bot + .075, .034, .034), (bot + .115, .034, .034), (bot + .155, .018, .018)], 'fio', n=9).move(t=c)]
+    return P
+
+
 def build(finish, out):
     pintura.BRASAS.clear(); finish(sword(True), 'arma_simples', out, size=512, rigid=True, ao_dist=.05); finish(sword(), 'arma_recruta', out, size=512, rigid=True, ao_dist=.05); finish(axe(), 'arma_cravo', out, size=512, rigid=True, ao_dist=.08)
     pintura.BRASAS.clear()
-    for name, parts in (('arma_cajado', staff()), ('arma_adaga', dagger()), ('arma_machado', hatchet()), ('arma_escudo', shield())): finish(parts, name, out, size=512, rigid=True, ao_dist=.06)
+    for name, parts in (('arma_cajado', staff()), ('arma_adaga', dagger()), ('arma_machado', hatchet()), ('arma_escudo', shield()), ('arma_vidro', glass_sword()), ('arma_foice', scythe())): finish(parts, name, out, size=512, rigid=True, ao_dist=.06)

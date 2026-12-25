@@ -1,6 +1,6 @@
 """Pintura da textura: cor em planos, sombra violeta, arestas claras e desgaste. Tudo por posição, sem emendas."""
 import numpy as np
-from pecas import smooth
+from pecas import smooth, unit
 
 def hx(h): return np.array([int(h[i:i + 2], 16) for i in (1, 3, 5)]) / 255
 SHADE = hx('#4a3f78')  # a sombra tem cor
@@ -230,3 +230,17 @@ def patched(x):
 PAINT.update(capuz=cloth('#2b3c58', amt=.36, wear=.8, hemc='#7d97b8', hemw=.005, seed=14), lenco=cloth('#3d2b4e', amt=.40, wear=.8, hemc='#8a6da6', hemw=.004, seed=15), couro_ombro=leather('#7a4426', edge='#c98a52'), papel=paper, tabua=patched, cabo_claro=lambda x: light(lay(len(x['P']), hx('#8a6a48')) * (.62 + .55 * noise(x['P'] * [110, 8, 110], 1, 3))[:, None], x, edge=.6))
 def raw_mana(x): n = len(x['P']); k = .30 + .45 * smooth(-.3, .8, x['N'][:, 1] * .7 + x['N'][:, 0] * .5); return lay(n, hx('#7cc4ff')) * k[:, None], 1.0, k * .8
 PAINT.update(mana=raw_mana, ferro_velho=metal('#59606b', rust=.30, hi='#c9d0da', edge=.6))
+# --- Classes únicas: Lâmina Arcana e Ceifador de Fios ---
+def runed(x):
+    """Prata gasta com uma fileira de letras de luz, nas medidas da própria peça."""
+    c = metal('#5d6b80', rust=.10, hi='#dcebf5', rustc='#3c4654', edge=.75)(x); n = len(c); p0, d, a, b = x['part'].runa; q = x['P'] - p0; th = np.arctan2(q @ b, q @ a); u = (q @ d) / .036; k = np.floor(u); t = u - k; w = th / .62; j = np.floor(w + .5); X = (w - j); r1, r2 = (noise(np.stack([k + s, j, k * 0], 1), 1, 40 + s) for s in (0, 7))
+    on = (np.abs(j) <= 1) * smooth(.004, .007, x['e']); g = np.maximum(band(X, -.16 + .32 * r1, .055) * (t > .16) * (t < .84), np.maximum(band(t, .25 + .2 * r2, .055), band(t, .70 - .15 * r1, .055) * (r2 > .42)) * (np.abs(X) < .27)) * on
+    c = mix(c, c * .35, np.clip(band(X, -.16 + .32 * r1, .11) * on, 0, 1) * .6); g = g * .72; return mix(c, lay(n, hx('#9fe9ff')), g), 1.0, g
+def glass(x):
+    """Vidro: facetas claras e fundas, trincas brancas e gume aceso."""
+    P = x['P']; n = len(P); f = x['N'] @ unit(np.array([.7, .35, .6])); c = mix(lay(n, hx('#1c4a66')), lay(n, hx('#a6e4f5')), smooth(-.85, .95, f) ** 1.3) * (.80 + .35 * noise(P * [30, 9, 30], 1, 5))[:, None]; v = fbm(P * [1, .6, 1], 16, 9); tr = band(v, .5, .014); k = np.clip(.06 + .16 * smooth(.2, .95, f) + tr * .5, 0, .7); return mix(c, lay(n, hx('#f2feff')), tr * .85), 1.0, k
+def spun(h, h2):
+    """Fio enrolado: voltas finas, uma mais clara que a outra."""
+    def f(x): P = x['P']; n = len(P); u = (P @ np.array([.25, 1., .2])) / .0052; t = u - np.floor(u); return light(mix(lay(n, hx(h)), lay(n, hx(h2)), noise(np.stack([np.floor(u)] * 3, 1), 1, 6)) * (.58 + .55 * np.sin(t * np.pi))[:, None], x, edge=.3)
+    return f
+PAINT.update(couro_runa=leather('#26364f', edge='#6f8fb3'), prata_runa=runed, vidro=glass, fio=spun('#5b2f74', '#8d55a8'), fio_claro=spun('#8f8373', '#bdb19b'), fio_escuro=spun('#2a1f33', '#493753'), luva=leather('#33252f', edge='#7a5a6e'), lamina_foice=metal('#5b5868', rust=.12, hi='#dcd6ec', rustc='#4a3040', edge=.7))

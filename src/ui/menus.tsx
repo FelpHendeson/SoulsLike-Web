@@ -10,6 +10,7 @@ import { game, ROCAS } from '../game/game';
 import { device, glyph, keyName, padButton } from '../input/input';
 import { DEFAULT_KEYS, DEFAULT_PAD, type Settings, settings, setSetting } from '../platform/settings';
 import { computeStats, levelCost, MAX_LEVEL, type Stats } from '../sim/rules';
+import { arrived } from '../render/assets';
 import { makeHero, wornBy } from '../render/character';
 import { Icon } from './icons';
 import { Mannequin } from './mannequin';
@@ -75,7 +76,7 @@ function Equipment() {
   const attack = (id: string) => computeStats({ ...s, equipped: { ...s.equipped, weapon: id } }).attack;
   return (
     <div class="wear">
-    <Mannequin make={() => makeHero(wornBy(s), WEAPONS[s.equipped.weapon]?.family ?? null, s.hero.look)} on={`${s.equipped.weapon}|${s.equipped.armor}`} />
+    <Mannequin make={() => makeHero(wornBy(s), WEAPONS[s.equipped.weapon]?.family ?? null, s.hero.look)} on={`${s.equipped.weapon}|${s.equipped.armor}|${arrived.value}`} />
     <div class="list">
       <h3>Armas</h3>
       {s.items.weapons.map((w) => { const d = WEAPONS[w.id]!; return <Item key={w.id} on={s.equipped.weapon === w.id} name={d.name + (w.plus ? ` +${w.plus}` : '')} meta={`${FAMILIES[d.family].name} · Ataque ${num(attack(w.id))}${cls.favored.includes(d.family) ? ' · favorita: +10% de dano' : ''}`} text={d.text} act={() => { s.equipped.weapon = w.id; game.changed(true); }} />; })}
