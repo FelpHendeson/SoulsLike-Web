@@ -1,7 +1,7 @@
 // O que fica em cada sala. `at` é a fração do espaço da sala, de 0 a 1 em x e z.
 export type Grant =
   | { type: 'ticket'; n: number } | { type: 'consumable'; id: string; n: number } | { type: 'weapon'; id: string }
-  | { type: 'ring'; id: string } | { type: 'key'; id: string } | { type: 'memory'; id: string } | { type: 'flask' };
+  | { type: 'armor'; id: string } | { type: 'ring'; id: string } | { type: 'key'; id: string } | { type: 'memory'; id: string } | { type: 'flask' };
 export interface Loot { id: string; room: string; at: [number, number]; chest?: boolean; yaw?: number; gives: Grant[] }
 
 export const LOOT: Record<string, Loot[]> = {
@@ -12,6 +12,7 @@ export const LOOT: Record<string, Loot[]> = {
     { id: 'p7_bau', room: 'P7', at: [0.5, 0.08], chest: true, gives: [{ type: 'ticket', n: 1 }] },
     { id: 'p7_limalha', room: 'P7', at: [0.88, 0.5], gives: [{ type: 'consumable', id: 'limalha_fosca', n: 1 }] },
     { id: 'p8_limalha', room: 'P8', at: [0.88, 0.2], gives: [{ type: 'consumable', id: 'limalha_fosca', n: 1 }] },
+    { id: 'p8_couro', room: 'P8', at: [0.5, 0.2], gives: [{ type: 'armor', id: 'arm_guarda' }] },
     { id: 'p9_gota', room: 'P9', at: [0.5, 0.3], gives: [{ type: 'flask' }] },
     { id: 'p9_memoria', room: 'P9', at: [0.14, 0.7], gives: [{ type: 'memory', id: 'chave_fenda' }] },
     { id: 'p13_bau', room: 'P13', at: [0.5, 0.82], chest: true, yaw: 180, gives: [{ type: 'ticket', n: 1 }, { type: 'weapon', id: 'edo_sino' }] },

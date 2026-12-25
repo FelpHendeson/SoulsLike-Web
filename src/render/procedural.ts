@@ -1,6 +1,6 @@
 import {
   AdditiveBlending, BoxGeometry, type BufferGeometry, CanvasTexture, Color, ConeGeometry, CylinderGeometry, DoubleSide, ExtrudeGeometry, Group, Mesh, MeshBasicMaterial, MeshToonMaterial,
-  Shape, SphereGeometry, Sprite, SpriteMaterial, SRGBColorSpace, TorusGeometry, type Texture,
+  Shape, SphereGeometry, Sprite, SpriteMaterial, SRGBColorSpace, TorusGeometry, type Texture, Quaternion, Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { smoothNormals, toonRamp } from './assets';
@@ -42,23 +42,35 @@ export function makeScythe() {
 }
 
 /** Roca: roda de fiar sobre um pedestal, com o fio aceso. */
-export function makeRoca(big = false) {
+export function makeRoca(big = false, parts?: [base: Mesh, wheel: Mesh]) {
   const g = new Group(), k = big ? 1.35 : 1;
+  const wheel = new Group(); wheel.position.set(0, 1.45, 0.16);
+  if (parts) { g.add(parts[0]); wheel.add(parts[1]); } else {
   const base = inked(new CylinderGeometry(0.75, 0.95, 0.3, 8), toon('#4a4658')); base.position.y = 0.15;
   const post = inked(new BoxGeometry(0.16, 1.2, 0.2), toon('#6b4a35')); post.position.y = 0.85;
-  const wheel = new Group(); wheel.position.set(0, 1.45, 0.16);
+  g.add(base, post);
   wheel.add(inked(new TorusGeometry(0.62, 0.055, 7, 24), toon('#8a6242')));
   for (let i = 0; i < 8; i++) { const s = inked(new BoxGeometry(0.035, 1.2, 0.035), toon('#8a6242')); s.rotation.z = (i * Math.PI) / 8; if (i < 4) wheel.add(s); }
+  }
   const thread = new Mesh(new TorusGeometry(0.7, 0.03, 5, 30), new MeshBasicMaterial({ color: new Color('#F7E3A1').multiplyScalar(1.6) }));
   wheel.add(thread);
   const light = glow('#ffd98a', 3.4, 0.55); light.position.set(0, 1.45, 0.2);
-  g.add(base, post, wheel, light);
+  g.add(wheel, light);
   g.scale.setScalar(k);
   return { group: g, wheel, light, thread };
 }
 /** A Roda do sorteio: setores coloridos por ranque, na proporção das cores e não das chances. */
-export function makeWheel(radius = 2, gold = false) {
+export function makeWheel(radius = 2, gold = false, parts?: [base: Mesh, wheel: Mesh]) {
   const g = new Group(), spin = new Group();
+  if (parts) {
+    // A Roda gasta do Patamar: falta um pedaço, e os fios da Nona Zita seguram as pontas do aro.
+    const at = (sector: number, r: number) => new Vector3(Math.cos((sector / 15) * Math.PI * 2) * r, Math.sin((sector / 15) * Math.PI * 2) * r, 0.05);
+    const line = (a: Vector3, b: Vector3) => new CylinderGeometry(0.011, 0.011, a.distanceTo(b), 5).applyQuaternion(new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), b.clone().sub(a).normalize())).translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
+    const ends: [number, number, number, number][] = [[3, 1.66, 6, 1.66], [3, 1.4, 6, 1.66], [3, 1.66, 6, 1.3], [3, 1.05, 6, 1.05]];
+    const thread = new Mesh(mergeGeometries(ends.map(([a, r, b, q]) => line(at(a, r), at(b, q))))!, new MeshBasicMaterial({ color: new Color('#F7E3A1').multiplyScalar(1.5) }));
+    spin.add(parts[1], thread); g.add(parts[0], spin); g.scale.setScalar(radius / 1.7);
+    return { group: g, spin };
+  }
   const wood = gold ? '#d9a441' : '#7b5a44';
   spin.add(inked(new TorusGeometry(radius, radius * 0.07, 8, 40), toon(wood)));
   spin.add(inked(new TorusGeometry(radius * 0.34, radius * 0.05, 8, 24), toon(wood)));

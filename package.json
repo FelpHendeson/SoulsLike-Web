@@ -11,7 +11,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "e2e": "playwright test",
-    "assets": "node scripts/build-assets.mjs"
+    "assets": "node scripts/build-assets.mjs",
+    "art": "node scripts/build-art.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.21.0",

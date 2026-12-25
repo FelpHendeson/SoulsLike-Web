@@ -10,7 +10,10 @@ import { game, ROCAS } from '../game/game';
 import { device, glyph, keyName, padButton } from '../input/input';
 import { DEFAULT_KEYS, DEFAULT_PAD, type Settings, settings, setSetting } from '../platform/settings';
 import { computeStats, levelCost, MAX_LEVEL, type Stats } from '../sim/rules';
+import { arrived } from '../render/assets';
+import { makeHero, wornBy } from '../render/character';
 import { Icon } from './icons';
+import { Mannequin } from './mannequin';
 import { ask, close, dialog, open, rev, textBox, toast, touched } from './state';
 import { Button, num, Tabs, time, Window } from './widgets';
 
@@ -50,7 +53,7 @@ export function CharacterMenu() {
   if (!s.hero.classId) return null;
   const c = CLASSES[s.hero.classId], st = game.world!.stats;
   return (
-    <div class="layer" data-layer data-screen="character">
+    <div class={`layer ${tab === 'equipamento' ? 'solid' : ''}`} data-layer data-screen="character">
       <Window wide title={s.hero.name} onClose={() => close('character')} aside={<span class="count" style={{ color: c.color }}>{c.name}, nível {s.hero.level}</span>}>
         <Tabs items={CHAR_TABS} value={tab} set={setTab} />
         {tab === 'atributos' && <div class="cols">
@@ -72,6 +75,8 @@ function Equipment() {
   const s = game.save!, cls = CLASSES[s.hero.classId!];
   const attack = (id: string) => computeStats({ ...s, equipped: { ...s.equipped, weapon: id } }).attack;
   return (
+    <div class="wear">
+    <Mannequin make={() => makeHero(wornBy(s), WEAPONS[s.equipped.weapon]?.family ?? null, s.hero.look)} on={`${s.equipped.weapon}|${s.equipped.armor}|${arrived.value}`} />
     <div class="list">
       <h3>Armas</h3>
       {s.items.weapons.map((w) => { const d = WEAPONS[w.id]!; return <Item key={w.id} on={s.equipped.weapon === w.id} name={d.name + (w.plus ? ` +${w.plus}` : '')} meta={`${FAMILIES[d.family].name} · Ataque ${num(attack(w.id))}${cls.favored.includes(d.family) ? ' · favorita: +10% de dano' : ''}`} text={d.text} act={() => { s.equipped.weapon = w.id; game.changed(true); }} />; })}
@@ -79,7 +84,8 @@ function Equipment() {
       {s.items.rings.length === 0 && <p class="small">Nenhum ainda.</p>}
       {s.items.rings.map((id) => { const r = RINGS[id]!, on = s.equipped.rings.includes(id); return <Item key={id} on={on} name={r.name} text={r.text} color={r.color} act={() => { const at = s.equipped.rings.indexOf(id); if (at >= 0) s.equipped.rings[at] = null; else { const free = s.equipped.rings.indexOf(null); s.equipped.rings[free < 0 ? 0 : free] = id; } game.changed(); }} />; })}
       <h3>Roupa</h3>
-      {s.items.armors.map((id) => <Item key={id} on={s.equipped.armor === id} name={ARMORS[id]!.name} meta={`Defesa ${ARMORS[id]!.defense}`} text={ARMORS[id]!.text} act={() => { s.equipped.armor = id; game.changed(); }} />)}
+      {s.items.armors.map((id) => <Item key={id} on={s.equipped.armor === id} name={ARMORS[id]!.name} meta={`Defesa ${ARMORS[id]!.defense}`} text={ARMORS[id]!.text} act={() => { s.equipped.armor = id; game.changed(true); }} />)}
+    </div>
     </div>
   );
 }
@@ -182,7 +188,8 @@ export function Options() {
       <Window wide title="Opções" onClose={() => { game.input.capture = null; close('options'); }}>
         <Tabs items={OPT_TABS} value={tab} set={setTab} />
         {tab === 'som' && <div class="opts"><Range k="volume" name="Volume geral" /><Range k="music" name="Música" /><Range k="sfx" name="Efeitos" /><Range k="ui" name="Interface" /><Toggle k="captions" name="Legendas para sons importantes" />
-          <div class="opt"><span>Qualidade da imagem</span><div class="seg">{(['auto', 'baixa', 'média', 'alta'] as const).map((q) => <button type="button" key={q} aria-pressed={s.quality === q} onClick={() => setSetting('quality', q)}>{q}</button>)}</div></div></div>}
+          <div class="opt"><span>Qualidade da imagem</span><div class="seg">{(['auto', 'baixa', 'média', 'alta'] as const).map((q) => <button type="button" key={q} aria-pressed={s.quality === q} onClick={() => setSetting('quality', q)}>{q}</button>)}</div></div>
+          <div class="opt"><span>Visual do jogo</span><div class="seg">{(['manhwa', 'suave', 'antigo'] as const).map((v) => <button type="button" key={v} aria-pressed={s.visual === v} onClick={() => setSetting('visual', v)}>{v}</button>)}</div></div><Toggle k="coverFace" name="Mostrar capuz, elmo e máscara" /></div>}
         {tab === 'controle' && <div class="opts"><Range k="mouse" name="Sensibilidade do mouse" min={0.2} max={3} step={0.1} /><Range k="stick" name="Sensibilidade do analógico" min={0.3} max={2.5} step={0.1} /><Range k="touch" name="Sensibilidade da câmera no toque" min={0.3} max={2.5} step={0.1} /><Toggle k="invertY" name="Inverter câmera na vertical" /><Toggle k="guardToggle" name="Guarda liga e desliga, sem segurar" /></div>}
         {tab === 'conforto' && <div class="opts"><Range k="shake" name="Tremor da câmera" /><Toggle k="reduceFlash" name="Reduzir clarões" /><Toggle k="reduceMotion" name="Reduzir animações dos menus" /><Toggle k="numbers" name="Mostrar números de dano" /><Range k="textScale" name="Tamanho do texto" min={0.9} max={1.4} step={0.1} /></div>}
         {tab === 'toque' && <div class="opts"><Range k="touchScale" name="Tamanho dos botões" min={0.8} max={1.4} step={0.05} /><Range k="touchOpacity" name="Opacidade dos botões" min={0.3} max={1} /><Range k="touchLift" name="Subir os botões" min={0} max={80} step={5} pct={false} /><Toggle k="assist" name="Ajuda de mira no toque" /></div>}
@@ -232,7 +239,7 @@ export function Credits() {
     <div class="layer" data-layer>
       <Window title="Créditos" onClose={() => close('credits')}>
         <p>Roda das Almas, versão de teste até o primeiro chefe. Direção de Felipe Hendeson, desenvolvimento com Claude.</p>
-        <p>Personagens, animações, armas e masmorra: pacotes KayKit de Kay Lousberg (CC0). Fontes: Chakra Petch e Alegreya Sans (SIL Open Font License). Motor de imagem three.js (MIT), física Rapier (Apache 2.0), interface Preact (MIT).</p>
+        <p>Personagens, animações, armas e masmorra: pacotes KayKit de Kay Lousberg (CC0). Corpo humano de base: MakeHuman (CC0). Fontes: Chakra Petch e Alegreya Sans (SIL Open Font License). Motor de imagem three.js (MIT), física Rapier (Apache 2.0), interface Preact (MIT).</p>
         <p>Músicas, sons, painéis, Roca, Roda e efeitos são gerados pelo próprio código do jogo.</p>
         <Button first back onClick={() => close('credits')}>Voltar</Button>
       </Window>

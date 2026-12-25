@@ -25,7 +25,7 @@ function build(i: number, look: Look): Shot {
   const sun = (c: string, k: number, x: number, y: number, z: number) => { const l = new DirectionalLight(c, k); l.position.set(x, y, z); scene.add(l); };
   const box = (w: number, h: number, d: number, c: string, x: number, y: number, z: number) => { const m = inked(new BoxGeometry(w, h, d), toon(c)); m.position.set(x, y, z); scene.add(m); return m; };
   const put = (c: Character, x: number, y: number, z: number, yaw: number) => { c.root.position.set(x, y, z); c.root.rotation.y = yaw; scene.add(c.root); cast.push(c); return c; };
-  const you = (scale = 1) => { const c = makeHero(null, null, look); c.root.scale.setScalar(scale); return c; };
+  const you = (scale = 1) => { const c = makeHero({ classId: null, armor: 'arm_trapos' }, null, look); c.root.scale.setScalar(scale); return c; };
   let lines: Shot['lines'], tone = '#17131F';
   switch (i) {
     case 1: {
@@ -91,7 +91,7 @@ function build(i: number, look: Look): Shot {
       const well = new Mesh(new CylinderGeometry(3.6, 3.6, 30, 12, 8, true), toon('#33405a')); (well.material as { side: number }).side = BackSide; well.position.y = 6; scene.add(well);
       const hole = new Mesh(new PlaneGeometry(3.4, 3.4), new MeshBasicMaterial({ color: '#fff2cc', fog: false, side: 2 })); hole.position.y = 13; hole.rotation.x = Math.PI / 2; scene.add(hole); const g = glow('#ffe9b0', 11, 0.7); g.position.y = 12.8; scene.add(g);
       const a = put(new Character('knight', 1.25, { hair: '#e8c56a', cloth: '#fff6e0' }, /Helmet|Cape/), 1.5, 9.8, -0.3, 0); still(a, '1H_Melee_Attack_Stab', 0.42); a.root.rotation.set(1.95, 0, 0.35);
-      const c = still(put(you(), -0.75, 4.4, 0.9, 0), 'Hit_B', 0.35); c.root.rotation.set(1.2, 0.4, 0);
+      const c = still(put(you(), -0.7, 5.4, 0.1, 0), 'Hit_B', 0.35); c.root.rotation.set(1.2, 0.4, 0);
       cam.position.set(-0.6, 0.2, -0.7); cam.up.set(0, 0, 1); cam.lookAt(0.1, 10, 0.2); lines = 'fall'; tone = '#0d0a18';
     }
   }
