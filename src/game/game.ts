@@ -3,6 +3,7 @@ import { audio } from '../audio/audio';
 import { HINTS, LINES } from '../data/dialogues';
 import { ENEMIES } from '../data/enemies';
 import { ARMORS, CONSUMABLES, KEYS, MEMORIES, RINGS } from '../data/items';
+import ossuario from '../data/levels/ossuario.json';
 import patamar from '../data/levels/patamar.json';
 import poco from '../data/levels/poco.json';
 import type { Grant } from '../data/placements';
@@ -21,7 +22,7 @@ import { STEP, World } from '../sim/world';
 import { focusLayer, navigate } from '../ui/focus';
 import { ask, banner, close, dialog, fatal, layers, open, progress, say, screen, showBanner, showHint, subtitle, talk, toast, touched } from '../ui/state';
 
-const levels: Record<string, Level> = { poco: buildLevel(poco), patamar: buildLevel(patamar) };
+const levels: Record<string, Level> = { poco: buildLevel(poco), ossuario: buildLevel(ossuario), patamar: buildLevel(patamar) };
 export const ROCAS: Record<string, { level: string; label: string }> = Object.fromEntries(Object.values(levels).flatMap((l) => l.points.filter((p) => p.kind === 'roca').map((p) => [p.id, { level: l.id, label: `${p.label}, ${l.name}` }])));
 const QUALITY: Record<string, Quality> = { baixa: 0, média: 1, alta: 2 };
 

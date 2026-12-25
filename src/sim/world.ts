@@ -1,18 +1,26 @@
 import { ENEMIES } from '../data/enemies';
-import { BOSS_LOOT, SPAWNS, type Grant } from '../data/placements';
-import { CONSUMABLES, FLASK } from '../data/items';
-import type { Attack, HitShape, StatusId } from '../data/types';
+import { BOSS_LOOT, KEY_DOORS, SPAWNS, type Grant, type SpawnPoint } from '../data/placements';
+import { CONSUMABLES, FLASK, KEYS } from '../data/items';
+import type { Attack, EnemyDef, HitShape, StatusId } from '../data/types';
+import { WEAPONS } from '../data/weapons';
 import { angleDiff, clamp, DEG, dist2d, hash, Rng, v3, yawTo, type V3 } from './math';
-import { type Door, inRoom, type Level, type PlacedLoot, type PlacedPoint, type Prop, type Room, roomAt } from './level';
+import { type Door, floorAt, inRoom, type Level, type PlacedLoot, type PlacedPoint, type Prop, type Room, roomAt } from './level';
 import { type Collider, Physics } from './physics';
 import { computeStats, finalDamage, mitigated, refreshSkills, type Stats } from './rules';
 import type { Save } from './save';
-import type { ActorBase, Enemy, Id, Intent, Player, Projectile, SimEvent, Wolf } from './types';
+import type { ActorBase, Enemy, Id, Intent, Player, Projectile, SimEvent, Trap, Wolf, Zone, ZoneSpec } from './types';
 import { updatePlayer } from './player';
 import { updateEnemy } from './ai';
 
 export const STEP = 1000 / 60;
 const GRAVITY = 18;
+/** Quanto dura cada estado ativo. */
+const STATUS_MS: Record<StatusId, number> = { queimadura: 5000, gelo: 6000, veneno: 12000, corte: 15000 };
+/** Placas de espinhos: um ciclo de 2 s, com um tranco antes de subir. */
+export const TRAP = { cycle: 2000, warn: 1050, up: 1500, damage: 0.3 };
+/** Chefe e elite não voam, não congelam e não são puxados. */
+export const big = (e: Enemy) => !!(e.def.boss || e.def.elite);
+interface Strike { spell?: boolean; yaw?: number; crit?: boolean; projectile?: boolean; quiet?: boolean; charged?: boolean; echo?: boolean }
 
 export type Interactable =
   | { type: 'loot'; loot: PlacedLoot; pos: V3; label: string }
@@ -27,6 +35,8 @@ export class World {
   enemies: Enemy[] = [];
   projectiles: Projectile[] = [];
   wolves: Wolf[] = [];
+  zones: Zone[] = [];
+  traps: Trap[];
   props: Prop[];
   events: SimEvent[] = [];
   stats: Stats;
@@ -39,6 +49,7 @@ export class World {
   room: Room;
   nearest: Interactable | null = null;
   private nextId = 1;
+  private queue: { ms: number; run: () => void }[] = [];
   private propBody = new Map<string, Collider>();
   private doorBody = new Map<string, Collider>();
 
@@ -48,6 +59,7 @@ export class World {
     this.stats = computeStats(save);
     refreshSkills(save);
     this.props = level.props.slice();
+    this.traps = level.traps.map((t) => ({ ...t, hit: false }));
     for (const p of this.props) this.propBody.set(p.id, this.physics.prop(p));
     for (const d of level.doors) if (d.type !== 'livre' && d.type !== 'chefe' && !this.isOpen(d)) this.closeDoor(d);
     const start = this.startPoint();
@@ -58,7 +70,7 @@ export class World {
       stamina: s.maxSt, energy: s.maxEn, sinceSpend: 9999, sinceHurt: 9999, sinceAct: 0, act: null,
       guarding: false, guardT: 0, sinceParryTry: 9999, parryOpen: false, buffer: null, sprinting: false, dodgeHeld: 0, invulnerable: 0,
       comboNext: 0, comboTtl: 0, flasks: s.flaskMax, streak: 0, spellHits: 0, coldBlood: false, spellReady: true,
-      cooldowns: {}, buffs: {}, counter: null, rune: null, secondChance: true, speed: 0, safe: { ...start.pos }, lock: null, lockBlind: 0,
+      cooldowns: {}, buffs: {}, counter: null, clones: null, mending: null, shell: null, stored: 0, ambush: false, link: 0, rune: null, secondChance: true, speed: 0, safe: { ...start.pos }, lock: null, lockBlind: 0,
     };
     if (s.energyKind === 'aura') this.player.energy = s.maxEn / 2;
     this.spawnEnemies();
@@ -79,6 +91,8 @@ export class World {
   }
   emit(e: SimEvent) { this.events.push(e); }
   newId() { return this.nextId++; }
+  /** Algo que acontece daqui a pouco, no tempo da simulação. */
+  later(ms: number, run: () => void) { this.queue.push({ ms, run }); }
 
   // --- Inimigos ---
   spawnEnemies() {
@@ -86,26 +100,30 @@ export class World {
     this.enemies = [];
     this.projectiles = [];
     this.wolves = [];
+    this.zones = [];
+    this.queue = [];
     this.bossActive = null;
     for (const id in this.level.rooms) {
       const room = this.level.rooms[id]!;
       room.enemies.forEach((raw, i) => {
         const kind = raw.split(' ').pop()!;
-        if (this.save.world.bossesDown.includes(kind)) return;
-        const sp = SPAWNS[id]?.[i] ?? { at: [0.5, 0.5] as [number, number], yaw: 0 };
-        this.addEnemy(kind, inRoom(room, sp.at, 1.4), sp.yaw * DEG, room, 'pose' in sp && sp.pose === 'asleep');
+        if (this.save.world.bossesDown.includes(kind) || this.save.world.flags[`elite_${kind}`]) return;
+        const sp: SpawnPoint = SPAWNS[id]?.[i] ?? { at: [0.5, 0.5], yaw: 0 };
+        const e = this.addEnemy(kind, inRoom(room, sp.at, 1.4), sp.yaw * DEG, room, sp.pose === 'asleep');
+        if (sp.wake) e.wake = sp.wake;
       });
     }
     for (const d of this.level.doors) if (d.type === 'chefe') this.openDoor(d);
   }
-  addEnemy(kind: string, pos: V3, yaw: number, room: Room, asleep = false): Enemy {
-    const def = ENEMIES[kind];
-    if (!def) throw new Error(`Inimigo desconhecido: ${kind}`);
+  addEnemy(kind: string, pos: V3, yaw: number, room: Room, asleep = false, change: Partial<EnemyDef> = {}): Enemy {
+    const base = ENEMIES[kind];
+    if (!base) throw new Error(`Inimigo desconhecido: ${kind}`);
+    const def = { ...base, ...change };
     const e: Enemy = {
       kind: 'enemy', id: this.newId(), def, ...this.base(pos, yaw, def.radius, 1.8 * def.scale), hp: def.hp,
       spawnRoom: room, home: { ...pos }, homeYaw: yaw, state: asleep ? 'asleep' : 'idle', t: 0, posture: 0, sincePosture: 9999,
       run: null, cooldown: 400, strafe: 1, strafeT: 0, flinches: 0, flinchT: 0, status: {}, slow: { ms: 0, amount: 0 }, lift: 0,
-      aware: false, phase: 1, speed: 0, blind: 0, lastMove: null,
+      aware: false, phase: 1, speed: 0, blind: 0, lastMove: null, raised: false, mended: false, blessed: { ms: 0, amount: 0 }, linked: 0, wheels: def.wheels ?? 0, wake: 3.2,
     };
     this.enemies.push(e);
     return e;
@@ -156,6 +174,9 @@ export class World {
     this.separate();
     this.updateProjectiles(worldDt);
     this.updateWolves(STEP);
+    this.updateZones(STEP);
+    this.updateTraps();
+    for (const q of this.queue.splice(0)) if ((q.ms -= STEP) <= 0) q.run(); else this.queue.push(q);
     this.updateRoom();
     this.updateNearest();
   }
@@ -176,7 +197,7 @@ export class World {
   shove(a: ActorBase, yaw: number, meters: number) { a.push.x += Math.sin(yaw) * meters * 9; a.push.z += Math.cos(yaw) * meters * 9; }
 
   private separate() {
-    const all: ActorBase[] = [this.player, ...this.enemies.filter((e) => e.state !== 'dead')];
+    const all: ActorBase[] = [this.player, ...this.enemies.filter((e) => e.state !== 'dead' && e.state !== 'bones')];
     for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
       const a = all[i]!, b = all[j]!;
       const min = a.radius + b.radius, d = dist2d(a.pos, b.pos);
@@ -211,12 +232,22 @@ export class World {
     const s = atk.shape;
     if (s.type !== 'projectile') return;
     const n = s.count ?? 1;
+    if (s.every && n > 1) {
+      // Um de cada vez: cada projétil mira de novo, e para se quem atira cair.
+      for (let i = 0; i < n; i++) this.later(i * s.every, () => {
+        if (from.hp <= 0) return;
+        const aim = owner === 'enemy' ? this.player.pos : target, off = ((i / (n - 1)) - 0.5) * (s.spread ?? 0) * DEG;
+        this.shoot(owner, from, { ...atk, shape: { ...s, count: 1 } }, (aim ? yawTo(from.pos, aim) : yaw) + off, spell, aim);
+      });
+      return;
+    }
+    if (owner === 'enemy' && this.zones.some((z) => z.spec.haze && dist2d(z.pos, from.pos) < z.spec.radius)) yaw += this.rng.range(-16, 16) * DEG;
     for (let i = 0; i < n; i++) {
       const a = yaw + (n > 1 ? ((i / (n - 1)) - 0.5) * (s.spread ?? 0) * DEG : 0);
       const pos = v3(from.pos.x + Math.sin(a) * 0.7, from.pos.y + 1.15, from.pos.z + Math.cos(a) * 0.7);
       let vy = 0;
       if (target) vy = clamp(((target.y + 1.1 - pos.y) / Math.max(1, dist2d(pos, target))) * s.speed, -s.speed * 0.5, s.speed * 0.5);
-      this.projectiles.push({ id: this.newId(), owner, from: from.id, look: s.look, pos, prev: { ...pos }, vel: v3(Math.sin(a) * s.speed, vy, Math.cos(a) * s.speed), radius: s.radius, left: s.range, atk, pierce: !!s.pierce, spell, hitIds: new Set() });
+      this.projectiles.push({ id: this.newId(), owner, from: from.id, look: s.look, pos, prev: { ...pos }, vel: v3(Math.sin(a) * s.speed, vy, Math.cos(a) * s.speed), radius: s.radius, left: s.range, atk, pierce: !!s.pierce, spell, hitIds: new Set(), homing: (s.homing ?? 0) * DEG });
     }
     this.emit({ t: 'shoot', id: from.id, look: s.look, pos: { ...from.pos } });
   }
@@ -224,6 +255,12 @@ export class World {
     const s = dt / 1000;
     for (const pr of this.projectiles) {
       pr.prev = { ...pr.pos };
+      if (pr.homing) {
+        const goal = pr.owner === 'enemy' ? this.player : this.alive(this.player.lock), flat = Math.hypot(pr.vel.x, pr.vel.z), now = Math.atan2(pr.vel.x, pr.vel.z);
+        const off = goal ? angleDiff(now, yawTo(pr.pos, goal.pos)) : 0, turn = clamp(off, -pr.homing * s, pr.homing * s);
+        // Quem já passou do alvo segue reto, senão o osso daria meia volta.
+        if (Math.abs(off) < 1.6) { pr.vel.x = Math.sin(now + turn) * flat; pr.vel.z = Math.cos(now + turn) * flat; }
+      }
       const step = Math.hypot(pr.vel.x, pr.vel.y, pr.vel.z) * s;
       const next = v3(pr.pos.x + pr.vel.x * s, pr.pos.y + pr.vel.y * s, pr.pos.z + pr.vel.z * s);
       const targets: ActorBase[] = pr.owner === 'player' ? this.enemies.filter((e) => e.hp > 0) : [this.player];
@@ -260,8 +297,57 @@ export class World {
     this.wolves = this.wolves.filter((w) => w.ms > 0);
   }
 
+  // --- Áreas no chão ---
+  addZone(spec: ZoneSpec, skill: string, at: V3, yaw: number) { this.zones.push({ id: this.newId(), spec, skill, pos: { ...at }, prev: { ...at }, yaw, ms: spec.ms, next: spec.every }); }
+  private updateZones(dt: number) {
+    for (const z of this.zones) {
+      const s = z.spec;
+      z.prev = { ...z.pos };
+      if (s.speed) {
+        const m = (s.speed * dt) / 1000, to = v3(z.pos.x + Math.sin(z.yaw) * m, z.pos.y, z.pos.z + Math.cos(z.yaw) * m), r = roomAt(this.level, to.x, to.z);
+        if (r && !this.physics.blocked({ x: z.pos.x, y: z.pos.y + 1.2, z: z.pos.z }, { x: to.x + Math.sin(z.yaw) * 0.5, y: to.y + 1.2, z: to.z + Math.cos(z.yaw) * 0.5 })) z.pos = { ...to, y: floorAt(r, to.x, to.z) };
+      }
+      z.ms -= dt; z.next -= dt;
+      const hit = (motion: number, posture: number, last: boolean) => {
+        const atk: Attack = { id: z.skill, clip: '', windup: 0, active: 0, recovery: 0, motion, posture, kind: last || s.single ? 'heavy' : 'light', shape: { type: 'none' }, effects: s.status && !last ? [{ type: 'status', ...s.status }] : [] };
+        let foes = this.enemies.filter((e) => e.hp > 0 && dist2d(e.pos, z.pos) <= s.radius + e.radius && Math.abs(e.pos.y - z.pos.y) < 2.5 && this.reaches(z.pos, e));
+        if (s.single) { const one = foes[Math.floor(this.rng.next() * foes.length)]; foes = one ? [one] : []; }
+        const a = this.rng.next() * 6.283, at = s.single ? foes[0]?.pos ?? v3(z.pos.x + Math.cos(a) * s.radius * 0.6, z.pos.y, z.pos.z + Math.sin(a) * s.radius * 0.6) : z.pos;
+        this.emit({ t: 'zoneHit', look: s.look, pos: { ...at }, radius: s.single ? 1 : s.radius, last });
+        for (const e of foes) {
+          if (motion > 0) this.strikeEnemy(e, atk, { spell: true, projectile: true, quiet: !last, yaw: yawTo(z.pos, e.pos) });
+          else { this.alert(e); if (s.status) this.addStatus(e, s.status.id, s.status.amount); }
+        }
+        if (motion > 0) this.breakInside({ type: 'circle', radius: s.single ? 0.8 : s.radius }, at, 0);
+      };
+      if (z.next <= 1e-6 && z.ms > -dt) { z.next += s.every; hit(s.motion, s.posture, false); }
+      if (z.ms <= 0 && s.burst) hit(s.burst.motion, s.burst.posture, true);
+    }
+    this.zones = this.zones.filter((z) => z.ms > 0);
+  }
+  /** De 0 (rente ao chão) a 1 (espinhos fora). */
+  trapRise(t: Trap) { const k = (this.time + t.offset) % TRAP.cycle; return k < TRAP.warn ? 0 : k < TRAP.up ? 0.12 : 1; }
+  private updateTraps() {
+    for (const t of this.traps) {
+      if (this.trapRise(t) < 1) { t.hit = false; continue; }
+      const on = (a: ActorBase) => Math.abs(a.pos.x - t.pos.x) < t.half + 0.1 && Math.abs(a.pos.z - t.pos.z) < t.half + 0.1 && Math.abs(a.pos.y - t.pos.y) < 1.2;
+      if (!t.hit) {
+        t.hit = true; this.emit({ t: 'trap', id: t.id, pos: { ...t.pos } });
+        // Os espinhos não escolhem lado.
+        for (const e of this.enemies) if (e.hp > 0 && !big(e) && on(e)) { this.hurtEnemy(e, Math.round(e.def.hp * TRAP.damage), false, true, e.yaw); this.interrupt(e, 700); }
+      }
+      const p = this.player;
+      if (p.hp <= 0 || !on(p) || p.invulnerable > 0 || (p.act?.type === 'dodge' && p.act.t >= 40 && p.act.t <= this.stats.dodgeInvulnEnd) || p.act?.type === 'crit') continue;
+      const dmg = Math.round(this.stats.maxHp * TRAP.damage);
+      this.emit({ t: 'hit', from: -1, to: 0, amount: dmg, crit: false, heavy: true, pos: v3(p.pos.x, p.pos.y + 0.8, p.pos.z), yaw: p.yaw + Math.PI });
+      p.sinceHurt = 0; p.streak = 0; p.invulnerable = 1100; p.guarding = false;
+      this.hurtPlayer(dmg);
+      if (p.hp > 0) p.act = { type: 'hit', t: 0, dur: 520, heavy: true };
+    }
+  }
+
   // --- Dano ---
-  strikeEnemy(e: Enemy, atk: Attack, o: { spell?: boolean; yaw?: number; crit?: boolean; projectile?: boolean; quiet?: boolean; charged?: boolean; echo?: boolean }): void {
+  strikeEnemy(e: Enemy, atk: Attack, o: Strike): void {
     if (e.hp <= 0) return;
     const p = this.player, s = this.stats, cls = this.save.hero.classId;
     const yaw = o.yaw ?? yawTo(p.pos, e.pos);
@@ -272,56 +358,78 @@ export class World {
     const front = Math.abs(angleDiff(e.yaw, yawTo(e.pos, p.pos))) < 70 * DEG;
     const guarded = !!e.def.guard && e.aware && front && !crit && (e.state === 'chase' || e.state === 'notice');
 
-    let bonus = s.dmgBonus;
-    if (cls === 'espadachim') bonus *= 1 + Math.min(0.15, p.streak * 0.03);
+    const has = (t: string) => s.traits.has(t), on = (id: StatusId) => (e.status[id]?.activeMs ?? 0) > 0;
+    let bonus = s.dmgBonus, motion = atk.motion;
+    if (cls === 'espadachim') bonus *= 1 + p.streak * 0.03;
+    if (p.buffs.desperta) bonus *= 1.25;
+    if (o.spell && has('piromante3') && on('queimadura')) bonus *= 1.15;
+    if (has('paladino3') && p.hp < s.maxHp * 0.35) bonus *= 1.25;
+    if (heavy && !o.spell) bonus *= s.heavyMul;
+    if (heavy && on('gelo') && !o.quiet) { bonus *= 1.25; e.status.gelo!.activeMs = 0; }
+    for (const fx of atk.effects ?? []) {
+      if (fx.type === 'harvest' && on('veneno')) { motion += (fx.perSecond * e.status.veneno!.activeMs) / 1000; e.status.veneno!.activeMs = 0; }
+      if (fx.type === 'freeze' && !big(e)) motion = fx.motion;
+    }
     if (cls === 'mago' && o.spell && p.spellReady) { bonus *= 1.2; p.spellReady = false; p.cooldowns.circulo = 1500; }
     if (cls === 'assassino' && behind && !crit) bonus *= 1.25;
-    if (cls === 'lamina' && !o.spell && p.spellHits > 0) { bonus *= 1.2; p.spellHits--; }
+    if (p.buffs.firmamento) bonus *= 1.2;
+    else if (cls === 'lamina' && !o.spell && p.spellHits > 0) { bonus *= 1.2; p.spellHits--; }
     if (this.save.equipped.weapon === 'esp_vidro' && p.hp >= s.maxHp) bonus *= 1.25;
     if (p.coldBlood && !o.quiet) { bonus *= 1 + 0.5 * this.giftPower(); p.coldBlood = false; }
     bonus = Math.min(2.5, bonus);
     if (e.status.corte && e.status.corte.activeMs > 0) {
       e.status.corte.activeMs = 0;
-      this.hurtEnemy(e, Math.round(e.def.hp * (e.def.boss ? 0.025 : 0.08)), false, false, yaw);
+      this.hurtEnemy(e, Math.round(e.def.hp * (e.def.boss ? 0.025 : 0.08) * (has('colhedor3') && e.hp < e.def.hp * 0.3 ? 2 : 1)), false, false, yaw);
       if (e.hp <= 0) return;
     }
-    let dmg = finalDamage(s.attack, crit && unaware ? s.critMul : atk.motion, e.def.def, bonus);
+    let dmg = finalDamage(s.attack, crit && unaware ? s.critMul : motion, e.def.def * (has('venefico3') && on('veneno') ? 0.8 : 1), bonus);
     if (guarded && !heavy) dmg = Math.max(1, Math.round(dmg * 0.2));
     else if (guarded) dmg = Math.max(1, Math.round(dmg * 0.6));
 
-    this.hurtEnemy(e, dmg, crit, heavy, yaw, guarded && !heavy);
-    p.streak = Math.min(5, p.streak + 1);
+    // Osso desmontado por golpe leve se levanta de novo; pesado, técnica e crítico acabam com ele.
+    this.hurtEnemy(e, dmg, crit, heavy, yaw, guarded && !heavy, crit || heavy || !!o.spell);
+    p.streak = Math.min(has('aura3') ? 10 : 5, p.streak + 1);
+    for (const fx of atk.effects ?? []) if (fx.type === 'drain') this.heal(Math.min(dmg * fx.share, s.maxHp * fx.cap));
+    if (crit) { this.heal(s.maxHp * (WEAPONS[this.save.equipped.weapon]?.bonus?.critHeal ?? 0)); if (has('vento3')) this.gainEnergy(40); }
     if (!o.quiet && !o.echo) {
       const freeze = crit ? 160 : heavy ? 90 : 50;
       e.freeze = Math.max(e.freeze, freeze);
       if (!o.projectile) p.freeze = Math.max(p.freeze, freeze);
-      if (!o.spell) this.gainEnergy(s.energyKind === 'aura' ? (heavy ? 12 : 6) : heavy ? 6 : 3);
+      if (!o.spell) this.gainEnergy(s.energyKind === 'aura' ? (heavy ? 12 : 6) : (heavy ? 6 : 3) * (has('runico') ? 2 : 1));
+      if (p.clones) for (let i = 0; i < p.clones.count; i++) { const echo = { ...atk, motion: motion * p.clones.share, posture: atk.posture * p.clones.share, effects: [] }; this.later(130 * (i + 1), () => { if (e.hp > 0) this.strikeEnemy(e, echo, { ...o, yaw, crit: false, quiet: true, echo: true, projectile: true }); }); }
     }
     if (e.hp <= 0) return;
     this.alert(e);
     if (cls === 'ceifador' && !o.quiet) this.addStatus(e, 'corte', 20);
+    if (has('venefico') && !o.quiet) this.addStatus(e, 'veneno', 12);
+    if (o.spell && !o.quiet && (has('piromante') || has('criomante'))) this.addStatus(e, has('piromante') ? 'queimadura' : 'gelo', 25);
     for (const fx of atk.effects ?? []) {
       if (fx.type === 'status') this.addStatus(e, fx.id, fx.amount);
-      if (fx.type === 'knockback' && !e.def.boss) this.shove(e, yaw, fx.distance);
-      if (fx.type === 'lift' && !e.def.boss) { e.lift = 900; this.interrupt(e, 900); }
+      if (fx.type === 'freeze' && !big(e)) { const g = (e.status.gelo ??= { value: 0, limit: 100, activeMs: 0, idle: 0 }); g.activeMs = fx.ms; g.value = 0; this.interrupt(e, fx.ms); this.emit({ t: 'status', id: e.id, status: 'gelo', pos: { ...e.pos } }); }
+      if (fx.type === 'knockback' && !big(e)) this.shove(e, yaw, fx.distance);
+      if (fx.type === 'lift' && !big(e)) { e.lift = 900; this.interrupt(e, 900); }
       if (fx.type === 'pull') {
-        if (e.def.boss || e.def.guard) this.shove(p, yaw, Math.max(0, dist2d(p.pos, e.pos) - 1.8));
+        if (big(e) || e.def.guard) this.shove(p, yaw, Math.max(0, dist2d(p.pos, e.pos) - 1.8));
         else { this.shove(e, yaw + Math.PI, Math.max(0, dist2d(p.pos, e.pos) - 1.5)); this.interrupt(e, 500); }
       }
     }
-    this.addPosture(e, atk.posture);
-    if (e.state === 'broken' || e.def.boss) return;
+    if (atk.effects?.some((f) => f.type === 'freeze') && !big(e)) return; // gelo inteiro não cambaleia
+    this.addPosture(e, atk.posture * s.postureMul * (p.buffs.montanha ? 2 : 1));
+    if (e.state === 'broken' || e.def.boss || e.hp <= 0) return;
     // Reação: leves interrompem só quem não está no meio do golpe; três seguidas dão um respiro ao inimigo.
-    const committed = e.state === 'attack' && e.run && e.run.t > e.run.steps[e.run.step]!.windup * 0.5;
+    const now = e.run?.steps[e.run.step], committed = e.def.elite || (e.state === 'attack' && !!now && !now.fragile && e.run!.t > now.windup * 0.5);
+    if (e.def.elite && !(heavy && e.state === 'chase')) return;
     if (guarded && !heavy) { this.shove(e, yaw, 0.15); return; }
     if (heavy || (!committed && e.flinches < 3)) { this.interrupt(e, heavy ? 480 : 280); this.shove(e, yaw, heavy ? 0.7 : 0.25); e.flinches++; e.flinchT = 1500; }
     if (this.save.hero.gift === 'eco_golpe' && !o.echo && !o.quiet && this.rng.next() < 0.2) this.strikeEnemy(e, { ...atk, motion: atk.motion * 0.6 * this.giftPower(), effects: [] }, { ...o, echo: true });
   }
   giftPower() { return 1 + 0.15 * (this.save.gifts[this.save.hero.gift ?? ''] ?? 0); }
-  hurtEnemy(e: Enemy, amount: number, crit: boolean, heavy: boolean, yaw: number, blocked = false) {
+  /** `clean` é o golpe que não deixa os ossos se remontarem. */
+  hurtEnemy(e: Enemy, amount: number, crit: boolean, heavy: boolean, yaw: number, blocked = false, clean = true, shared = false) {
     e.hp = e.def.id === 'boneco' ? e.def.hp : e.hp - amount;
     this.emit({ t: 'hit', from: 0, to: e.id, amount, crit, heavy, yaw, blocked, pos: v3(e.pos.x, e.pos.y + e.height * 0.6, e.pos.z) });
-    if (e.hp <= 0) this.killEnemy(e);
+    if (e.linked > 0 && !shared && this.player.link) for (const x of this.enemies) if (x !== e && x.linked > 0 && x.hp > 0) this.hurtEnemy(x, Math.max(1, Math.round(amount * this.player.link)), false, false, yaw, false, clean, true);
+    if (e.hp <= 0) this.killEnemy(e, clean);
   }
   addPosture(e: Enemy, amount: number) {
     if (e.state === 'broken' || e.state === 'dead') return;
@@ -332,6 +440,13 @@ export class World {
     e.run = null;
     e.state = 'broken'; e.t = 0;
     this.emit({ t: 'postureBreak', id: e.id, pos: { ...e.pos } });
+    // Na segunda fase, cada quebra arranca uma roda da Catraca.
+    if (e.phase === 2 && e.wheels > 0) { e.wheels--; this.emit({ t: 'wheelLost', id: e.id, pos: { ...e.pos } }); }
+    if (this.stats.traits.has('criomante3') && (e.status.gelo?.activeMs ?? 0) > 0) {
+      e.status.gelo!.activeMs = 0;
+      this.emit({ t: 'effect', id: 'estilhaco', pos: { ...e.pos }, radius: 4 });
+      for (const x of this.enemies) if (x.hp > 0 && dist2d(x.pos, e.pos) < 4 + x.radius) this.strikeEnemy(x, { id: 'estilhaco', clip: '', windup: 0, active: 0, recovery: 0, motion: 1.5, posture: 0, kind: 'heavy', shape: { type: 'none' } }, { spell: true, quiet: true, projectile: true, yaw: yawTo(e.pos, x.pos) });
+    }
   }
   addStatus(e: Enemy, id: StatusId, amount: number) {
     const st = (e.status[id] ??= { value: 0, limit: 100, activeMs: 0, idle: 0 });
@@ -340,33 +455,50 @@ export class World {
     st.value += amount;
     if (st.value < st.limit) return;
     st.value = 0;
-    st.activeMs = id === 'queimadura' ? 5000 : 15000;
+    st.activeMs = STATUS_MS[id];
     if (e.def.boss) st.limit += 50;
     this.emit({ t: 'status', id: e.id, status: id, pos: { ...e.pos } });
   }
   interrupt(e: Enemy, ms: number) {
     if (e.def.boss || e.hp <= 0 || e.state === 'broken') return;
-    e.run = null; e.state = 'stagger'; e.t = -ms;
+    // Um tranco curto não acorda quem está congelado.
+    e.run = null; e.t = e.state === 'stagger' ? Math.min(e.t, -ms) : -ms; e.state = 'stagger';
   }
   alert(e: Enemy, chain = true) {
     if (e.aware || e.hp <= 0 || e.def.id === 'boneco') return;
     e.aware = true; e.blind = 0;
     if (e.state === 'asleep') { e.state = 'notice'; e.t = -1100; this.emit({ t: 'wake', id: e.id, pos: { ...e.pos } }); }
     else if (e.state === 'idle' || e.state === 'return') { e.state = 'notice'; e.t = -350; }
-    if (chain) for (const o of this.enemies) if (o !== e && o.state !== 'asleep' && dist2d(o.pos, e.pos) < 6 && this.sees(o, e)) this.alert(o, false);
+    if (chain) for (const o of this.enemies) if (o !== e && o.state !== 'asleep' && o.hp > 0 && dist2d(o.pos, e.pos) < 6 && this.sees(o, e)) this.alert(o, false);
   }
-  private killEnemy(e: Enemy) {
-    e.hp = 0; e.state = 'dead'; e.t = 0; e.run = null; e.aware = false;
-    this.save.stats.kills++;
-    this.emit({ t: 'death', id: e.id, pos: { ...e.pos } });
-    this.gainThreads(e.def.threads);
+  heal(n: number) { const p = this.player; if (n > 0 && p.hp > 0) p.hp = Math.min(this.stats.maxHp, p.hp + Math.round(n)); }
+  /** Um pesado ou uma técnica sobre os ossos no chão termina o serviço. */
+  scatterBones(shape: HitShape, from: V3, yaw: number) { for (const e of this.enemies) if (e.state === 'bones' && this.overlaps(shape, from, yaw, e)) this.killEnemy(e, true); }
+  private killEnemy(e: Enemy, clean: boolean) {
+    const bones = !!e.def.revive && !e.mended && !clean;
+    e.hp = 0; e.state = bones ? 'bones' : 'dead'; e.t = 0; e.run = null; e.aware = false; e.linked = 0;
+    if (bones) this.emit({ t: 'bones', id: e.id, pos: { ...e.pos } });
+    else {
+      this.save.stats.kills++;
+      this.emit({ t: 'death', id: e.id, pos: { ...e.pos } });
+      this.gainThreads(e.def.threads);
+      if (this.stats.traits.has('colhedor')) this.heal(this.stats.maxHp * 0.04);
+      if (this.stats.traits.has('sombra3')) delete this.player.cooldowns.passo_sombrio;
+    }
     if (this.player.lock === e.id) {
       const next = this.enemies.filter((o) => o.hp > 0 && o.aware && dist2d(o.pos, this.player.pos) < 12 && this.sees(this.player, o)).sort((a, b) => dist2d(a.pos, this.player.pos) - dist2d(b.pos, this.player.pos))[0];
       this.player.lock = next?.id ?? null;
     }
+    if (e.def.elite) {
+      this.save.world.flags[`elite_${e.def.id}`] = true;
+      this.grant(BOSS_LOOT[e.def.id] ?? [], false, e.pos);
+      this.emit({ t: 'elite', id: e.id, pos: { ...e.pos } });
+      this.emit({ t: 'save', reason: 'elite' });
+    }
     if (!e.def.boss) return;
     this.bossActive = null;
-    this.projectiles = [];
+    this.projectiles = []; this.queue = [];
+    for (const x of this.enemies) if (x.raised && x.state !== 'dead') { x.hp = 0; x.state = 'dead'; x.t = 0; x.run = null; this.emit({ t: 'death', id: x.id, pos: { ...x.pos } }); }
     this.save.world.bossesDown.push(e.def.id);
     for (const d of this.level.doors) if (d.type === 'chefe') this.openDoor(d);
     this.stats = computeStats(this.save);
@@ -379,12 +511,13 @@ export class World {
   strikePlayer(e: Enemy | null, atk: Attack, origin: V3): 'miss' | 'parry' | 'block' | 'hit' {
     const p = this.player, s = this.stats;
     if (p.act?.type === 'dead') return 'miss';
-    const raw = e ? (atk.kind === 'light' ? e.def.light : e.def.heavy) * atk.motion : 90;
+    const raw = e ? (atk.kind === 'light' ? e.def.light : e.def.heavy) * atk.motion * (e.blessed.ms > 0 ? 1 + e.blessed.amount : 1) : 90;
     if (p.act?.type === 'dodge') {
       const t = p.act.t;
       if (t >= 40 && t <= s.dodgeInvulnEnd) {
         if (t - 40 <= 140 && !p.buffs.perfect) {
           p.buffs.perfect = 400;
+          if (s.traits.has('vento')) p.buffs.vento = 5000;
           this.slowMs = 250;
           this.gainEnergy(s.energyKind === 'aura' ? 20 : 15);
           if (this.save.hero.gift === 'sangue_frio') p.coldBlood = true;
@@ -397,6 +530,14 @@ export class World {
     const front = Math.abs(angleDiff(p.yaw, yawTo(p.pos, origin))) <= 70 * DEG;
     const parryable = atk.kind !== 'unblockable' && front;
     const pos = v3(p.pos.x, p.pos.y + 1.2, p.pos.z);
+    if (p.counter?.reply) {
+      const r = p.counter.reply;
+      p.counter = null; p.act = null; p.invulnerable = 350;
+      this.emit({ t: 'effect', id: 'contrafluxo', pos: { ...p.pos }, radius: 2.6 });
+      // De longe o golpe só se desfaz; de perto, volta.
+      if (e && dist2d(e.pos, p.pos) < 5 + e.radius) { p.yaw = yawTo(p.pos, e.pos); this.strikeEnemy(e, { id: 'contrafluxo', clip: '', windup: 0, active: 0, recovery: 0, motion: r.motion, posture: r.posture, kind: 'heavy', shape: { type: 'none' } }, { spell: true }); }
+      return 'block';
+    }
     if (p.counter) {
       p.counter.stored += mitigated(raw, s.def);
       this.emit({ t: 'hit', from: e?.id ?? -1, to: 0, amount: 0, crit: false, heavy: false, pos, yaw: p.yaw, blocked: true });
@@ -408,26 +549,37 @@ export class World {
       this.gainEnergy(s.energyKind === 'aura' ? 20 : 15);
       p.guardT = 0; // aparos em sequência continuam possíveis no mesmo ritmo
       p.sinceParryTry = 9999;
+      if (s.traits.has('vento')) p.buffs.vento = 5000;
+      if (s.traits.has('paladino')) this.heal(s.maxHp * 0.04);
       if (e && atk.shape.type !== 'projectile') { e.freeze = 120; this.addPosture(e, s.parryPosture); }
       this.emit({ t: 'parry', id: 0, pos: v3((p.pos.x + origin.x) / 2, p.pos.y + 1.3, (p.pos.z + origin.z) / 2) });
       return 'parry';
     }
-    let dmg = mitigated(raw, s.def) * s.dmgTaken * (p.buffs.brado ? 0.75 : 1);
+    let dmg = mitigated(raw, s.def) * s.dmgTaken * (p.buffs.brado ? 0.75 : 1) * (p.buffs.montanha ? 0.4 : 1) * (atk.shape.type === 'projectile' ? s.shotTaken : 1);
     const dashGuard = p.act?.type === 'attack' && p.act.atk.effects?.some((f) => f.type === 'dash' && f.guard);
     if (parryable && (p.guarding || dashGuard)) {
       const cost = Math.min(45, dmg * 0.4) * s.blockStamina;
+      if (s.traits.has('bastiao')) p.stored = Math.min(0.6, p.stored + (dmg / s.maxHp) * 1.2);
       dmg *= s.fam.shield ? 0 : 0.4;
+      const short = s.traits.has('bastiao3') ? Math.max(0, cost - p.stamina) : 0, held = short > 0 && p.energy > 0;
       if (!dashGuard) this.spend(cost);
+      if (held) this.gainEnergy(-short);
       this.shove(p, yawTo(origin, p.pos), atk.kind === 'heavy' ? 0.8 : 0.3);
       this.emit({ t: 'hit', from: e?.id ?? -1, to: 0, amount: Math.round(dmg), crit: false, heavy: false, blocked: true, pos, yaw: p.yaw });
       if (dmg >= 1) this.hurtPlayer(Math.round(dmg));
-      if (p.stamina <= 0 && !dashGuard && p.hp > 0) { p.act = { type: 'guardbreak', t: 0 }; p.guarding = false; this.emit({ t: 'guardBreak', id: 0, pos }); }
+      if (p.stamina <= 0 && !dashGuard && !held && p.hp > 0) { p.act = { type: 'guardbreak', t: 0 }; p.guarding = false; this.emit({ t: 'guardBreak', id: 0, pos }); }
       return 'block';
     }
     if (this.save.hero.gift === 'segunda_pele' && p.sinceHurt > 20000) {
       p.sinceHurt = 0; p.invulnerable = 400;
       this.emit({ t: 'effect', id: 'pele', pos: { ...p.pos }, radius: 1 });
       return 'block';
+    }
+    if (p.shell) {
+      const take = Math.min(p.shell.hp, dmg);
+      p.shell.hp -= take; dmg -= take;
+      if (p.shell.hp <= 0) this.burstShell();
+      if (dmg < 1) { this.emit({ t: 'hit', from: e?.id ?? -1, to: 0, amount: 0, crit: false, heavy: false, blocked: true, pos, yaw: p.yaw }); p.invulnerable = 250; return 'block'; }
     }
     const heavy = atk.kind !== 'light';
     this.emit({ t: 'hit', from: e?.id ?? -1, to: 0, amount: Math.round(dmg), crit: false, heavy, pos, yaw: yawTo(origin, p.pos) });
@@ -447,6 +599,14 @@ export class World {
     }
     return 'hit';
   }
+  /** A armadura de runas acabou, por golpe ou por tempo. */
+  burstShell() {
+    const p = this.player, sh = p.shell;
+    if (!sh) return;
+    p.shell = null;
+    this.emit({ t: 'effect', id: 'armadura_runas', pos: { ...p.pos }, radius: sh.radius });
+    for (const e of this.enemies) if (e.hp > 0 && dist2d(e.pos, p.pos) < sh.radius + e.radius && this.reaches(p.pos, e)) this.strikeEnemy(e, { id: 'armadura_runas', clip: '', windup: 0, active: 0, recovery: 0, motion: sh.motion, posture: sh.posture, kind: 'heavy', shape: { type: 'none' } }, { spell: true, quiet: true, projectile: true });
+  }
   hurtPlayer(amount: number) {
     const p = this.player;
     p.hp -= amount;
@@ -460,7 +620,7 @@ export class World {
   }
   killPlayer() {
     const p = this.player, w = this.save.world;
-    p.hp = 0; p.act = { type: 'dead', t: 0 }; p.guarding = false; p.counter = null; p.lock = null;
+    p.hp = 0; p.act = { type: 'dead', t: 0 }; p.guarding = false; p.counter = null; p.clones = null; p.mending = null; p.shell = null; p.lock = null;
     const boss = this.bossActive?.def.id ?? null;
     let kept = 0;
     if (this.save.hero.gift === 'sem_registro') kept = Math.floor(this.save.hero.threads * 0.5);
@@ -515,7 +675,7 @@ export class World {
     this.stats = computeStats(this.save);
     p.hp = this.stats.maxHp; p.stamina = this.stats.maxSt; p.flasks = this.stats.flaskMax;
     p.energy = this.stats.energyKind === 'mana' ? this.stats.maxEn : Math.max(p.energy, this.stats.maxEn / 2);
-    p.secondChance = true; p.lock = null; p.buffs = {}; p.cooldowns = {};
+    p.secondChance = true; p.lock = null; p.buffs = {}; p.cooldowns = {}; p.clones = null; p.mending = null; p.shell = null; p.stored = 0;
     p.act = { type: 'rest', t: 0 };
     this.spawnEnemies();
     this.emit({ t: 'rest', id, first });
@@ -528,7 +688,7 @@ export class World {
     const r = roomAt(this.level, p.pos.x, p.pos.z, p.pos.y);
     if (!r) return;
     if (r !== this.room) this.room = r;
-    if (!this.save.world.flags[`hint_${r.id}`] && this.level.id === 'poco') { this.save.world.flags[`hint_${r.id}`] = true; this.emit({ t: 'hint', room: r.id }); }
+    if (!this.save.world.flags[`hint_${r.id}`] && this.level.id !== 'patamar') { this.save.world.flags[`hint_${r.id}`] = true; this.emit({ t: 'hint', room: r.id }); }
     const bossRoom = this.level.boss === r.id && this.enemies.find((e) => e.def.boss && e.hp > 0);
     if (!bossRoom) { if (p.grounded && p.hp > 0) p.safe = { ...p.pos }; return; }
     if (this.bossActive) return;
@@ -553,7 +713,7 @@ export class World {
       const verb = pt.kind === 'roca' ? (this.save.world.lit.includes(pt.id) ? 'Descansar na Roca' : 'Acender a Roca') : pt.kind === 'npc' ? `Falar com ${pt.label}` : pt.kind === 'wheel' ? 'Girar a Roda' : 'Usar o elevador';
       consider({ type: 'point', point: pt, pos: pt.pos, label: verb }, pt.kind === 'elevator' || pt.kind === 'wheel' ? 3 : 2.3);
     }
-    for (const d of this.level.doors) if (d.type === 'atalho' && !this.isOpen(d)) consider({ type: 'door', door: d, pos: { x: d.x, y: d.y, z: d.z }, label: 'Abrir a grade' });
+    for (const d of this.level.doors) if ((d.type === 'atalho' || d.type === 'chave') && !this.isOpen(d)) consider({ type: 'door', door: d, pos: { x: d.x, y: d.y, z: d.z }, label: d.type === 'chave' ? 'Abrir o arquivo' : 'Abrir a grade' });
     const b = this.save.world.bloodstain;
     if (b && b.level === this.level.id) consider({ type: 'meada', pos: v3(...b.pos), label: 'Recolher a Meada' });
   }
@@ -577,6 +737,12 @@ export class World {
       return 420;
     }
     if (n.type === 'door') {
+      if (n.door.type === 'chave') {
+        const key = KEY_DOORS[`${this.level.id}:${n.door.id}`]!;
+        if (!this.save.items.keys.includes(key)) { this.emit({ t: 'message', text: `Trancado. Falta: ${KEYS[key]!.name}` }); return 300; }
+        this.unlock(n.door);
+        return 900;
+      }
       // O atalho abre só pelo lado da primeira sala.
       if (this.room.id !== n.door.a) { this.emit({ t: 'message', text: 'Não abre deste lado' }); return 300; }
       this.unlock(n.door);

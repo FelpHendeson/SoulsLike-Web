@@ -1,3 +1,4 @@
+import ossuario from '../../src/data/levels/ossuario.json';
 import patamar from '../../src/data/levels/patamar.json';
 import poco from '../../src/data/levels/poco.json';
 import type { ClassId } from '../../src/data/types';
@@ -8,7 +9,7 @@ import type { Action, Enemy, Intent, SimEvent } from '../../src/sim/types';
 import { chooseCard } from '../../src/sim/wheel';
 import { STEP, World } from '../../src/sim/world';
 
-export const levels = { poco: buildLevel(poco), patamar: buildLevel(patamar) };
+export const levels = { poco: buildLevel(poco), ossuario: buildLevel(ossuario), patamar: buildLevel(patamar) };
 export function saveWith(classId: ClassId = 'espadachim', gift = 'mao_leve', level = 1): Save {
   const s = newSave('teste', 'Teste', { skin: 0, hair: 0, cloth: 0 }, 7, '2026-01-01T00:00:00Z');
   s.wheel.hand = [{ classId, gift }];
@@ -39,7 +40,8 @@ export function teleport(w: World, room: string, fx = 0.5, fz = 0.5) {
 /** Jogador mediano: esquiva a tempo na maior parte das vezes, bate nas aberturas e bebe quando está mal. */
 export class Bot {
   private rng: Rng;
-  private plan: { key: string; dodge: boolean; early: number } | null = null;
+  private plans = new Map<number, { key: string; dodge: boolean; early: number }>();
+  private shots = new Map<number, boolean>();
   constructor(private w: World, seed: number, private skill = 0.8) { this.rng = new Rng(seed); }
   think(): Intent {
     const { w } = this, p = w.player;
@@ -48,18 +50,20 @@ export class Bot {
     const press: Action[] = [];
     if (p.lock === null) press.push('lock');
     const yaw = yawTo(p.pos, e.pos), d = dist2d(p.pos, e.pos) - e.radius - p.radius;
-    const danger = this.danger(e);
+    const danger = w.enemies.some((x) => x.hp > 0 && dist2d(x.pos, p.pos) < 7 && this.danger(x)) || this.shot();
     let mx = 0, mz = 0;
     if (danger && !p.act) {
       const side = yaw + 0.9; // para dentro e para o lado: termina perto, nas costas
       press.push('dodge'); mx = Math.sin(side); mz = Math.cos(side);
       return intent({ x: mx, z: mz, press, cam: yaw });
     }
+    // Projétil a caminho: anda para o lado em vez de atacar, como qualquer pessoa.
+    if (!p.act && w.projectiles.some((q) => q.owner === 'enemy' && dist2d(q.pos, p.pos) < 11 && Math.abs(angleDiff(Math.atan2(q.vel.x, q.vel.z), yawTo(q.pos, p.pos))) < 0.8)) return intent({ x: Math.cos(yaw), z: -Math.sin(yaw), press, cam: yaw });
     // Só ataca se o golpe couber no tempo que resta ao inimigo.
     const need = w.stats.fam.windup + w.stats.fam.recovery * 0.5;
     const step = e.run?.steps[e.run.step];
     const left = step && e.run!.step === e.run!.steps.length - 1 ? step.windup + step.active + step.recovery - e.run!.t : 0;
-    const open = e.state === 'broken' || e.state === 'stuck' || e.state === 'phase' || (!!step && e.run!.t > step.windup + 150 && left > need);
+    const open = e.state === 'broken' || e.state === 'stuck' || e.state === 'phase' || (w.stats.family === 'cajado' && !!e.run?.move.ranged && e.run.t < step!.windup - 420) || (!!step && e.run!.t > step.windup + 150 && left > need);
     const range = w.stats.fam.range * (w.stats.family === 'cajado' ? 0.55 : 0.8);
     if (p.hp < w.stats.maxHp * 0.42 && p.flasks > 0 && !p.act && (open || d > 4)) press.push('flask');
     else if (d > range) { mx = Math.sin(yaw); mz = Math.cos(yaw); }
@@ -72,9 +76,22 @@ export class Bot {
   private danger(e: Enemy) {
     if (!e.run) return false;
     const a = e.run.steps[e.run.step]!, key = `${e.id}:${e.run.move.id}:${e.run.step}`;
-    if (this.plan?.key !== key) this.plan = { key, dodge: this.rng.next() < this.skill, early: this.rng.range(60, 260) };
+    if (a.shape.type === 'none' || a.shape.type === 'projectile') return false;
+    let plan = this.plans.get(e.id);
+    if (plan?.key !== key) this.plans.set(e.id, (plan = { key, dodge: this.rng.next() < this.skill, early: this.rng.range(60, a.shape.type === 'circle' ? 190 : 260) }));
     const left = a.windup - e.run.t;
-    if (e.run.t > a.windup) { this.plan = null; return false; }
-    return this.plan.dodge && left <= this.plan.early && left > 0;
+    if (e.run.t > a.windup) { this.plans.delete(e.id); return false; }
+    return plan.dodge && left <= plan.early && left > 0;
+  }
+  /** Projétil a menos de um quarto de segundo do corpo. */
+  private shot() {
+    const { w } = this, p = w.player;
+    return w.projectiles.some((q) => {
+      if (q.owner !== 'enemy') return false;
+      const d = dist2d(q.pos, p.pos), v = Math.hypot(q.vel.x, q.vel.z);
+      if (d / v > 0.22 || Math.abs(angleDiff(Math.atan2(q.vel.x, q.vel.z), yawTo(q.pos, p.pos))) > 0.6) return false;
+      if (!this.shots.has(q.id)) this.shots.set(q.id, this.rng.next() < this.skill);
+      return this.shots.get(q.id)!;
+    });
   }
 }
