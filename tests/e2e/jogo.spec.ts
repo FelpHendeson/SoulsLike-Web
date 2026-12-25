@@ -208,13 +208,13 @@ test('trocar de armadura muda a roupa do boneco e o save guarda', async ({ page 
   expect(before).toMatchObject({ model: 'descartado', pieces: ['faixa', 'bainha1'], armor: 'arm_trapos' });
   await page.getByRole('tab', { name: 'Equipamento' }).click();
   await expect(page.locator('.wear canvas')).toBeVisible();
-  expect((await look()).covered).toBe(true);
+  await expect.poll(async () => (await look()).covered).toBe(true);
   await page.getByRole('button', { name: /Couro de Guarda/ }).click();
   const after = await look();
   expect(after).toMatchObject({ model: 'guarda', pieces: ['faixa', 'bainha1'], armor: 'arm_guarda' });
   expect(after.def).toBe(before.def + 4);
   await page.getByRole('tab', { name: 'Atributos' }).click();
-  expect((await look()).covered).toBe(false);
+  await expect.poll(async () => (await look()).covered).toBe(false);
   expect(errors).toEqual([]);
 });
 
