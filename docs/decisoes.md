@@ -15,9 +15,8 @@ As specs ficam no Notion do autor e não foram copiadas para cá, porque este re
 - O acúmulo de estados só começa a cair depois de 3 s sem novo acúmulo. O Ceifador soma 20 por golpe, e não 10: com 10, o Corte de Fio quase nunca acontecia.
 - Três golpes leves seguidos interrompem um inimigo comum; depois ele resiste por 1,5 s.
 - Nas lutas simuladas, o Mago vence Cravo com mais facilidade que as outras classes. Os números não foram ajustados antes de um teste com gente.
-
 - Golpe, projétil, crítico, mira automática e Passo Sombrio exigem linha livre até o corpo do alvo; basta um lado dele à vista. Vale também para os golpes dos inimigos.
-- O Ceifador de Fios perde mais nas lutas simuladas, em parte porque o robô não usa pesado na abertura nem Dívida. Com isso ele sobe de 13 para 24 vitórias em 60. Os números esperam um teste com gente.
+- O Ceifador de Fios perde mais nas lutas simuladas, em parte porque o robô o usa mal. Com pesado nas aberturas e Puxão só para se aproximar, ele sobe de 13 para 24 vitórias em 60, ainda sem usar Dívida. Os números esperam um teste com gente.
 
 ## Imagem
 
