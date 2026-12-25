@@ -1,6 +1,7 @@
 import { AdditiveBlending, BufferAttribute, BufferGeometry, CircleGeometry, Color, DynamicDrawUsage, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, NormalBlending, PlaneGeometry, Points, Quaternion, RingGeometry, type Scene, ShaderMaterial, Sprite, SpriteMaterial, type Vector3Like, TorusGeometry, Vector3, CylinderGeometry, OctahedronGeometry } from 'three';
 import type { HitShape, ProjectileLook } from '../data/types';
 import { blazeTexture, crackTexture, dangerMaterial, glowTexture, impactTexture, slashMaterial } from './materials';
+import { weapons } from './assets';
 import { glow } from './procedural';
 
 const MAX = 700;
@@ -220,6 +221,7 @@ export class Effects {
       let g = this.shots.get(p.id);
       if (!g) { g = makeShot(p.look, p.radius); g.rotation.y = Math.atan2(p.vel.x, p.vel.z); this.shots.set(p.id, g); this.group.add(g); }
       g.position.set(p.prev.x + (p.pos.x - p.prev.x) * alpha, p.prev.y + (p.pos.y - p.prev.y) * alpha, p.prev.z + (p.pos.z - p.prev.z) * alpha);
+      const spin = g.userData.spin as Group | undefined; if (spin) spin.rotation[g.userData.axis as 'x' | 'z'] -= 0.35;
       if (p.look !== 'bolt' && p.look !== 'knife' && Math.random() < 0.6 * this.particles.budget) { c0.set(SHOT_COLOR[p.look]); this.particles.spawn(g.position.x, g.position.y, g.position.z, (Math.random() - 0.5) * 2, Math.random(), (Math.random() - 0.5) * 2, c0, 0.13, 0.35, 0); }
     }
     for (const [id, g] of this.shots) if (!seen.has(id)) { this.pop(g.position, SHOT_COLOR[(g.userData.look as ProjectileLook)], 1.1, 0.15); g.removeFromParent(); this.shots.delete(id); }
@@ -231,7 +233,7 @@ export class Effects {
   }
   clear() { for (const l of this.live) { l.obj.removeFromParent(); l.end?.(); } this.live = []; for (const g of this.shots.values()) g.removeFromParent(); this.shots.clear(); }
 }
-const SHOT_COLOR: Record<ProjectileLook, string> = { bolt: '#ffd9a0', arcane: '#58B7FF', crescent: '#FFC24A', lance: '#8fd4ff', blade: '#c79bff', spark: '#FF7A2F', knife: '#dfe6f5' };
+const SHOT_COLOR: Record<ProjectileLook, string> = { bolt: '#ffd9a0', arcane: '#58B7FF', crescent: '#FFC24A', lance: '#8fd4ff', blade: '#c79bff', spark: '#FF7A2F', knife: '#dfe6f5', bone: '#9dffc0', wheel: '#9dffc0' };
 function makeShot(look: ProjectileLook, radius: number): Group {
   const g = new Group(), color = SHOT_COLOR[look];
   g.userData.look = look;
@@ -241,7 +243,16 @@ function makeShot(look: ProjectileLook, radius: number): Group {
     const m = new Mesh(sector(radius * 1.5, 170), mat); m.position.z = -radius; g.add(m);
     const m2 = m.clone(); m2.rotation.z = 0.35; g.add(m2);
   } else if (look === 'bolt' || look === 'knife') { add(new CylinderGeometry(0.03, 0.03, 0.8, 5).rotateX(Math.PI / 2), look === 'bolt' ? '#8a6242' : color); const t = glow(color, 0.7, 0.7); t.position.z = 0.4; g.add(t); }
-  else if (look === 'blade') add(new OctahedronGeometry(0.2).scale(0.6, 0.25, 2.2), color, true);
+  else if (look === 'bone') {
+    // Osso que gira sobre si mesmo, com a luz verde da contagem.
+    const spin = new Group(); g.add(spin); g.userData.spin = spin; g.userData.axis = 'x';
+    const bone = (geo: BufferGeometry) => spin.add(new Mesh(geo, new MeshBasicMaterial({ color: '#efe6cc' })));
+    bone(new CylinderGeometry(0.045, 0.045, 0.5, 6)); for (const y of [-0.27, 0.27]) for (const x of [-0.045, 0.045]) bone(new OctahedronGeometry(0.075, 1).translate(x, y, 0));
+  } else if (look === 'wheel') {
+    // Roda rasteira: a mesma que orbita a Sóror, em pé e rolando para a frente.
+    const spin = new Group(), art = weapons.get('arma_roda'); g.userData.spin = spin; g.userData.axis = 'z'; const stand = new Group(); stand.rotation.y = Math.PI / 2; stand.position.y = radius * 0.2; stand.add(spin); g.add(stand);
+    spin.add(art ? new Mesh(art.geo, new MeshBasicMaterial({ map: art.map })) : new Mesh(new TorusGeometry(0.36, 0.06, 6, 16), new MeshBasicMaterial({ color: '#efe6cc' }))); spin.scale.setScalar(radius / 0.44);
+  } else if (look === 'blade') add(new OctahedronGeometry(0.2).scale(0.6, 0.25, 2.2), color, true);
   else if (look === 'lance') { add(new OctahedronGeometry(0.3).scale(0.6, 0.6, 4), '#dff3ff', true); add(new OctahedronGeometry(0.42).scale(0.7, 0.7, 4), color, true); }
   else add(new OctahedronGeometry(radius * 0.8, 1), '#ffffff');
   const s: Sprite = glow(color, look === 'bolt' || look === 'knife' ? 0.6 : 1.4 + radius);

@@ -48,7 +48,7 @@ const list: EnemyDef[] = [
   // --- Ossuário (spec 07) ---
   {
     id: 'ossario', name: 'Ossário', hp: 150, def: 15, posture: 35, light: 130, heavy: 175, speed: 3, threads: 90,
-    radius: 0.4, scale: 1, idle: 'Idle_Combat', walk: 'Walking_D_Skeletons', death: 'Death_C_Skeletons', revive: { hp: 0.4, ms: 4000 },
+    radius: 0.4, scale: 1, idle: 'Idle', walk: 'Walking_D_Skeletons', death: 'Death_C_Skeletons', revive: { hp: 0.4, ms: 4000 },
     moves: [
       { id: 'trescortes', name: 'Três cortes', min: 0, max: 2, weight: 3, steps: [
         melee('corte1', 500, 120, 110, 2.1, 110, { lunge: 0.5 }),

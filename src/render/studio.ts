@@ -7,7 +7,7 @@ import type { Family } from '../data/types';
 import { clamp } from '../sim/math';
 import { loadLate, sceneryKit } from './assets';
 import { Character, makeHero } from './character';
-import { type Folk, loadFolk, makeFolk, PIT, TOWN } from './people';
+import { CRYPT, type Folk, loadFolk, makeFolk, PIT, TOWN } from './people';
 import { ENEMIES } from '../data/enemies';
 import { sceneryMaterial, type SceneryMaterial, setFinish } from './materials';
 
@@ -23,14 +23,14 @@ function blow(family: Family, take: string): Hit | undefined {
   return i < 0 ? undefined : [f.clips[i]!, f.windup, f.active, f.recovery];
 }
 /** Os golpes dos inimigos comuns saem da ficha de cada um, na ordem em que estão lá. */
-const FOES = { colono: ['agarrao', 'queda'], besteiro: ['virote'], guarda: ['corte', 'volta', 'empurrao'] } as const;
+const FOES = { colono: ['agarrao', 'queda'], besteiro: ['virote'], guarda: ['corte', 'volta', 'empurrao'], ossario: ['g0', 'g1', 'g2', 'g3'], lanceiro: ['g0', 'g1'], acolita: ['g0', 'g1', 'g2'], 'porta-osso': ['g0', 'g1', 'g2', 'g3'], catraca: ['g0', 'g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'g7', 'g8'] } as const;
 type Foe = keyof typeof FOES;
 const isFoe = (c: string): c is Foe => c in FOES;
 function foeBlow(who: Foe, take: string): Hit | undefined {
   const s = ENEMIES[who]!.moves.flatMap((m) => m.steps)[(FOES[who] as readonly string[]).indexOf(take)];
   return s && [s.clip, s.windup, s.active, s.recovery];
 }
-export type Take = 'parado' | 'andar' | 'correr' | 'esquiva' | 'aparo' | 'apanhar' | 'morte' | 'provoca' | 'corte' | 'volta' | 'cutelo' | 'pesado' | 'trabalho' | 'empurrao' | 'agarrao' | 'queda' | 'virote' | 'acordar' | keyof typeof HITS;
+export type Take = 'parado' | 'andar' | 'correr' | 'esquiva' | 'aparo' | 'apanhar' | 'morte' | 'provoca' | 'corte' | 'volta' | 'cutelo' | 'pesado' | 'trabalho' | 'empurrao' | 'agarrao' | 'queda' | 'virote' | 'acordar' | `g${0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8}` | keyof typeof HITS;
 type Troupe = 'heroi' | 'cravo' | Foe | 'moradores';
 /** De quem são os movimentos: as filas do herói usam os dele. */
 export const troupe = (c: Cast): Troupe => (c === 'cravo' || c === 'moradores' || isFoe(c) ? c : 'heroi');
@@ -40,6 +40,7 @@ export const TAKES: Record<Troupe, [Take, string][]> = {
   colono: [['parado', 'Parado'], ['andar', 'Andar'], ['acordar', 'Levantar'], ['agarrao', 'Agarrão'], ['queda', 'Queda de corpo'], ['apanhar', 'Apanhar'], ['morte', 'Morte']],
   besteiro: [['parado', 'Mirar'], ['andar', 'Andar'], ['virote', 'Virote'], ['apanhar', 'Apanhar'], ['morte', 'Morte']],
   guarda: [['parado', 'Em guarda'], ['andar', 'Andar'], ['corte', 'Corte'], ['volta', 'Contracorte'], ['empurrao', 'Empurrão'], ['apanhar', 'Apanhar'], ['morte', 'Morte']],
+  ...(Object.fromEntries((['ossario', 'lanceiro', 'acolita', 'porta-osso', 'catraca'] as const).map((id) => [id, [['parado', 'Parado'], ['andar', 'Andar'], ...ENEMIES[id]!.moves.flatMap((m) => m.steps.map((_, i) => (m.steps.length > 1 ? `${m.name} ${i + 1}` : m.name))).map((n, i) => [`g${i}`, n]), ['apanhar', 'Apanhar'], ['morte', 'Morte']]])) as Record<'ossario' | 'lanceiro' | 'acolita' | 'porta-osso' | 'catraca', [Take, string][]>),
   moradores: [['parado', 'Parado'], ['trabalho', 'Trabalhar'], ['andar', 'Andar']],
 };
 export type Cast = 'heroi' | keyof typeof LINEUPS | 'cravo' | 'duelo' | Foe | 'moradores';
@@ -72,7 +73,7 @@ export class Studio {
     for (const x of [-6, 6]) floor.add(this.piece('pillar', stone, x, -3.4));
     this.scene.add(floor);
     for (const m of ['guarda', 'espadachim', 'mago2', 'assassino2', 'guardiao2', 'lamina2', 'ceifador2', 'mago3', 'assassino3', 'guardiao3', 'lamina3', 'ceifador3', 'cinzas', 'costelas', 'treino'] as const) void loadLate(m).then(() => { this.built = ''; });
-    void loadFolk([...PIT, ...TOWN]).then(() => { this.built = ''; });
+    void loadFolk([...PIT, ...CRYPT, ...TOWN]).then(() => { this.built = ''; });
     this.raf = requestAnimationFrame(this.frame);
   }
   private piece(name: string, mat: SceneryMaterial, x: number, z: number) {
@@ -155,7 +156,7 @@ export class Studio {
   seek(t: number) { this.build(); this.t = 0; this.struck = ''; this.fx.clear(); for (let k = 0; k <= t; k += 1 / 30) { this.t = k; for (const a of this.actors) { this.act(a, k); a.c.update(1 / 30); } this.ambience(1 / 30); this.fx.update(1 / 30); } this.draw(0); }
   draw(dt: number) {
     this.build(); this.t += dt;
-    const s = this.setup, boss = s.cast === 'cravo' || s.cast === 'duelo', r = this.renderer, w = innerWidth, h = innerHeight;
+    const s = this.setup, boss = ['cravo', 'duelo', 'porta-osso', 'catraca'].includes(s.cast), r = this.renderer, w = innerWidth, h = innerHeight;
     for (const a of this.actors) {
       a.c.root.position.set(a.x, 0, a.z); a.c.root.rotation.y = s.cast === 'duelo' ? a.yaw : this.yaw;
       if (dt > 0) { this.act(a, this.t); a.c.update(dt); }

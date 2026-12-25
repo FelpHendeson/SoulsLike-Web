@@ -14,8 +14,8 @@ declare global { interface Window { __ASSETS?: Record<string, string> } }
 
 export type Model = 'knight' | 'barbarian' | 'mage' | 'rogue' | 'rogue_hooded' | 'skeleton_minion' | 'skeleton_rogue' | Sculpted;
 /** Personagens modelados para o jogo (pasta art/), de proporção adulta. */
-export type Sculpted = 'descartado' | 'guarda' | 'espadachim' | 'mago2' | 'assassino2' | 'guardiao2' | 'lamina2' | 'ceifador2' | 'mago3' | 'assassino3' | 'guardiao3' | 'lamina3' | 'ceifador3' | 'cinzas' | 'costelas' | 'treino' | 'cravo' | 'esquecido' | 'bento' | 'zita' | 'tome' | 'colono' | 'besteiro';
-const SCULPTED: Sculpted[] = ['descartado', 'guarda', 'espadachim', 'mago2', 'assassino2', 'guardiao2', 'lamina2', 'ceifador2', 'mago3', 'assassino3', 'guardiao3', 'lamina3', 'ceifador3', 'cinzas', 'costelas', 'treino', 'cravo', 'esquecido', 'bento', 'zita', 'tome', 'colono', 'besteiro'];
+export type Sculpted = 'descartado' | 'guarda' | 'espadachim' | 'mago2' | 'assassino2' | 'guardiao2' | 'lamina2' | 'ceifador2' | 'mago3' | 'assassino3' | 'guardiao3' | 'lamina3' | 'ceifador3' | 'cinzas' | 'costelas' | 'treino' | 'cravo' | 'esquecido' | 'bento' | 'zita' | 'tome' | 'colono' | 'besteiro' | 'ossario' | 'lanceiro' | 'acolita' | 'portaosso' | 'catraca';
+const SCULPTED: Sculpted[] = ['descartado', 'guarda', 'espadachim', 'mago2', 'assassino2', 'guardiao2', 'lamina2', 'ceifador2', 'mago3', 'assassino3', 'guardiao3', 'lamina3', 'ceifador3', 'cinzas', 'costelas', 'treino', 'cravo', 'esquecido', 'bento', 'zita', 'tome', 'colono', 'besteiro', 'ossario', 'lanceiro', 'acolita', 'portaosso', 'catraca'];
 export const isSculpted = (m: Model): m is Sculpted => (SCULPTED as Model[]).includes(m);
 const MODELS: Model[] = ['knight', 'barbarian', 'mage', 'rogue', 'rogue_hooded', 'skeleton_minion', 'skeleton_rogue'];
 export interface Palette { skin?: string; hair?: string; cloth?: string }
@@ -75,14 +75,22 @@ export async function loadAssets(onProgress: (done: number, total: number) => vo
   newKit = readKit(scenery!, true);
   if (settings.value.visual === 'antigo') await loadOldKit();
   for (const node of arms!.scene.children) weapons.set(node.name, { geo: smoothNormals(bake(node)), map: crisp(firstMap(node)) });
-  for (const node of newArms!.scene.children) {
+  readArms(newArms!.scene);
+}
+function readArms(from: Group) {
+  for (const node of from.children) {
     const m = node as Mesh, geo = m.geometry;
     geo.setAttribute('aSmooth', geo.getAttribute('_traco'));
     weapons.set(node.name, { geo, map: crisp(firstMap(node)), art: true });
   }
 }
+let boneArms: Promise<void> | null = null;
+/** As armas do Ossuário também ficam fora do primeiro download; até lá, a família usa a arma comum. */
+export function loadBoneArms(): Promise<void> {
+  return (boneArms ??= load('armas2.glb').then((g) => { readArms(g.scene); arrived.value++; }).catch(() => { boneArms = null; }));
+}
 /** Fora do primeiro download: roupas e pessoas chegam em segundo plano. Até lá vale a roupa anterior ou o modelo antigo. */
-const LATE: Sculpted[] = ['guarda', 'espadachim', 'mago2', 'assassino2', 'guardiao2', 'lamina2', 'ceifador2', 'mago3', 'assassino3', 'guardiao3', 'lamina3', 'ceifador3', 'cinzas', 'costelas', 'treino', 'esquecido', 'bento', 'zita', 'tome', 'colono', 'besteiro'];
+const LATE: Sculpted[] = ['guarda', 'espadachim', 'mago2', 'assassino2', 'guardiao2', 'lamina2', 'ceifador2', 'mago3', 'assassino3', 'guardiao3', 'lamina3', 'ceifador3', 'cinzas', 'costelas', 'treino', 'esquecido', 'bento', 'zita', 'tome', 'colono', 'besteiro', 'ossario', 'lanceiro', 'acolita', 'portaosso', 'catraca'];
 export const isLoaded = (m: Model) => !isSculpted(m) || sculpted.has(m);
 const coming = new Map<Model, Promise<void>>();
 /** Sobe a cada roupa que chega, para as telas abertas se redesenharem. */
@@ -329,7 +337,8 @@ function carryFor(model: Model, name: string): Carry | undefined {
   // O besteiro anda e espera com a besta no ombro.
   if (model === 'besteiro') { const clip = /^(Idle|Walking|Running)/.test(name) && clips.get('2H_Ranged_Aiming'); return clip ? { clip, l: 1, r: 1 } : undefined; }
   if (!/^(Walking|Running)/.test(name)) return undefined;
-  const boss = model === 'cravo', clip = clips.get(boss ? '2H_Melee_Idle' : 'Idle');
+  // Marreta e lança também vão nas duas mãos.
+  const boss = model === 'cravo' || model === 'portaosso' || model === 'lanceiro', clip = clips.get(boss ? '2H_Melee_Idle' : 'Idle');
   return clip && { clip, l: boss ? 0.92 : 0, r: boss ? 0.92 : 0.6 };
 }
 export const SWORD_GUARD = 'Guarda';
