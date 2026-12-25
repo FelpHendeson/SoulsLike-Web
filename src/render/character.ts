@@ -1,4 +1,5 @@
 import { AnimationAction, AnimationMixer, Color, Group, LoopOnce, LoopRepeat, Mesh, type Object3D } from 'three';
+import { CLOTHS, HAIRS, SKINS } from '../data/look';
 import { clips, makeRig, type Model, type Palette, type Rig, weapons } from './assets';
 import { characterMaterial, type CharacterMaterial, outlineMaterial } from './materials';
 import { makeScythe } from './procedural';
@@ -111,10 +112,6 @@ function fillWeapon(geo: BufferGeometry) {
   geo.setAttribute('aGlow', new BufferAttribute(new Float32Array(n), 1));
   geo.setAttribute('color', new BufferAttribute(new Float32Array(n * 3).fill(1), 3));
 }
-
-export const SKINS = ['#FFE0C7', '#F3BE95', '#D99A6C', '#B0744A', '#7E4E31', '#53321F'];
-export const HAIRS = ['#1D1A24', '#4A2E22', '#8A5A34', '#D9B36A', '#C7C9D6', '#A33A34', '#3E5C9A', '#7B4FA8'];
-export const CLOTHS = ['#33485E', '#7A2E3A', '#3F5A3C', '#5A4A78', '#8A6A3A', '#2E2C38'];
 
 const BODY: Record<string, { model: Model; hide?: RegExp; right?: string; left?: string }> = {
   none: { model: 'rogue' },

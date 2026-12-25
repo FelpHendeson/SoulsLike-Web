@@ -67,6 +67,21 @@ describe('sorteio', () => {
 });
 
 describe('save', () => {
+  it('recusa identificador que não existe no jogo', () => {
+    const base = () => JSON.parse(JSON.stringify(saveWith())) as ReturnType<typeof saveWith>;
+    expect(parseSave(base())).not.toBeNull();
+    const broken: [string, (s: ReturnType<typeof saveWith>) => void][] = [
+      ['armadura equipada', (s) => { s.equipped.armor = 'nada'; }], ['armadura guardada', (s) => { s.items.armors.push('nada'); }],
+      ['nome herdado de objeto', (s) => { s.equipped.armor = 'constructor'; }],
+      ['arma', (s) => { s.equipped.weapon = 'nada'; }], ['carretel', (s) => { s.equipped.rings[0] = 'nada'; }],
+      ['Dom', (s) => { s.hero.gift = 'nada'; }], ['Dom guardado', (s) => { s.gifts.nada = 1; }],
+      ['carta', (s) => { s.wheel.hand = [{ classId: 'mago', gift: 'nada' }]; }],
+      ['consumível', (s) => { s.items.consumables.nada = 1; }], ['Lembrança', (s) => { s.world.memories.push('nada'); }],
+      ['Roca', (s) => { s.world.checkpoint = 'nada'; }], ['zona', (s) => { s.world.level = 'nada'; }],
+      ['aparência', (s) => { s.hero.look.skin = 99; }],
+    ];
+    for (const [name, spoil] of broken) { const s = base(); spoil(s); expect(parseSave(s), name).toBeNull(); }
+  });
   it('recusa dados inválidos sem quebrar', () => {
     for (const bad of [null, 3, {}, { version: 9 }, { ...fresh(), tickets: -1 }]) expect(parseSave(bad)).toBeNull();
     expect(parseSave(fresh())).not.toBeNull();

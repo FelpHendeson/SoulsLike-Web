@@ -144,6 +144,54 @@ describe('ataque', () => {
   });
 });
 
+describe('paredes', () => {
+  /** Parede fechada no meio da sala, entre o jogador e um inimigo. */
+  function wall(cls: ClassId, gap: number, gift = 'mao_leve') {
+    const d = duel('boneco', gap, cls, gift);
+    d.w.physics.box(d.p.pos.x, d.p.pos.y + 2, d.p.pos.z + gap / 2, 8, 2, 0.2);
+    run(d.w, STEP);
+    return d;
+  }
+  const hits = (w: World, i: Parameters<typeof intent>[0], ms = 1500) => [...run(w, STEP, intent(i)), ...run(w, ms)].filter((e) => e.t === 'hit').length;
+  it('golpe corpo a corpo não atravessa parede, do jogador nem do inimigo', () => {
+    expect(hits(duel('boneco', 1.8, 'guardiao').w, { press: ['heavy'] })).toBeGreaterThan(0);
+    const { w, p, e } = wall('guardiao', 1.8);
+    expect(hits(w, { press: ['heavy'] })).toBe(0);
+    const c = w.addEnemy('colono', { ...e.pos }, Math.PI, w.level.rooms.P1!);
+    c.aware = true; e.hp = 0; force(c, c.def.moves[0]!.id);
+    run(w, 2000);
+    expect(p.hp).toBe(w.stats.maxHp);
+  });
+  it('projétil disparado colado na parede não pega quem está do outro lado', () => {
+    const { w } = wall('mago', 1.4);
+    expect(hits(w, { press: ['light'] })).toBe(0);
+  });
+  it('Passo Sombrio exige ver o alvo, mesmo com a mira presa nele', () => {
+    const use = (d: ReturnType<typeof duel>) => { d.p.energy = 100; d.p.lock = d.e.id; run(d.w, STEP, intent({ press: ['skill1'] })); run(d.w, 600); return d.p.pos.z; };
+    const open = duel('boneco', 4, 'assassino');
+    expect(use(open)).toBeGreaterThan(open.e.pos.z);
+    const shut = wall('assassino', 4);
+    const z = shut.p.pos.z;
+    expect(use(shut)).toBeCloseTo(z, 1);
+    expect(shut.p.energy).toBe(100);
+  });
+});
+
+describe('Dons aprimorados', () => {
+  it('Faísca +3 causa 45% a mais', () => {
+    const damage = (plus: number) => {
+      const { w, p } = duel('boneco', 4, 'guardiao', 'faisca');
+      w.save.gifts.faisca = plus; p.energy = 100;
+      const slot = w.save.hero.skills.indexOf('dom_faisca') + 1;
+      const ev = [...run(w, STEP, intent({ press: [`skill${slot}` as 'skill1'] })), ...run(w, 1200)];
+      const hit = ev.find((x) => x.t === 'hit');
+      return hit?.t === 'hit' ? hit.amount : 0;
+    };
+    expect(damage(0)).toBeGreaterThan(0);
+    expect(damage(3) / damage(0)).toBeCloseTo(1.45, 1);
+  });
+});
+
 describe('mundo', () => {
   it('dá para ir a pé do começo até a arena, passando pela rampa', () => {
     const w = new World(levels.poco, saveWith(), 1);

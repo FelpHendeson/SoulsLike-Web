@@ -129,7 +129,7 @@ function runMove(w: World, e: Enemy, dt: number) {
       if (pillar && a.id === 'corrente') { e.run = null; e.state = 'stuck'; e.t = 0; w.emit({ t: 'message', text: 'A corrente prendeu no pilar' }); return; }
     } else w.breakInside(a.shape, e.pos, e.yaw, e.def.boss);
   }
-  if (run.t >= a.windup && run.t < to && !run.hit && w.overlaps(a.shape, e.pos, e.yaw, p)) {
+  if (run.t >= a.windup && run.t < to && !run.hit && w.overlaps(a.shape, e.pos, e.yaw, p) && w.reaches(e.pos, p)) {
     // A esquiva conta como golpe evitado, mas a fase ativa ainda pode pegar quem ficar no lugar.
     if (w.strikePlayer(e, a, e.pos) !== 'miss') run.hit = true;
     if (!e.run) return;

@@ -16,8 +16,12 @@ As specs ficam no Notion do autor e não foram copiadas para cá, porque este re
 - Três golpes leves seguidos interrompem um inimigo comum; depois ele resiste por 1,5 s.
 - Nas lutas simuladas, o Mago vence Cravo com mais facilidade que as outras classes. Os números não foram ajustados antes de um teste com gente.
 
+- Golpe, projétil, crítico, mira automática e Passo Sombrio exigem linha livre até o corpo do alvo; basta um lado dele à vista. Vale também para os golpes dos inimigos.
+- O Ceifador de Fios perde mais nas lutas simuladas, em parte porque o robô não usa pesado na abertura nem Dívida. Com isso ele sobe de 13 para 24 vitórias em 60. Os números esperam um teste com gente.
+
 ## Imagem
 
+- A criação mostra a personagem de frente e deixa girar, a pedido de quem testou; a ideia original era nunca mostrar o rosto.
 - Os personagens KayKit são de cabeça grande. No carregamento, a cabeça cai para 64%, as pernas crescem e a capa fica mais estreita. Continuam estilizados, sem parecer infantis.
 - O instante do impacto de cada animação foi medido pela velocidade da arma no clipe.
 - Cada sala desenha só o que tem linha livre até ela.

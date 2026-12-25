@@ -1,10 +1,20 @@
 import { z } from 'zod';
 import { CLASSES } from '../data/classes';
+import { ARMORS, CONSUMABLES, KEYS, MEMORIES, RINGS } from '../data/items';
+import { CLOTHS, HAIRS, SKINS } from '../data/look';
+import { POINTS } from '../data/placements';
 import type { ClassId } from '../data/types';
+import { WEAPONS } from '../data/weapons';
+import { GIFTS } from '../data/wheel';
 
 export const SAVE_VERSION = 1;
 const classId = z.enum(Object.keys(CLASSES) as [ClassId, ...ClassId[]]);
 const count = z.number().int().min(0);
+/** Só aceita o que existe no jogo: um identificador desconhecido passaria aqui e quebraria a partida depois. */
+const known = (list: Record<string, unknown>) => z.string().refine((id) => Object.hasOwn(list, id), 'Identificador desconhecido');
+const weapon = known(WEAPONS), armor = known(ARMORS), ring = known(RINGS), gift = known(GIFTS), level = known(POINTS);
+const roca = known(Object.fromEntries(Object.values(POINTS).flat().filter((p) => p.kind === 'roca').map((p) => [p.id, p])));
+const pick = (list: unknown[]) => count.max(list.length - 1);
 const attrs = z.object({ vigor: count, folego: count, forca: count, destreza: count, arcano: count, espirito: count });
 
 export const SaveSchema = z.object({
@@ -16,28 +26,28 @@ export const SaveSchema = z.object({
   difficulty: z.enum(['jornada', 'descartado']),
   hero: z.object({
     name: z.string().min(1).max(16),
-    look: z.object({ skin: count, hair: count, cloth: count }),
+    look: z.object({ skin: pick(SKINS), hair: pick(HAIRS), cloth: pick(CLOTHS) }),
     level: z.number().int().min(1).max(60),
     threads: count,
     attrs,
     classId: classId.nullable(),
     stages: z.partialRecord(classId, z.object({ stage: z.number().int().min(1).max(4), branch: z.string().optional() })),
     skills: z.array(z.string().nullable()).length(4),
-    gift: z.string().nullable(),
+    gift: gift.nullable(),
   }),
-  gifts: z.record(z.string(), z.number().int().min(0).max(3)),
+  gifts: z.record(gift, z.number().int().min(0).max(3)),
   classesFound: z.array(classId),
-  wheel: z.object({ rng: z.number().int(), sinceA: count, sinceS: count, classSpins: count, hand: z.array(z.object({ classId, gift: z.string() })).nullable(), rerolled: z.boolean() }),
+  wheel: z.object({ rng: z.number().int(), sinceA: count, sinceS: count, classSpins: count, hand: z.array(z.object({ classId, gift })).nullable(), rerolled: z.boolean() }),
   tickets: count,
   items: z.object({
-    weapons: z.array(z.object({ id: z.string(), plus: z.number().int().min(0).max(8) })),
-    armors: z.array(z.string()), rings: z.array(z.string()), consumables: z.record(z.string(), count), keys: z.array(z.string()), flaskMax: count,
+    weapons: z.array(z.object({ id: weapon, plus: z.number().int().min(0).max(8) })),
+    armors: z.array(armor), rings: z.array(ring), consumables: z.record(known(CONSUMABLES), count), keys: z.array(known(KEYS)), flaskMax: count,
   }),
-  equipped: z.object({ weapon: z.string(), armor: z.string(), rings: z.array(z.string().nullable()).length(2), quick: z.string().nullable() }),
+  equipped: z.object({ weapon: z.union([z.literal(''), weapon]), armor, rings: z.array(ring.nullable()).length(2), quick: known(CONSUMABLES).nullable() }),
   world: z.object({
-    level: z.string(), checkpoint: z.string().nullable(), lit: z.array(z.string()), opened: z.array(z.string()), looted: z.array(z.string()),
-    bossesDown: z.array(z.string()), memories: z.array(z.string()),
-    bloodstain: z.object({ level: z.string(), pos: z.tuple([z.number(), z.number(), z.number()]), threads: count }).nullable(),
+    level, checkpoint: roca.nullable(), lit: z.array(roca), opened: z.array(z.string()), looted: z.array(z.string()),
+    bossesDown: z.array(z.string()), memories: z.array(known(MEMORIES)),
+    bloodstain: z.object({ level, pos: z.tuple([z.number(), z.number(), z.number()]), threads: count }).nullable(),
     flags: z.record(z.string(), z.union([z.boolean(), z.number()])), lap: count,
   }),
   stats: z.object({ deaths: count, parries: count, kills: count }),

@@ -116,6 +116,12 @@ export class World {
     return !this.physics.blocked({ x: a.pos.x, y: a.pos.y + 1.5, z: a.pos.z }, { x: b.pos.x, y: b.pos.y + 1.2, z: b.pos.z });
   }
 
+  /** Verdadeiro se um golpe que sai de `from` alcança o corpo do alvo sem atravessar o cenário. Basta um lado do corpo à vista. */
+  reaches(from: V3, t: { pos: V3; radius: number }) {
+    const yaw = yawTo(from, t.pos), side = t.radius * 0.7, a = { x: from.x, y: from.y + 1.2, z: from.z };
+    return [0, side, -side].some((s) => !this.physics.blocked(a, { x: t.pos.x + Math.cos(yaw) * s, y: t.pos.y + 1.2, z: t.pos.z - Math.sin(yaw) * s }));
+  }
+
   // --- Portas ---
   isOpen(d: Door): boolean { return d.type === 'livre' || d.type === 'chefe' ? !this.doorBody.has(d.id) : this.save.world.opened.includes(`${this.level.id}:${d.id}`); }
   private closeDoor(d: Door) {
@@ -226,6 +232,7 @@ export class World {
         const vx = next.x - pr.pos.x, vz = next.z - pr.pos.z, l2 = vx * vx + vz * vz;
         const k = l2 ? clamp(((t.pos.x - pr.pos.x) * vx + (t.pos.z - pr.pos.z) * vz) / l2, 0, 1) : 0;
         if (Math.hypot(pr.pos.x + vx * k - t.pos.x, pr.pos.z + vz * k - t.pos.z) > pr.radius + t.radius) continue;
+        if (!this.reaches({ x: pr.pos.x, y: pr.pos.y - 1.2, z: pr.pos.z }, t)) continue;
         pr.hitIds.add(t.id);
         if (pr.owner === 'player') { this.strikeEnemy(t as Enemy, pr.atk, { spell: pr.spell, yaw: Math.atan2(pr.vel.x, pr.vel.z), projectile: true }); if (!pr.pierce) pr.left = 0; }
         else if (this.strikePlayer(this.enemies.find((e) => e.id === pr.from) ?? null, pr.atk, pr.pos) !== 'miss') pr.left = 0;
@@ -240,7 +247,7 @@ export class World {
     for (const w of this.wolves) {
       w.prev = { ...w.pos };
       w.ms -= dt; w.bite -= dt;
-      const foe = this.enemies.filter((e) => e.hp > 0 && e.aware && dist2d(e.pos, w.pos) < 12).sort((a, b) => dist2d(a.pos, w.pos) - dist2d(b.pos, w.pos))[0];
+      const foe = this.enemies.filter((e) => e.hp > 0 && e.aware && dist2d(e.pos, w.pos) < 12 && this.reaches(w.pos, e)).sort((a, b) => dist2d(a.pos, w.pos) - dist2d(b.pos, w.pos))[0];
       const goal = foe ?? this.player, reach = goal.radius + (foe ? 0.7 : 1.6), d = dist2d(w.pos, goal.pos);
       w.yaw = yawTo(w.pos, goal.pos);
       if (d > reach) { const m = Math.min(d - reach, (6.5 * dt) / 1000); w.pos.x += Math.sin(w.yaw) * m; w.pos.z += Math.cos(w.yaw) * m; }

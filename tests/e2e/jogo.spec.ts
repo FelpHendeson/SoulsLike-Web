@@ -136,6 +136,39 @@ test.describe('celular', () => {
     expect((await ticks(2)).act).toBe('attack');
     expect(errors).toEqual([]);
   });
+  test('criar a personagem no celular mantém os botões de toque e a câmera parada', async ({ page }) => {
+    const errors = await boot(page);
+    await page.getByText('Nova história').first().tap();
+    const pic = page.locator('.pic canvas');
+    const shot = () => pic.evaluate((c: HTMLCanvasElement) => { const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data; let warm = 0; for (let y = 200; y < 300; y++) for (let x = 180; x < 300; x++) { const i = (y * c.width + x) * 4; if (d[i]! > d[i + 2]! + 40) warm++; } return warm; });
+    await page.waitForTimeout(300);
+    const front = await shot();
+    const b = (await pic.boundingBox())!, cdp = await page.context().newCDPSession(page);
+    const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', x = 0, y = 0) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+    const cx = b.x + b.width / 2, cy = b.y + b.height / 2;
+    await touch('touchStart', cx, cy); for (let i = 1; i <= 13; i++) { await touch('touchMove', cx + i * 20, cy); await page.waitForTimeout(20); } await touch('touchEnd');
+    await page.waitForTimeout(900);
+    // De frente aparece o rosto; meia-volta depois, só o cabelo.
+    expect(front).toBeGreaterThan((await shot()) * 1.5);
+    await page.getByLabel('Nome').tap();
+    await page.keyboard.type('Lipe');
+    await page.getByRole('button', { name: 'Começar' }).tap();
+    await page.waitForSelector('.prologue');
+    // O voltar do Android chega assim ao jogo.
+    await page.evaluate(() => { for (const t of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(t, { code: 'Escape', key: 'Escape' })); });
+    for (let i = 0; i < 3; i++) await page.locator('.speech').tap();
+    await page.locator('.card').first().tap();
+    await expect(page.locator('.draw')).toHaveCount(0);
+    await expect(page.locator('.touch')).toBeVisible();
+    // Uma tecla de verdade esconde os botões; o dedo na tela, mesmo na borda, traz de volta sem atacar nem girar.
+    await page.keyboard.press('KeyT');
+    await expect(page.locator('.touch')).toHaveCount(0);
+    await page.touchscreen.tap(835, 200);
+    await expect(page.locator('.touch')).toBeVisible();
+    const r = await page.evaluate(() => { const g = __game.game, y = g.view.yaw; for (let i = 0; i < 60; i++) g.tick(1 / 60); return { turn: Math.abs(g.view.yaw - y), act: g.world.player.act?.type ?? null }; });
+    expect(r.turn).toBeLessThan(0.05); expect(r.act).toBeNull();
+    expect(errors).toEqual([]);
+  });
 });
 
 test('a versão publicada não tem atalhos de teste', async ({ page }) => {

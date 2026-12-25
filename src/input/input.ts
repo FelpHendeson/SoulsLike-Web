@@ -16,7 +16,7 @@ export class Input {
   private pressed = new Set<Action>();
   private held = new Set<Action>();
   private lookX = 0; private lookY = 0;
-  private padPrev: boolean[] = [];
+  private padPrev: boolean[] = []; private axesPrev: readonly number[] = [];
   private padMove = { x: 0, y: 0 };
   private navRepeat = 0; private navDir: Nav | null = null;
   private padConnected = false;
@@ -32,13 +32,15 @@ export class Input {
   capture: ((code: string | number) => void) | null = null;
 
   constructor(private canvas: HTMLCanvasElement) {
+    // O dedo na tela sempre traz os botões de volta, mesmo que uma tecla ou um controle tenha trocado o modo antes.
+    for (const t of ['pointerdown', 'pointerup', 'pointercancel'] as const) addEventListener(t, (e) => { if (e.pointerType !== 'mouse') this.touched(); }, { capture: true });
     addEventListener('keydown', (e) => this.key(e, true));
     addEventListener('keyup', (e) => this.key(e, false));
     addEventListener('mousedown', (e) => this.mouse(e, true));
     addEventListener('mouseup', (e) => this.mouse(e, false));
     addEventListener('contextmenu', (e) => e.preventDefault());
     addEventListener('mousemove', (e) => {
-      if (!this.playing || device.value === 'touch') return;
+      if (!this.playing || device.value === 'touch' || this.fromTouch()) return;
       if (document.pointerLockElement === canvas || this.freeLook) { this.lookX += e.movementX * 0.0024 * settings.value.mouse; this.lookY += e.movementY * 0.0021 * settings.value.mouse; }
       this.edge = this.freeLook ? (e.clientX < 40 ? -1 : e.clientX > innerWidth - 40 ? 1 : 0) : 0;
     });
@@ -53,6 +55,16 @@ export class Input {
     addEventListener('gamepaddisconnected', () => { this.padConnected = false; if (device.value === 'pad') { this.release(); this.onPause(); } });
   }
   private hadLock = false;
+  private lastTouch = -Infinity;
+  private touched() {
+    this.lastTouch = performance.now();
+    if (device.value === 'touch') return;
+    if (this.playing) this.release();
+    this.edge = 0;
+    device.value = 'touch';
+  }
+  /** O navegador repete cada toque como evento de mouse logo depois. */
+  private fromTouch() { return performance.now() - this.lastTouch < 1000; }
   /** Alguns quadros embutidos proíbem travar o mouse; aí a câmera segue o ponteiro e as bordas giram. */
   private freeLook = false; private edge = 0;
   lockPointer() {
@@ -60,7 +72,7 @@ export class Input {
     try { const r = this.canvas.requestPointerLock() as unknown as Promise<void> | undefined; r?.catch?.((e: Error) => { if (e.name !== 'AbortError' && e.name !== 'InvalidStateError') this.freeLook = true; }); } catch { this.freeLook = true; }
   }
   unlockPointer() { this.hadLock = false; if (document.pointerLockElement) document.exitPointerLock(); }
-  release() { this.keys.clear(); this.pressed.clear(); this.held.clear(); this.touch.held.clear(); this.touch.x = this.touch.y = 0; this.lookX = this.lookY = 0; this.guardOn = false; }
+  release() { this.keys.clear(); this.pressed.clear(); this.held.clear(); this.touch.held.clear(); this.touch.x = this.touch.y = 0; this.lookX = this.lookY = 0; this.edge = 0; this.guardOn = false; }
 
   private code(action: string, code: string) {
     const b = settings.value.keys[action];
@@ -72,7 +84,8 @@ export class Input {
   private key(e: KeyboardEvent, down: boolean) {
     const field = (e.target as HTMLElement)?.tagName === 'INPUT' && (e.target as HTMLInputElement).type === 'text';
     if (down && this.capture) { e.preventDefault(); const c = this.capture; this.capture = null; c(e.code); return; }
-    if (down) device.value = 'kbm';
+    // Teclado virtual não manda o código da tecla, e o voltar do Android chega como Esc simulado: nenhum dos dois é um teclado de verdade.
+    if (down && !field && e.isTrusted && e.code && e.keyCode !== 229) device.value = 'kbm';
     if (!this.playing) {
       if (!down || (field && !['Escape', 'Enter', 'ArrowDown', 'ArrowUp'].includes(e.code))) return;
       const map: Record<string, Nav> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Escape: 'back', KeyQ: 'tabL', KeyE: 'tabR' };
@@ -89,10 +102,9 @@ export class Input {
   }
   private mouse(e: MouseEvent, down: boolean) {
     const code = `Mouse${e.button}`;
+    if (this.fromTouch()) return;
     if (down && this.capture) { e.preventDefault(); const c = this.capture; this.capture = null; c(code); return; }
-    if (device.value === 'touch' && (e as MouseEvent & { sourceCapabilities?: { firesTouchEvents: boolean } }).sourceCapabilities?.firesTouchEvents) return;
     if (!this.playing) return;
-    if (device.value === 'touch') return;
     device.value = 'kbm';
     if (down) { this.keys.add(code); if (!document.pointerLockElement && !this.freeLook) { this.lockPointer(); return; } } else this.keys.delete(code);
     if (code === 'Mouse1' && down) { this.pressed.add('lock'); return; }
@@ -118,14 +130,17 @@ export class Input {
   poll(dt: number) {
     const pad = [...(navigator.getGamepads?.() ?? [])].find((g) => g && g.connected && g.mapping === 'standard') ?? null;
     this.padMove.x = this.padMove.y = 0;
-    if (this.edge && this.playing) this.lookX += this.edge * dt * 2.2;
+    if (this.edge && this.playing && device.value === 'kbm') this.lookX += this.edge * dt * 2.2;
     if (!pad) return;
     this.padConnected = true;
     const now = pad.buttons.map((b) => b.pressed || b.value > 0.4), was = this.padPrev;
-    const axes = pad.axes, any = now.some((v, i) => v && !was[i]) || axes.some((v) => Math.abs(v) > 0.5);
+    // Alguns celulares anunciam um controle que não existe, com um eixo preso fora do centro: só conta eixo que se mexe.
+    const axes = pad.axes, old = this.axesPrev, any = now.some((v, i) => v && !was[i]) || axes.some((v, i) => Math.abs(v) > 0.5 && Math.abs(v - (old[i] ?? v)) > 0.02);
+    this.axesPrev = [...axes];
     if (any && device.value !== 'pad') { device.value = 'pad'; padName.value = /054c|playstation|dualsense|dualshock/i.test(pad.id) ? 'ps' : 'xbox'; }
     const hit = (i: number) => now[i] && !was[i], gone = (i: number) => !now[i] && was[i];
     this.padPrev = now;
+    if (device.value !== 'pad') return;
     const left = radial(axes[0] ?? 0, axes[1] ?? 0), right = radial(axes[2] ?? 0, axes[3] ?? 0);
     if (this.capture) { const i = now.findIndex((v, k) => v && !was[k]); if (i >= 0) { const c = this.capture; this.capture = null; c(i); } return; }
     if (!this.playing) {

@@ -1,19 +1,50 @@
 import { AmbientLight, Color, DirectionalLight, NoToneMapping, PerspectiveCamera, Scene, type WebGLRenderer } from 'three';
 import type { Character } from './character';
 
-/** Retrato de costas, em três quartos: o rosto de quem joga nunca aparece. */
-export function portrait(renderer: WebGLRenderer, c: Character, w = 480, h = 640): string {
-  const scene = new Scene(), cam = new PerspectiveCamera(30, w / h, 0.1, 50);
-  scene.background = new Color('#2b2740');
-  const key = new DirectionalLight('#ffe9c8', 2.6); key.position.set(-3, 5, -4);
-  scene.add(new AmbientLight('#8e93c8', 1.2), key, c.root);
-  c.root.rotation.y = 0.45;
-  c.pose('Idle', 0.3, 'retrato', 0); c.update(0.001);
-  cam.position.set(0, 1.5, -5.2); cam.lookAt(0, 1.05, 0);
-  const tone = renderer.toneMapping, ratio = renderer.getPixelRatio();
-  renderer.setPixelRatio(1); renderer.setSize(w, h, false); renderer.toneMapping = NoToneMapping;
-  renderer.render(scene, cam);
-  const url = renderer.domElement.toDataURL('image/webp', 0.9);
-  renderer.toneMapping = tone; renderer.setPixelRatio(ratio);
-  return url;
+/** Prévia da criação: a personagem de frente, em três quartos, que gira com o dedo, o mouse ou os botões. */
+export class Portrait {
+  private scene = new Scene();
+  private cam: PerspectiveCamera;
+  private out: CanvasRenderingContext2D;
+  private who: Character | null = null;
+  private yaw = 0.45; private goal = 0.45;
+  private last = 0; private raf = 0;
+
+  /** Desenha com o mesmo WebGL do jogo e copia para `canvas`, para não abrir um segundo contexto no celular. */
+  constructor(private renderer: WebGLRenderer, private canvas: HTMLCanvasElement) {
+    this.cam = new PerspectiveCamera(30, canvas.width / canvas.height, 0.1, 50);
+    this.cam.position.set(0, 1.5, 5.2); this.cam.lookAt(0, 1.05, 0);
+    this.scene.background = new Color('#2b2740');
+    const key = new DirectionalLight('#ffe9c8', 2.6); key.position.set(3, 5, 4);
+    this.scene.add(new AmbientLight('#8e93c8', 1.2), key);
+    this.out = canvas.getContext('2d')!;
+    this.raf = requestAnimationFrame(this.frame);
+  }
+  show(c: Character) {
+    this.who?.dispose();
+    this.who = c;
+    this.scene.add(c.root);
+    this.draw(0);
+  }
+  turn(angle: number) { this.goal += angle; }
+  private frame = (now: number) => {
+    this.raf = requestAnimationFrame(this.frame);
+    // 30 quadros por segundo bastam aqui e poupam bateria.
+    if (now - this.last < 30) return;
+    this.draw(Math.min(0.1, (now - this.last) / 1000));
+    this.last = now;
+  };
+  private draw(dt: number) {
+    if (!this.who) return;
+    this.yaw += (this.goal - this.yaw) * Math.min(1, dt * 14);
+    this.who.root.rotation.y = this.yaw;
+    this.who.update(dt || 0.001);
+    const r = this.renderer, { width: w, height: h } = this.canvas, tone = r.toneMapping;
+    if (r.domElement.width !== w || r.domElement.height !== h) { r.setPixelRatio(1); r.setSize(w, h, false); }
+    r.toneMapping = NoToneMapping;
+    r.render(this.scene, this.cam);
+    r.toneMapping = tone;
+    this.out.drawImage(r.domElement, 0, 0);
+  }
+  dispose() { cancelAnimationFrame(this.raf); this.who?.dispose(); this.who = null; }
 }

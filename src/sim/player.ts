@@ -37,6 +37,7 @@ export function critTarget(w: World): Enemy | null {
   for (const e of w.enemies) {
     if (e.hp <= 0 || dist2d(e.pos, p.pos) > CRIT.reach + e.radius || Math.abs(e.pos.y - p.pos.y) > 1.5) continue;
     if (Math.abs(angleDiff(p.yaw, yawTo(p.pos, e.pos))) > 80 * DEG && p.lock !== e.id) continue;
+    if (!w.reaches(p.pos, e)) continue;
     if (e.state === 'broken') return e;
     if (!e.aware && e.def.id !== 'boneco' && dist2d(e.pos, p.pos) < 1.9 + e.radius && Math.abs(angleDiff(e.yaw, yawTo(e.pos, p.pos))) > 110 * DEG) return e;
   }
@@ -219,7 +220,7 @@ function startSkill(w: World, slot: number, intent: Intent) {
   if (!id) return;
   const sk: Skill = SKILLS[id]!;
   if (p.energy < sk.energy || p.cooldowns[id]) { w.emit({ t: 'noEnergy', pos: p.pos }); return; }
-  const target = w.alive(p.lock) ?? nearestInFront(w, p.yaw, 10, 70);
+  const target = visibleLock(w) ?? nearestInFront(w, p.yaw, 10, 70);
   let atk: Attack = sk;
   for (const fx of sk.effects ?? []) {
     if (fx.type === 'teleportBehind' && (!target || dist2d(target.pos, p.pos) > fx.range)) { w.emit({ t: 'message', text: 'Nenhum alvo ao alcance' }); return; }
@@ -236,6 +237,11 @@ function startSkill(w: World, slot: number, intent: Intent) {
   w.emit({ t: 'skill', name: sk.name, id });
 }
 
+/** A mira segura o alvo por um instante depois que ele some; surgir atrás dele exige que esteja à vista. */
+function visibleLock(w: World): Enemy | null {
+  const e = w.alive(w.player.lock);
+  return e && w.reaches(w.player.pos, e) ? e : null;
+}
 function nearestInFront(w: World, yaw: number, range: number, halfAngle: number): Enemy | null {
   const p = w.player;
   let best: Enemy | null = null, score = Infinity;
@@ -244,7 +250,7 @@ function nearestInFront(w: World, yaw: number, range: number, halfAngle: number)
     const d = dist2d(e.pos, p.pos), a = Math.abs(angleDiff(yaw, yawTo(p.pos, e.pos)));
     if (d > range || a > halfAngle * DEG || Math.abs(e.pos.y - p.pos.y) > 3) continue;
     const v = d + a * 3;
-    if (v < score) { score = v; best = e; }
+    if (v < score && w.reaches(p.pos, e)) { score = v; best = e; }
   }
   return best;
 }
@@ -304,7 +310,7 @@ function runAttack(w: World, act: AttackAct, intent: Intent, dt: number, wantYaw
   if (active && a.shape.type !== 'none' && a.shape.type !== 'projectile') {
     const hits = a.hits ?? 1, wave = Math.min(hits, 1 + Math.floor(((act.t - a.windup) / a.active) * hits));
     for (const e of w.enemies) {
-      if (e.hp <= 0 || (act.hitIds.get(e.id) ?? 0) >= wave || !w.overlaps(a.shape, p.pos, p.yaw, e)) continue;
+      if (e.hp <= 0 || (act.hitIds.get(e.id) ?? 0) >= wave || !w.overlaps(a.shape, p.pos, p.yaw, e) || !w.reaches(p.pos, e)) continue;
       act.hitIds.set(e.id, wave);
       w.strikeEnemy(e, a, { spell: !!act.skill, charged: act.charged });
     }
@@ -317,7 +323,10 @@ function runAttack(w: World, act: AttackAct, intent: Intent, dt: number, wantYaw
 
 /** Efeitos que acontecem uma vez, no começo da fase ativa. */
 function fire(w: World, act: AttackAct, lock: Enemy | null) {
-  const p = w.player, a = act.atk;
+  const p = w.player;
+  // O aprimoramento do Dom entra antes do disparo, para valer também nos projéteis. O lobo aplica o dele ao surgir.
+  if (act.skill?.startsWith('dom_') && act.atk.motion > 0 && act.atk.id !== 'dom_lobo') act.atk = { ...act.atk, motion: act.atk.motion * w.giftPower() };
+  const a = act.atk;
   if (a.shape.type === 'projectile') {
     const aim = (a.shape.aim ?? 0) * DEG, near = lock ?? nearestInFront(w, p.yaw, a.shape.range, a.shape.aim ?? 0);
     let yaw = p.yaw;
@@ -328,8 +337,8 @@ function fire(w: World, act: AttackAct, lock: Enemy | null) {
   for (const fx of a.effects ?? []) {
     switch (fx.type) {
       case 'teleportBehind': {
-        const e = lock ?? nearestInFront(w, p.yaw, fx.range, 80);
-        if (!e) break;
+        const e = visibleLock(w) ?? nearestInFront(w, p.yaw, fx.range, 80);
+        if (!e || dist2d(e.pos, p.pos) > fx.range + 1) break;
         const back = e.yaw + Math.PI, d = e.radius + p.radius + 0.5;
         w.emit({ t: 'effect', id: 'sombra', pos: { ...p.pos }, radius: 1 });
         p.pos.x = e.pos.x; p.pos.y = e.pos.y + 0.05; p.pos.z = e.pos.z;
@@ -361,7 +370,6 @@ function fire(w: World, act: AttackAct, lock: Enemy | null) {
       default: break;
     }
   }
-  if (act.skill?.startsWith('dom_') && a.motion > 0 && a.id !== 'dom_lobo') act.atk = { ...a, motion: a.motion * w.giftPower() };
 }
 function releaseCounter(w: World) {
   const p = w.player, c = p.counter!;
@@ -369,7 +377,7 @@ function releaseCounter(w: World) {
   w.emit({ t: 'effect', id: 'devolucao', pos: { ...p.pos }, radius: 6 });
   if (c.stored <= 0) return;
   for (const e of w.enemies) {
-    if (e.hp <= 0 || dist2d(e.pos, p.pos) > 6 + e.radius) continue;
+    if (e.hp <= 0 || dist2d(e.pos, p.pos) > 6 + e.radius || !w.reaches(p.pos, e)) continue;
     w.hurtEnemy(e, Math.max(1, Math.round(Math.min(c.stored * 2, w.stats.attack * c.cap))), false, true, yawTo(p.pos, e.pos));
   }
 }
