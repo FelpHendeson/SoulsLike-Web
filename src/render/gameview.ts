@@ -15,11 +15,11 @@ import type { World } from '../sim/world';
 import { DODGE_MS } from '../sim/player';
 import { settings } from '../platform/settings';
 import { Character, makeHero, wornBy } from './character';
-import { isLoaded, loadLate, looseMask } from './assets';
+import { isLoaded, loadLate, looseMask, loadOldKit, sceneryKit } from './assets';
 import { type Folk, isFolk, loadFolk, makeFolk, outdated, PIT, TOWN } from './people';
 import { Effects } from './effects';
 import { inkMaterial, setFinish, sculptedMaterial } from './materials';
-import { LevelView, THEMES } from './levelview';
+import { LevelView, themeOf } from './levelview';
 import { glow, inked, makeMask, makeWolf, toon } from './procedural';
 
 const STATUS_COLOR = { queimadura: '#FF7A2F', corte: '#D66BFF' } as const;
@@ -108,6 +108,7 @@ export class GameView {
   setVisual(v: 'manhwa' | 'suave' | 'antigo') {
     setFinish(v === 'suave');
     if (!this.world) return;
+    if ((v === 'antigo') !== this.agedLevel) this.dressLevel();
     this.rebuildHero();
     for (const [id, x] of this.enemies) if (x.e.def.boss || isFolk(x.e.def.id)) { x.c?.dispose(); x.mark.removeFromParent(); this.enemies.delete(id); }
     this.fallen?.g.removeFromParent(); this.fallen = null;
@@ -140,12 +141,7 @@ export class GameView {
   setWorld(world: World) {
     this.clearWorld();
     this.world = world;
-    const theme = THEMES[world.level.id]!;
-    this.scene.fog = new FogExp2(theme.fog, theme.density);
-    this.scene.background = new Color(theme.fog).multiplyScalar(0.55);
-    this.hemi.color.set(theme.sky); this.hemi.groundColor.set(theme.ground); this.hemi.intensity = theme.skyPower;
-    this.sun.color.set(theme.sun); this.sun.intensity = theme.sunPower;
-    this.level = new LevelView(this.scene, world.level, world);
+    this.dressLevel();
     this.rebuildHero();
     for (const p of world.level.points) {
       if (p.kind !== 'npc') continue;
@@ -157,6 +153,19 @@ export class GameView {
     this.yaw = world.player.yaw; this.pitch = 0.22;
     this.focus.set(world.player.pos.x, world.player.pos.y + 1.7, world.player.pos.z);
   }
+  /** Monta a zona com as peças do visual escolhido e acerta luz e neblina. */
+  private dressLevel() {
+    const world = this.world!, old = settings.value.visual === 'antigo', theme = themeOf(world.level.id, old && !sceneryKit(true).fresh);
+    this.agedLevel = old;
+    this.level?.dispose();
+    this.scene.fog = new FogExp2(theme.fog, theme.density);
+    this.scene.background = new Color(theme.fog).multiplyScalar(0.55);
+    this.hemi.color.set(theme.sky); this.hemi.groundColor.set(theme.ground); this.hemi.intensity = theme.skyPower;
+    this.sun.color.set(theme.sun); this.sun.intensity = theme.sunPower;
+    this.level = new LevelView(this.scene, world.level, world, old);
+    if (old) void loadOldKit().then((came) => { if (came && this.world === world && settings.value.visual === 'antigo') this.dressLevel(); });
+  }
+  private agedLevel = false;
   private settle(who: Folk, at: { x: number; y: number; z: number }, yaw: number) {
     const c = makeFolk(who);
     c.root.position.set(at.x, at.y, at.z); c.root.rotation.y = yaw; c.setRim('#ffc890', 0.5); c.detail(this.quality === 0);

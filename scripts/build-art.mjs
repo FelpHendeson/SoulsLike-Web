@@ -4,7 +4,7 @@ import { mkdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS, EXTMeshoptCompression, EXTTextureWebP, KHRMeshQuantization } from '@gltf-transform/extensions';
-import { mergeDocuments, prune, unpartition } from '@gltf-transform/functions';
+import { mergeDocuments, prune, quantize, reorder, unpartition } from '@gltf-transform/functions';
 import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
 import sharp from 'sharp';
 
@@ -46,7 +46,9 @@ const TOGETHER = [
   ['mao', 'cinto', 'capuz'], ['punho', 'cinto', 'lenco', 'bainhas'], ['punho', 'cinto', 'ombreira'],
   ['mao', 'cinto', 'runas'], ['mao', 'luvamao', 'cinto', 'fusos'], ['punho', 'luvapunho', 'cinto', 'fusos'],
 ].map((set) => ['corpo', ...set]);
-for (const name of Object.keys(LIMIT)) {
+// Sem argumento, refaz tudo; com nomes, só eles: npm run art -- cenario
+const only = process.argv.slice(2), wanted = (n) => !only.length || only.includes(n);
+for (const name of Object.keys(LIMIT).filter(wanted)) {
   const doc = await io.read(join(from, `${name}.glb`)), root = doc.getRoot(), mesh = root.listMeshes()[0], prim = mesh.listPrimitives()[0], node = root.listNodes().find((n) => n.getMesh());
   const pos = new Float32Array(prim.getAttribute('POSITION').getArray()), all = prim.getIndices().getArray(), tag = prim.getAttribute('_MASCARA');
   const zone = (i) => Math.round(tag.getElement(i, [])[3] * 255), groups = Object.fromEntries(GROUPS.map((g) => [g, []]));
@@ -75,7 +77,7 @@ for (const name of Object.keys(LIMIT)) {
   await texture(doc, 1024);
   await write(doc, `${name}.glb`);
 }
-{
+if (wanted('armas')) {
   const doc = await io.read(join(from, 'arma_recruta.glb')), others = ['arma_simples', 'arma_cravo', 'arma_cajado', 'arma_adaga', 'arma_machado', 'arma_escudo', 'arma_vidro', 'arma_foice', 'arma_guarda', 'arma_torre', 'arma_martelo', 'arma_besta'].map((n) => `${n}.glb`);
   for (const f of others) { const next = await io.read(join(from, f)); next.getRoot().listTextures().forEach((t) => t.setName(f)); mergeDocuments(doc, next); }
   const [scene, ...extra] = doc.getRoot().listScenes();
@@ -84,4 +86,11 @@ for (const name of Object.keys(LIMIT)) {
   // Estas armas ocupam pouco da tela: metade do tamanho basta.
   await texture(doc, 512, /cajado|adaga|machado|vidro|foice|guarda|martelo|besta/);
   await write(doc, 'armas.glb');
+}
+if (wanted('cenario')) {
+  const doc = await io.read(join(from, 'cenario.glb'));
+  for (const m of doc.getRoot().listMeshes()) for (const p of m.listPrimitives()) { const a = p.getAttribute('_AO'); a.setArray(Uint8Array.from(a.getArray(), (v) => Math.round(v * 255))).setNormalized(true); }
+  await doc.transform(reorder({ encoder: MeshoptEncoder }), quantize({ pattern: /^(POSITION|NORMAL|TEXCOORD_0)$/, quantizeTexcoord: 14 }));
+  await texture(doc, 2048);
+  await write(doc, 'cenario.glb');
 }

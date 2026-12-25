@@ -3,11 +3,17 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { World } from '../sim/world';
 import { floorAt, type Level, type Room, TILE, WALL_HEIGHT, roomAt } from '../sim/level';
 import { hash, Rng } from '../sim/math';
-import { dungeonMap, pieces } from './assets';
-import { dungeonMaterial, flameTexture, fogWallMaterial, glowTexture } from './materials';
+import { sceneryKit } from './assets';
+import { dungeonMaterial, flameTexture, fogWallMaterial, glowTexture, sceneryMaterial, type SceneryMaterial } from './materials';
 import { glow, makeElevator, makeGate, makeItem, makeMeada, makeRoca, makeWheel } from './procedural';
 
 export interface Theme { fog: string; density: number; tint: string; sky: string; ground: string; skyPower: number; sun: string; sunPower: number; torch: string }
+/** O jogo de peças novo já tem cor própria: a luz é mais neutra, para o quente das tochas e o frio da sombra aparecerem. */
+export const FRESH: Record<string, Partial<Theme>> = {
+  poco: { fog: '#171d30', density: 0.026, tint: '#d3dbe4', sky: '#8fa6cf', ground: '#33254a', skyPower: 1.4, sun: '#cfe0f6', sunPower: 2.9 },
+  patamar: { fog: '#2a2036', tint: '#f2dcc6', sky: '#d2ab9c', ground: '#54334a', skyPower: 1.6, sun: '#ffcb8e', sunPower: 3.2 },
+};
+export const themeOf = (level: string, old: boolean): Theme => ({ ...THEMES[level]!, ...(old ? {} : FRESH[level]) });
 export const THEMES: Record<string, Theme> = {
   poco: { fog: '#142a30', density: 0.028, tint: '#9fc4c4', sky: '#7fb6c0', ground: '#2c2342', skyPower: 1.15, sun: '#bfe6ea', sunPower: 1.25, torch: '#ffab4d' },
   patamar: { fog: '#2a2036', density: 0.02, tint: '#d8c3b4', sky: '#c4a4c8', ground: '#3a2844', skyPower: 1.25, sun: '#ffdcae', sunPower: 1.5, torch: '#ffb866' },
@@ -31,12 +37,14 @@ export class LevelView {
   private meada = makeMeada();
   private fogWalls: ShaderMaterial[] = [];
   wheel: ReturnType<typeof makeWheel> | null = null;
-  private elevators: { obj: Group; after?: string; room: string }[] = [];
+  private elevators: { obj: Group | Mesh; after?: string; room: string }[] = [];
   private vis = '';
 
-  constructor(scene: Scene, readonly level: Level, private world: World) {
-    const theme = THEMES[level.id]!;
-    const mat = dungeonMaterial(dungeonMap, theme.tint);
+  private readonly kit: ReturnType<typeof sceneryKit>;
+  constructor(scene: Scene, readonly level: Level, private world: World, old = false) {
+    this.kit = sceneryKit(old);
+    const { pieces, fresh } = this.kit, theme = themeOf(level.id, !fresh);
+    const mat = fresh ? sceneryMaterial(this.kit.map, theme.tint) : dungeonMaterial(this.kit.map, theme.tint);
     this.placeTorches();
     const parts = new Map<string, BufferGeometry[]>();
     const add = (rooms: string[], piece: string, x: number, y: number, z: number, yaw = 0, sx = 1, sy = 1, tilt?: Euler) => {
@@ -52,6 +60,7 @@ export class LevelView {
     };
     for (const id in level.rooms) this.floor(level.rooms[id]!, add);
     this.walls(add);
+    if (fresh) this.masonry(add);
     if (this.pits.length) {
       const g = mergeGeometries(this.pits.map((p) => new PlaneGeometry(3.3, 3.3).rotateX(-Math.PI / 2).translate(p.x, p.y + 0.07, p.z)))!;
       this.pitGlow = new Mesh(g, new MeshBasicMaterial({ map: glowTexture, color: '#ff6a24', transparent: true, depthWrite: false, blending: AdditiveBlending }));
@@ -75,7 +84,7 @@ export class LevelView {
       this.props.set(p.id, m); this.group.add(m);
     }
     this.doors(mat, theme);
-    this.points();
+    this.points(mat, theme);
     for (const l of level.loot) {
       if (world.save.world.looted.includes(l.id)) { if (l.chest) this.chest(l.id, l.pos, l.yaw ?? 0, l.room, theme, mat, true); continue; }
       if (l.chest) this.chest(l.id, l.pos, l.yaw ?? 0, l.room, theme, mat, false);
@@ -106,7 +115,11 @@ export class LevelView {
       const v = rng.next();
       const piece = dirt ? (v < 0.3 ? 'floor_dirt_large_rocky' : 'floor_dirt_large') : v < 0.1 ? 'floor_tile_big_grate' : v < 0.2 && r.id !== 'P12' ? 'floor_dirt_large' : 'floor_tile_large';
       if (r.id === 'P12' && piece === 'floor_tile_big_grate') this.pits.push({ x: x + 2, y: r.y, z: z + 2 });
-      add([r.id], piece, x + 2, r.y, z + 2, Math.floor(rng.next() * 4) * (Math.PI / 2));
+      const turn = Math.floor(rng.next() * 4) * (Math.PI / 2);
+      if (!this.kit.fresh) { add([r.id], piece, x + 2, r.y, z + 2, turn); continue; }
+      // As lajes novas emendam entre si, sem girar; quem varia é o desenho.
+      const slab = ['floor_tile_large', 'floor_tile_b', 'floor_tile_c'][(hash(`laje/${x}/${z}`) >>> 0) % 3]!;
+      add([r.id], dirt || piece === 'floor_tile_big_grate' ? piece : r.id === 'P12' && (hash(`golpe/${x}/${z}`) >>> 0) % 4 === 0 ? 'floor_scar' : slab, x + 2, r.y, z + 2);
     }
   }
   private walls(add: (rooms: string[], piece: string, x: number, y: number, z: number, yaw?: number, sx?: number, sy?: number) => void) {
@@ -116,15 +129,41 @@ export class LevelView {
       for (let y = w.y0, row = 0; y < w.y1; y += WALL_HEIGHT, row++) {
         if (w.len === 2) { const s = w.along === 'x' ? [w.x - 1, w.z] : [w.x, w.z + 1]; add(w.rooms, 'wall_half', s[0]!, y, s[1]!, yaw); continue; }
         const v = rng.next();
-        const piece = row > 0 ? 'wall' : v < 0.1 ? 'wall_archedwindow_gated' : v < 0.2 ? 'wall_pillar' : v < 0.28 ? 'wall_scaffold' : v < 0.34 ? 'wall_arched' : 'wall';
-        add(w.rooms, piece, w.x, y, w.z, yaw + (rng.next() < 0.5 ? Math.PI : 0));
+        // Nada de nicho ou tábua atrás de tocha.
+        const lamp = this.kit.fresh && this.torches.some((t) => Math.hypot(t.x - w.x, t.z - w.z) < 2);
+        const rib = this.kit.fresh && !lamp && (hash(`contraforte/${w.x}/${w.z}`) >>> 0) % (w.rooms.includes('P12') ? 3 : 6) === 0;
+        const piece = rib ? (row > 0 ? 'wall_rib' : 'wall_pillar') : row > 0 || lamp ? 'wall' : v < 0.1 ? 'wall_archedwindow_gated' : v < 0.2 ? 'wall_pillar' : v < 0.28 ? 'wall_scaffold' : v < 0.34 ? 'wall_arched' : 'wall';
+        const side = yaw + (rng.next() < 0.5 ? Math.PI : 0), pick = hash(`face/${w.x}/${w.z}/${y}`) >>> 0;
+        add(w.rooms, !this.kit.fresh || piece !== 'wall' ? piece : row > 0 ? ['wall_up', 'wall_up_b'][pick % 2]! : ['wall', 'wall_b', 'wall_c'][pick % 3]!, w.x, y, w.z, side);
       }
     }
     // Estandartes e correntes: marcam o caminho principal e a arena.
     for (const t of this.torches) add(t.rooms, 'torch_mounted', t.x, t.y, t.z, (t.flame.userData.yaw as number));
   }
+  /** Pilares nas quinas e molduras nas passagens. É só imagem: ficam dentro da espessura das paredes. */
+  private masonry(add: (rooms: string[], piece: string, x: number, y: number, z: number, yaw?: number) => void) {
+    const corners = new Map<string, { x: number; z: number; y0: number; y1: number; rooms: string[] }>();
+    for (const w of this.level.walls) for (const s of [-1, 1]) {
+      const x = w.along === 'x' ? w.x + (s * w.len) / 2 : w.x, z = w.along === 'x' ? w.z : w.z + (s * w.len) / 2;
+      const rooms = Object.values(this.level.rooms).filter((r) => (x === r.x0 || x === r.x1) && (z === r.z0 || z === r.z1)).map((r) => r.id);
+      if (!rooms.length || this.level.doors.some((d) => Math.hypot(d.x - x, d.z - z) < 2.2)) continue;
+      const c = corners.get(`${x}/${z}`);
+      if (c) { c.y0 = Math.min(c.y0, w.y0); c.y1 = Math.max(c.y1, w.y1); } else corners.set(`${x}/${z}`, { x, z, y0: w.y0, y1: w.y1, rooms });
+    }
+    for (const c of corners.values()) for (let y = c.y0; y < c.y1; y += WALL_HEIGHT) add(c.rooms, y === c.y0 ? 'pier' : 'pier_up', c.x, y, c.z);
+    // A parede falsa não ganha moldura, para não entregar o segredo.
+    for (const d of this.level.doors) if (d.type !== 'segredo') add([d.a, d.b], 'door_arch', d.x, d.y, d.z, d.axis === 'x' ? Math.PI / 2 : 0);
+    // Correntes e estandartes ficam acima da cabeça de todos: dão altura sem tapar a luta.
+    const arena = this.level.rooms.P12;
+    if (arena) {
+      const cx = (arena.x0 + arena.x1) / 2, cz = (arena.z0 + arena.z1) / 2;
+      for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2 + 0.3, far = i % 2 ? 0.36 : 0.44; add(['P12'], 'chains', cx + Math.sin(a) * (arena.x1 - arena.x0) * far, arena.y + 7.6 + (i % 3) * 0.9, cz + Math.cos(a) * (arena.z1 - arena.z0) * far, a); }
+      for (const s of [-1, 1]) for (const k of [-1, 1]) { add(['P12'], 'banner', cx + s * 5, arena.y + 7.5, k < 0 ? arena.z0 + 0.5 : arena.z1 - 0.5, k < 0 ? 0 : Math.PI); add(['P12'], 'banner', s < 0 ? arena.x0 + 0.5 : arena.x1 - 0.5, arena.y + 7.5, cz + k * 4, (-s * Math.PI) / 2); }
+    }
+    for (const [id, fx, fz] of [['P1', 0.2, 0.28], ['P1', 0.42, 0.75], ['P5', 0.25, 0.3], ['P7', 0.7, 0.4], ['P10', 0.6, 0.4], ['P13', 0.35, 0.4]] as const) { const r = this.level.rooms[id]; if (r) add([id], 'chains', r.x0 + (r.x1 - r.x0) * fx, r.y + 7.4, r.z0 + (r.z1 - r.z0) * fz, fx * 7); }
+  }
   private placeTorches() {
-    const theme = THEMES[this.level.id]!;
+    const theme = themeOf(this.level.id, !this.kit.fresh);
     for (const id in this.level.rooms) {
       const r = this.level.rooms[id]!, cold = id === 'P13';
       const spots: [number, number, number, number][] = [];
@@ -136,11 +175,11 @@ export class LevelView {
       if (d > 8) for (let i = 0; i < nz; i++) { const z = r.z0 + (d * (i + 0.5)) / nz; spots.push([r.x0 + 0.5, z, Math.PI / 2, 0], [r.x1 - 0.5, z, -Math.PI / 2, 0]); }
       const rng = new Rng(hash(`tocha/${id}`));
       for (const [x, z, yaw] of spots) {
-        if (!free(x, z) || (spots.length > 4 && rng.next() < 0.35) || (cold && this.torches.some((t) => t.rooms[0] === id))) continue;
+        if (!free(x, z) || (spots.length > 4 && rng.next() < 0.35 && !(this.kit.fresh && id === 'P12')) || (cold && this.torches.some((t) => t.rooms[0] === id))) continue;
         const y = floorAt(r, x, z) + 2.35;
         const flame = new Sprite(new SpriteMaterial({ map: flameTexture, color: cold ? '#8fd0ff' : theme.torch, blending: AdditiveBlending, depthWrite: false, transparent: true }));
         flame.scale.set(0.55, 0.85, 1);
-        flame.position.set(x + Math.sin(yaw) * 0.42, y + 0.85, z + Math.cos(yaw) * 0.42);
+        flame.position.set(x + Math.sin(yaw) * 0.42, y + (this.kit.fresh ? 0.66 : 0.85), z + Math.cos(yaw) * 0.42);
         flame.userData = { yaw, cold };
         this.group.add(flame);
         this.torches.push({ x, y, z, rooms: [id], flame });
@@ -164,19 +203,35 @@ export class LevelView {
         const c = t.flame.userData.cold ? cold : warm;
         r += c.r * k; gg += c.g * k; b += c.b * k;
       }
+      // A pintura nova já é clara: perto da tocha a luz satura devagar, sem estourar.
+      if (this.kit.fresh) { const m = 1.05 / (1 + Math.max(r, gg, b) * 0.4); r *= m; gg *= m; b *= m; }
       for (const t of pits) { const d2 = (t.x - x) ** 2 + (t.z - z) ** 2 + (t.y + 0.7 - y) ** 2; if (d2 > 42) continue; const k = (Math.max(0.35, n.getY(i)) * 1.5) / (0.6 + d2 * 0.42) * (1 - d2 / 42); r += fire.r * k; gg += fire.g * k; b += fire.b * k; }
       out[i * 3] = r; out[i * 3 + 1] = gg; out[i * 3 + 2] = b;
     }
     g.setAttribute('aBaked', new BufferAttribute(out, 3));
+    if (this.kit.fresh) this.shadeCorners(g, rooms);
   }
-  private doors(mat: ReturnType<typeof dungeonMaterial>, theme: Theme) {
+  /** Escurece o encontro de piso e parede e o alto das paredes, e varia o tom em manchas largas, para o desenho não se repetir. */
+  private shadeCorners(g: BufferGeometry, rooms: string[]) {
+    const p = g.getAttribute('position'), n = g.getAttribute('normal'), ao = g.getAttribute('aAO'), rs = rooms.map((r) => this.level.rooms[r]!);
+    const ease = (a: number, b: number, v: number) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i), r = rs.find((q) => x >= q.x0 && x <= q.x1 && z >= q.z0 && z <= q.z1) ?? rs[0]!, up = y - floorAt(r, Math.min(r.x1, Math.max(r.x0, x)), Math.min(r.z1, Math.max(r.z0, z)));
+      let k = ao.getX(i);
+      if (up < 0.12 && n.getY(i) > 0.6) k *= 0.5 + 0.5 * ease(0.2, 1.7, Math.min(x - r.x0, r.x1 - x, z - r.z0, r.z1 - z));
+      else if (Math.abs(n.getY(i)) < 0.6) k *= (0.72 + 0.28 * ease(0, 1.3, up)) * (1 - 0.62 * ease(3.6, 8.5, up));
+      k *= 0.9 + 0.13 * Math.sin(x * 0.61 + Math.sin(z * 0.43) * 1.7) * Math.sin(z * 0.53 + Math.sin(x * 0.37) * 1.9 + y * 0.4);
+      ao.setX(i, Math.min(1, k));
+    }
+  }
+  private doors(mat: SceneryMaterial, theme: Theme) {
     for (const d of this.level.doors) {
       const yaw = d.axis === 'x' ? Math.PI / 2 : 0, rooms = [d.a, d.b];
       if (d.type === 'atalho') {
-        const g = makeGate(); g.position.set(d.x, d.y, d.z); g.rotation.y = yaw;
+        const g = this.kit.fresh ? this.stand('grade', d, yaw, d.a, theme, mat) : makeGate(); g.position.set(d.x, d.y, d.z); g.rotation.y = yaw;
         this.group.add(g); this.gates.set(d.id, { obj: g, rooms, open: 0 });
       } else if (d.type === 'segredo') {
-        const g = pieces.get('wall_cracked')!.clone().applyMatrix4(new Matrix4().makeRotationY(yaw).setPosition(d.x, d.y, d.z));
+        const g = this.kit.pieces.get('wall_cracked')!.clone().applyMatrix4(new Matrix4().makeRotationY(yaw).setPosition(d.x, d.y, d.z));
         this.bakeLight(g, theme, rooms);
         const m = new Mesh(g, mat);
         this.group.add(m); this.gates.set(d.id, { obj: m, rooms, open: 0 });
@@ -188,8 +243,8 @@ export class LevelView {
       }
     }
   }
-  private chest(id: string, pos: { x: number; y: number; z: number }, yaw: number, room: string, theme: Theme, mat: ReturnType<typeof dungeonMaterial>, looted: boolean) {
-    const g = pieces.get(looted ? 'chest' : 'chest_gold')!.clone().applyMatrix4(new Matrix4().makeRotationY((yaw * Math.PI) / 180).setPosition(pos.x, pos.y, pos.z));
+  private chest(id: string, pos: { x: number; y: number; z: number }, yaw: number, room: string, theme: Theme, mat: SceneryMaterial, looted: boolean) {
+    const g = this.kit.pieces.get(looted ? 'chest' : 'chest_gold')!.clone().applyMatrix4(new Matrix4().makeRotationY((yaw * Math.PI) / 180).setPosition(pos.x, pos.y, pos.z));
     this.bakeLight(g, theme, [room]);
     const o = new Group();
     o.add(new Mesh(g, mat));
@@ -197,11 +252,19 @@ export class LevelView {
     this.group.add(o);
     this.loot.set(id, { obj: o, room, chest: true });
   }
-  private points() {
+  /** Peça solta que se mexe ou aparece depois: a luz é assada no lugar dela, e a malha fica na origem. */
+  private stand(piece: string, at: { x: number; y: number; z: number }, yaw: number, room: string, theme: Theme, mat: SceneryMaterial, scale = 1): Mesh {
+    const place = new Matrix4().compose(new Vector3(at.x, at.y, at.z), new Quaternion().setFromEuler(new Euler(0, yaw, 0)), new Vector3(scale, scale, scale)), g = this.kit.pieces.get(piece)!.clone().applyMatrix4(place);
+    this.bakeLight(g, theme, [room]);
+    const m = new Mesh(g.applyMatrix4(place.invert()), mat);
+    m.receiveShadow = true; m.castShadow = true;
+    return m;
+  }
+  private points(mat: SceneryMaterial, theme: Theme) {
     for (const p of this.level.points) {
       const yaw = ((p.yaw ?? 0) * Math.PI) / 180;
       if (p.kind === 'roca') {
-        const v = makeRoca(this.level.id === 'patamar');
+        const big = this.level.id === 'patamar', v = makeRoca(big, this.kit.fresh ? [this.stand('roca_base', p.pos, yaw, p.room, theme, mat, big ? 1.35 : 1), this.stand('roca_roda', { ...p.pos, y: p.pos.y + 1.45 }, yaw, p.room, theme, mat, big ? 1.35 : 1)] : undefined);
         v.group.position.set(p.pos.x, p.pos.y, p.pos.z); v.group.rotation.y = yaw;
         this.group.add(v.group); this.rocas.push({ id: p.id, view: v, room: p.room, point: p });
       } else if (p.kind === 'wheel') {
@@ -209,7 +272,7 @@ export class LevelView {
         this.wheel.group.position.set(p.pos.x, p.pos.y + 2.2, p.pos.z); this.wheel.group.rotation.y = yaw;
         this.group.add(this.wheel.group);
       } else if (p.kind === 'elevator') {
-        const e = makeElevator(); e.position.set(p.pos.x, p.pos.y, p.pos.z); e.rotation.y = yaw;
+        const e = this.kit.fresh ? this.stand('elevador', p.pos, yaw, p.room, theme, mat) : makeElevator(); e.position.set(p.pos.x, p.pos.y, p.pos.z); e.rotation.y = yaw;
         this.group.add(e); this.elevators.push({ obj: e, after: p.afterBoss, room: p.room });
       }
     }

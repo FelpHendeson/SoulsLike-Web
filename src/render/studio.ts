@@ -1,15 +1,15 @@
 import { Effects } from './effects';
-import { AmbientLight, Color, DirectionalLight, Fog, Group, Mesh, PerspectiveCamera, PointLight, Scene, Vector3, type WebGLRenderer } from 'three';
+import { AmbientLight, BufferAttribute, Color, DirectionalLight, Fog, Group, Mesh, PerspectiveCamera, PointLight, Scene, Vector3, type WebGLRenderer } from 'three';
 import { CLASSES } from '../data/classes';
 import { LINEUPS, WARDROBE } from '../data/wardrobe';
 import { FAMILIES, HEAVY, WEAPONS } from '../data/weapons';
 import type { Family } from '../data/types';
 import { clamp } from '../sim/math';
-import { dungeonMap, loadLate, pieces } from './assets';
+import { loadLate, sceneryKit } from './assets';
 import { Character, makeHero } from './character';
 import { type Folk, loadFolk, makeFolk, PIT, TOWN } from './people';
 import { ENEMIES } from '../data/enemies';
-import { dungeonMaterial, setFinish } from './materials';
+import { sceneryMaterial, type SceneryMaterial, setFinish } from './materials';
 
 /** Golpes com os tempos reais da simulação: [clipe, preparo, ativo, recuperação]. */
 const HITS = {
@@ -65,7 +65,7 @@ export class Studio {
     const torch = new PointLight('#ffab4d', 22, 14, 1.6); torch.position.set(-4.4, 2.6, -1.6);
     const cold = new PointLight('#9a7bff', 16, 12, 1.6); cold.position.set(4.6, 3.2, -2.4);
     this.scene.add(new AmbientLight('#8fa6b8', 1.25), key, torch, cold);
-    const stone = dungeonMaterial(dungeonMap, '#a3a9c4');
+    const stone = sceneryMaterial(sceneryKit(false).map, '#c9cfe0');
     const floor = new Group();
     for (let i = -3; i <= 3; i++) for (let k = -2; k <= 2; k++) floor.add(this.piece('floor_tile_large', stone, i * 4, k * 4));
     for (let i = -3; i <= 3; i++) floor.add(this.piece(i % 2 ? 'wall' : 'wall_arched', stone, i * 4, -5));
@@ -75,8 +75,9 @@ export class Studio {
     void loadFolk([...PIT, ...TOWN]).then(() => { this.built = ''; });
     this.raf = requestAnimationFrame(this.frame);
   }
-  private piece(name: string, mat: ReturnType<typeof dungeonMaterial>, x: number, z: number) {
-    const m = new Mesh(pieces.get(name)!, mat); m.position.set(x, 0, z); m.receiveShadow = true; return m;
+  private piece(name: string, mat: SceneryMaterial, x: number, z: number) {
+    const g = sceneryKit(false).pieces.get(name)!; if (!g.getAttribute('aBaked')) g.setAttribute('aBaked', new BufferAttribute(new Float32Array(g.getAttribute('position').count * 3), 3));
+    const m = new Mesh(g, mat); m.position.set(x, 0, z); m.receiveShadow = true; return m;
   }
   private hero(wear: number, old: boolean) { const { worn } = WARDROBE[wear]!; return makeHero({ weapon: CLASSES[worn.classId ?? 'espadachim'].weapon, ...worn }, worn.classId && this.kit(wear).family, this.setup.look, old); }
   /** A arma e a cor com que a classe começa. */

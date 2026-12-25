@@ -1,6 +1,6 @@
-# Arte dos personagens
+# Arte do jogo
 
-Etapa atual: as seis classes no primeiro estágio, o Espadachim até o estágio III, Cravo, os três inimigos comuns do Poço e os três moradores do Patamar.
+Etapa atual: as seis classes no primeiro estágio, o Espadachim até o estágio III, Cravo, os três inimigos comuns do Poço os três moradores do Patamar e o cenário.
 
 ## Origem
 
@@ -8,6 +8,8 @@ Etapa atual: as seis classes no primeiro estágio, o Espadachim até o estágio 
 | --- | --- | --- |
 | `descartado.glb` (Trapos), `guarda.glb` (Couro de Guarda), `espadachim.glb` (traje do estágio III), `cravo.glb`, `esquecido.glb` (Guarda Esquecido), `bento.glb`, `zita.glb`, `tome.glb`, `colono.glb`, `besteiro.glb` | Roupa, cabelo, armadura e pintura feitos em `art/`, sobre a malha humana e as variações de corpo do MakeHuman (commit `a8bc2d54`) | CC0 |
 | `armas.glb` | Feitas em `art/armas.py` | Do projeto |
+| `cenario.glb` | Peças e pintura feitas em `art/cenario.py` | Do projeto |
+| `dungeon.glb` | Cenário da KayKit, baixado só no visual antigo | CC0 |
 | Animações | Clipes da KayKit, adaptados ao abrir o jogo por `src/render/retarget.ts` | CC0 |
 
 Nenhum serviço pago nem gerador de imagem entrou no processo.
@@ -28,6 +30,8 @@ Nenhum serviço pago nem gerador de imagem entrou no processo.
 | Besteiro de Vigia | 8.000 | 4.348 | 1 | 0,55 MB, em segundo plano |
 | Armas: três espadas, machado de Cravo, cajado, adaga, machado de lenha, dois escudos, espada de vidro, foice, martelo e besta | até 1.820 cada | | 1 cada | 0,64 MB |
 
+| Cenário: 46 peças e uma pintura de 2048 px | 26.329 no total | | 1 | 1,11 MB |
+
 As malhas usam os 23 ossos e os nomes da KayKit, sem clipe novo, e mais alguns só de balanço (pálpebras, mechas, abas, chaves e correntes), que os clipes não conhecem. A malha leve entra na qualidade baixa.
 
 | Cena | Chamadas antes | Agora | Triângulos antes | Agora |
@@ -45,7 +49,7 @@ As medidas da tabela são com o Guardião, que leva duas peças nas mãos. Em lu
 
 O teto para celular é de 150 chamadas e 250 mil triângulos. Os quadros por segundo em aparelho real ainda não foram medidos: o ambiente de desenvolvimento desenha por software.
 
-O primeiro download soma 11,1 MB, para um teto de 12 MB. O Couro de Guarda, os inimigos comuns e os moradores vêm em segundo plano, depois do título, e o traje do estágio III só ao vestir (`LATE`, em `src/render/assets.ts`). Enquanto a roupa não chega, o boneco segue com a anterior.
+O primeiro download soma 11,6 MB, para um teto de 12 MB. O Couro de Guarda, os inimigos comuns e os moradores vêm em segundo plano, depois do título, e o traje do estágio III só ao vestir (`LATE`, em `src/render/assets.ts`). Enquanto a roupa não chega, o boneco segue com a anterior.
 
 ## Roupas e evolução
 
@@ -83,6 +87,26 @@ A mão que mira aponta para +X, então as bestas, nova e antiga, entram viradas 
 
 ![Colono e Besteiro, novo e antigo](img/esqueletos-do-poco.jpg)
 
+## Cenário
+
+`art/cenario.py` faz a pintura e as peças. As pedras têm tamanhos e quinas diferentes, e as fiadas continuam de uma peça para a outra, então três paredes e três pisos se misturam sem mostrar emenda. As peças têm os nomes e as medidas das antigas: tamanho das salas, colisões, rotas e altura dos pisos não mudaram. Contrafortes, arcos, estandartes e correntes são só imagem.
+
+`src/render/levelview.ts` monta cada sala em uma malha só, com a luz das tochas e a sombra dos cantos guardadas em cada vértice, então mais detalhe não aumenta as chamadas de desenho. `sceneryMaterial`, em `src/render/materials.ts`, desenha essa luz em degraus: quente perto da tocha, azul e violeta na sombra.
+
+No visual antigo volta o cenário da KayKit. Ele é baixado nessa hora, e a troca acontece no lugar, sem mexer na luta.
+
+| Vista em 844×390, qualidade baixa | Chamadas antes | Agora | Triângulos antes | Agora |
+| --- | --- | --- | --- | --- |
+| P1 | 69 | 70 | 114.312 | 104.031 |
+| P3 | 55 | 57 | 117.483 | 102.678 |
+| P5 | 46 | 47 | 143.677 | 115.885 |
+| P8 | 88 | 89 | 224.805 | 183.551 |
+| P8 olhando para a P7 | 98 | 98 | 238.500 | 191.936 |
+| P9 | 110 | 111 | 237.691 | 197.769 |
+| Patamar, praça | 85 | 46 | 123.614 | 108.818 |
+
+![Cenário, antes e depois](img/cenario-antes-depois.jpg)
+
 ## Postura
 
 Parado e andando, os braços pendem ao lado do corpo e a espada fica baixa. Correndo, os cotovelos fecham. Sem escudo, a defesa é com a espada nas duas mãos. Isso acontece ao adaptar os clipes; tempos, alcances e colisões continuam iguais.
@@ -107,7 +131,7 @@ O canal alfa da pintura diz quanto a cor escolhida na criação tinge aquele pon
 
 ## Fora deste piloto
 
-Os estágios II e III das outras classes ainda não têm modelo novo. O cenário continua o da KayKit. O pano tem dois segmentos por aba e não colide com a arma.
+Os estágios II e III das outras classes ainda não têm modelo novo. O Patamar usa as mesmas peças do Poço, com outra luz. O pano tem dois segmentos por aba e não colide com a arma.
 
 ![Espadachim](img/espadachim-antes-depois.jpg)
 

@@ -49,19 +49,21 @@ npm run e2e        # navegador: história, morte, chefe, gamepad e toque
 | `src/ui` | Telas e HUD em Preact. |
 | `src/game` | Ciclo da partida, que liga tudo. |
 | `scripts` | Geração dos modelos compactados e dos ícones. |
-| `art` | Escultura e pintura dos personagens novos, em Python com Blender. |
+| `art` | Escultura e pintura dos personagens e do cenário, em Python com Blender. |
 
 As decisões que se afastam das specs estão em [docs/decisoes.md](docs/decisoes.md).
 
-## Personagens novos
+## Personagens e cenário novos
 
-O Descartado, o Espadachim, o Cravo e as armas deles são gerados por código. Os arquivos prontos já estão em `public/assets`; só precisa disto quem for mudar a arte:
+Os personagens novos, as armas deles e o cenário são gerados por código. Os arquivos prontos já estão em `public/assets`; só precisa disto quem for mudar a arte:
 
 ```sh
 pip install bpy==5.3.1 numpy scipy pillow
 git clone --depth 1 https://github.com/makehumancommunity/makehuman .cache/makehuman
 python3 art/construir.py            # ou só um: python3 art/construir.py cravo
+python3 art/cenario.py              # paredes, pisos e objetos; não precisa do MakeHuman
 npm run art                         # malha leve, compressão e public/assets
+npm run art -- cenario              # só o cenário
 ```
 
 Origem, medidas e orçamento estão em [docs/arte.md](docs/arte.md). O **Estúdio de arte**, na tela inicial, mostra o modelo novo e o antigo lado a lado.

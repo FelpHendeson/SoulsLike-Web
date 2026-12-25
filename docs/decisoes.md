@@ -38,6 +38,7 @@ As specs ficam no Notion do autor e não foram copiadas para cá, porque este re
 - A armadura muda o corpo e a classe assina por cima. A aparência sai do que o save já guarda.
 - O gume dos machados de Cravo e do Guardião foi virado para o lado do golpe. É só imagem: alcance e tempo não mudaram.
 - O menu do personagem mostra o boneco girando. As janelas altas agora rolam dentro da tela do celular.
+- O cenário novo troca só a imagem: as peças têm as medidas das antigas e a colisão não mudou. O antigo volta no visual antigo e só é baixado nessa hora.
 
 ## Dados preparados para crescer
 

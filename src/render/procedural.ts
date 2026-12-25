@@ -42,17 +42,20 @@ export function makeScythe() {
 }
 
 /** Roca: roda de fiar sobre um pedestal, com o fio aceso. */
-export function makeRoca(big = false) {
+export function makeRoca(big = false, parts?: [base: Mesh, wheel: Mesh]) {
   const g = new Group(), k = big ? 1.35 : 1;
+  const wheel = new Group(); wheel.position.set(0, 1.45, 0.16);
+  if (parts) { g.add(parts[0]); wheel.add(parts[1]); } else {
   const base = inked(new CylinderGeometry(0.75, 0.95, 0.3, 8), toon('#4a4658')); base.position.y = 0.15;
   const post = inked(new BoxGeometry(0.16, 1.2, 0.2), toon('#6b4a35')); post.position.y = 0.85;
-  const wheel = new Group(); wheel.position.set(0, 1.45, 0.16);
+  g.add(base, post);
   wheel.add(inked(new TorusGeometry(0.62, 0.055, 7, 24), toon('#8a6242')));
   for (let i = 0; i < 8; i++) { const s = inked(new BoxGeometry(0.035, 1.2, 0.035), toon('#8a6242')); s.rotation.z = (i * Math.PI) / 8; if (i < 4) wheel.add(s); }
+  }
   const thread = new Mesh(new TorusGeometry(0.7, 0.03, 5, 30), new MeshBasicMaterial({ color: new Color('#F7E3A1').multiplyScalar(1.6) }));
   wheel.add(thread);
   const light = glow('#ffd98a', 3.4, 0.55); light.position.set(0, 1.45, 0.2);
-  g.add(base, post, wheel, light);
+  g.add(wheel, light);
   g.scale.setScalar(k);
   return { group: g, wheel, light, thread };
 }

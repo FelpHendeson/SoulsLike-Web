@@ -234,6 +234,21 @@ test('os esqueletos do Poço usam o modelo novo, a besta aponta para o alvo e o 
   expect(errors).toEqual([]);
 });
 
+test('o cenário novo é o padrão, o antigo só é baixado por opção e a troca não mexe na luta', async ({ page }) => {
+  const asked: string[] = []; page.on('request', (r) => { if (/dungeon|cenario/.test(r.url())) asked.push(r.url().replace(/.*\//, '')); });
+  const errors = await boot(page);
+  const set = (visual: string) => page.evaluate((v) => { __game.settings.value = { ...__game.settings.value, visual: v }; __game.step(100); }, visual);
+  // Peças do cenário que levam a sombra assada: só existem no jogo de peças novo.
+  const fresh = () => page.evaluate(() => { let n = 0; __game.game.view.scene.traverse((o: any) => { if (o.isMesh && o.geometry.getAttribute('aAO')) n++; }); return n; });
+  const solid = () => page.evaluate(() => { const w = __game.game.world; return JSON.stringify([w.level.walls, w.level.rooms, w.player.hp, w.enemies.length]); });
+  await page.evaluate(async () => { await __game.quick('espadachim'); __game.teleport('P3', 0.3, 0.5, 90); __game.step(100); });
+  const before = await solid(), many = await fresh();
+  expect(many).toBeGreaterThan(5); expect(asked).toEqual(['cenario.glb']);
+  await set('antigo'); await expect.poll(fresh).toBe(0); expect(asked).toContain('dungeon.glb'); expect(await solid()).toBe(before);
+  await set('manhwa'); expect(await fresh()).toBe(many);
+  expect(errors).toEqual([]);
+});
+
 test('trocar de armadura muda a roupa do boneco e o save guarda', async ({ page }) => {
   await page.setViewportSize({ width: 844, height: 390 });
   const errors = await boot(page);

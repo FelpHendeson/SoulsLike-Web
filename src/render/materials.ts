@@ -92,6 +92,32 @@ export function dungeonMaterial(map: Texture, tint: string) {
   return m;
 }
 
+/**
+ * Cenário novo: além da luz assada, cada vértice traz a oclusão da peça e da sala.
+ * A luz cai em degraus macios e a sombra puxa para o violeta, como nos personagens.
+ */
+export function sceneryMaterial(map: Texture, tint: string) {
+  const m = new MeshLambertMaterial({ map, color: tint });
+  m.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aBaked; attribute float aAO; varying vec4 vBaked;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBaked = vec4(aBaked, aAO);');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vBaked;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vBaked.rgb;')
+      .replace('#include <opaque_fragment>', `
+        outgoingLight *= mix(0.16, 1.0, vBaked.a);
+        float body = max(0.02, dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))), lit = dot(outgoingLight, vec3(0.3, 0.6, 0.1)) / body;
+        // A borda do degrau acompanha a pintura, então fica com cara de pincel e não de curva de nível.
+        float s0 = sqrt(max(lit, 0.0001)) * 4.0 + (body - 0.16) * 1.6, step0 = (floor(s0) + smoothstep(0.32, 0.68, fract(s0)) - (body - 0.16) * 1.6) / 4.0;
+        outgoingLight /= 1.0 + max(0.0, lit - 0.9) * 0.75;
+        outgoingLight *= mix(1.0, clamp(step0 * step0 / max(lit, 0.0001), 0.55, 1.5), 0.6);
+        float shade = 1.0 - smoothstep(0.08, 0.8, lit);
+        outgoingLight = mix(outgoingLight, outgoingLight * vec3(0.88, 0.86, 1.24) + diffuseColor.rgb * vec3(0.020, 0.018, 0.050), shade);
+        #include <opaque_fragment>`);
+  };
+  m.customProgramCacheKey = () => 'cenario';
+  return m;
+}
+export type SceneryMaterial = ReturnType<typeof dungeonMaterial>;
+
 function canvasTexture(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void) {
   const cv = document.createElement('canvas');
   cv.width = w; cv.height = h;

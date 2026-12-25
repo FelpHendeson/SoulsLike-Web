@@ -6,6 +6,7 @@ import { signal } from '@preact/signals';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { settings } from '../platform/settings';
 import { characterMaterial, inkMaterial, outlineMaterial, sculptedMaterial, type CharacterMaterial } from './materials';
 import { type Carry, type Load, readSkeleton, retarget, type Skeletal } from './retarget';
 
@@ -21,8 +22,23 @@ export interface Palette { skin?: string; hair?: string; cloth?: string }
 
 const templates = new Map<Model, { root: Group; map: Texture }>();
 export const clips = new Map<string, AnimationClip>();
-export const pieces = new Map<string, BufferGeometry>();
-export let dungeonMap: Texture;
+/** Peças do cenário e a textura delas. `fresh` é o jogo de peças feito em art/cenario.py; o outro é o da KayKit, do visual antigo. */
+export interface Kit { pieces: Map<string, BufferGeometry>; map: Texture; fresh: boolean }
+let newKit: Kit, oldKit: Kit | null = null, oldComing: Promise<void> | null = null;
+export const sceneryKit = (old: boolean): Kit => (old && oldKit) || newKit;
+function readKit(g: GLTF, fresh: boolean): Kit {
+  const pieces = new Map<string, BufferGeometry>();
+  for (const node of g.scene.children) pieces.set(node.name, bake(node));
+  const map = crisp(firstMap(g.scene));
+  if (fresh) map.anisotropy = 4;
+  return { pieces, map, fresh };
+}
+/** O cenário antigo só é baixado por quem escolhe o visual antigo. Diz se acabou de chegar. */
+export async function loadOldKit(): Promise<boolean> {
+  if (oldKit) return false;
+  await (oldComing ??= load('dungeon.glb').then((g) => { oldKit = readKit(g, false); }).catch(() => { oldComing = null; }));
+  return !!oldKit;
+}
 export const weapons = new Map<string, { geo: BufferGeometry; map: Texture; art?: boolean }>();
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
@@ -35,9 +51,9 @@ async function load(name: string): Promise<GLTF> {
 }
 
 export async function loadAssets(onProgress: (done: number, total: number) => void) {
-  const early = SCULPTED.filter((m) => !LATE.includes(m)), files = [...MODELS, ...early].map((m) => `${m}.glb`).concat('anims.glb', 'dungeon.glb', 'weapons.glb', 'armas.glb');
+  const early = SCULPTED.filter((m) => !LATE.includes(m)), files = [...MODELS, ...early].map((m) => `${m}.glb`).concat('anims.glb', 'cenario.glb', 'weapons.glb', 'armas.glb');
   let done = 0;
-  const [dungeon, arms, newArms, anims, ...models] = await Promise.all([...files.slice(-3), 'anims.glb', ...files.slice(0, -4)].map(async (f) => {
+  const [scenery, arms, newArms, anims, ...models] = await Promise.all([...files.slice(-3), 'anims.glb', ...files.slice(0, -4)].map(async (f) => {
     const g = await load(f);
     onProgress(++done, files.length);
     return g;
@@ -50,8 +66,8 @@ export async function loadAssets(onProgress: (done: number, total: number) => vo
     g!.scene.traverse((o) => { map ??= ((o as Mesh).material as MeshStandardMaterial | undefined)?.map ?? null; });
     templates.set(MODELS[i]!, { root: g!.scene, map: crisp(map!) });
   });
-  for (const node of dungeon!.scene.children) pieces.set(node.name, bake(node));
-  dungeonMap = crisp(firstMap(dungeon!.scene));
+  newKit = readKit(scenery!, true);
+  if (settings.value.visual === 'antigo') await loadOldKit();
   for (const node of arms!.scene.children) weapons.set(node.name, { geo: smoothNormals(bake(node)), map: crisp(firstMap(node)) });
   for (const node of newArms!.scene.children) {
     const m = node as Mesh, geo = m.geometry;
@@ -88,11 +104,12 @@ function plain(geo: BufferGeometry, matrix: Matrix4): BufferGeometry {
     if (a) for (let i = 0; i < n; i++) for (let k = 0; k < size; k++) out[i * size + k] = a.getComponent(i, k);
     return new BufferAttribute(out, size);
   };
-  const pos = float('position', 3), normal = float('normal', 3), uv = float('uv', 2);
+  const pos = float('position', 3), normal = float('normal', 3), uv = float('uv', 2), ao = g.getAttribute('_ao') ? float('_ao', 1) : null;
   for (const k of Object.keys(g.attributes)) if (k !== 'skinIndex' && k !== 'skinWeight') g.deleteAttribute(k);
   g.setAttribute('position', pos.applyMatrix4(matrix));
   g.setAttribute('normal', normal.applyNormalMatrix(new Matrix3().getNormalMatrix(matrix)));
   g.setAttribute('uv', uv);
+  if (ao) g.setAttribute('aAO', ao);
   if (!g.index) g.setIndex([...Array(n).keys()]);
   return g;
 }
