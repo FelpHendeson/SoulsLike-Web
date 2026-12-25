@@ -36,18 +36,24 @@ async function write(doc, name) {
 }
 
 // Teto de triângulos por personagem, da página 09A.
-const LIMIT = { descartado: 16000, guarda: 16000, espadachim: 16000, mago2: 16000, assassino2: 16000, guardiao2: 16000, lamina2: 16000, ceifador2: 16000, cravo: 22000,
+const LIMIT = { descartado: 16000, guarda: 16000, espadachim: 16000, mago2: 16000, assassino2: 16000, guardiao2: 16000, lamina2: 16000, ceifador2: 16000, 
+  // As peças miúdas do III não chegam ao corte pedido; a folga compensa, e o total fica em 16 mil.
+  mago3: 15900, assassino3: 15500, guardiao3: 15500, lamina3: 15800, ceifador3: 15000, cravo: 22000,
   // Inimigos comuns ficam em até 8 mil, porque vêm em grupo; morador aparece de perto e sozinho.
   esquecido: 8000, bento: 11000, zita: 11000, tome: 11000, colono: 8000, besteiro: 8000 };
 // Grupos que o jogo liga e desliga; a ordem é a de art/acabamento.py. Abaixo, tudo o que pode aparecer junto.
 const GROUPS = ['corpo', 'franja', 'mascara', 'cinto', 'faixa', 'bainha1', 'bainha2', 'aura', 'vento', 'mao', 'punho', 'capuz', 'lenco', 'bainhas', 'ombreira', 'runas', 'fusos', 'luvamao', 'luvapunho',
-  'cano', 'nuca', 'cabelo', 'topete', 'colete', 'bracal', 'piro', 'crio', 'sombra', 'touca', 'veneno', 'filtro', 'bastiao', 'elmo', 'paladino', 'runico', 'colhedor'];
+  'cano', 'nuca', 'cabelo', 'topete', 'colete', 'bracal', 'piro', 'crio', 'sombra', 'touca', 'veneno', 'filtro', 'bastiao', 'elmo', 'paladino', 'runico', 'colhedor',
+  'solmorto', 'chapeu', 'inverno', 'penumbra', 'meiorosto', 'toxinas', 'muralha', 'juiz', 'semrosto', 'firmamento', 'fim', 'fundo'];
 const TOGETHER = [
   ['mascara'], ['franja'], ['mao', 'cinto'], ['mao', 'faixa', 'bainha1'], ['mao', 'faixa', 'bainha2', 'aura'], ['mao', 'faixa', 'bainha2', 'vento'],
   ['mao', 'cinto', 'capuz'], ['punho', 'cinto', 'lenco', 'bainhas'], ['punho', 'cinto', 'ombreira'],
   // Estágio II das outras classes, um conjunto por caminho.
   ['mao', 'cabelo', 'topete', 'colete', 'cinto', 'cano', 'piro'], ['mao', 'cabelo', 'topete', 'crio'], ['punho', 'topete', 'colete', 'cinto', 'bainhas', 'sombra', 'touca'], ['punho', 'nuca', 'cabelo', 'topete', 'colete', 'cinto', 'bainhas', 'veneno', 'filtro'],
   ['punho', 'colete', 'bastiao', 'elmo'], ['punho', 'nuca', 'cabelo', 'topete', 'colete', 'bracal', 'paladino'], ['mao', 'cabelo', 'topete', 'runas', 'runico'], ['punho', 'luvapunho', 'nuca', 'cabelo', 'topete', 'colete', 'bracal', 'fusos', 'colhedor'],
+  // Estágio III.
+  ['mao', 'cabelo', 'solmorto', 'chapeu'], ['mao', 'cabelo', 'topete', 'inverno'], ['punho', 'cabelo', 'topete', 'bainhas', 'penumbra', 'meiorosto'], ['punho', 'nuca', 'cabelo', 'topete', 'colete', 'bainhas', 'toxinas'],
+  ['punho', 'colete', 'muralha', 'elmo'], ['punho', 'colete', 'juiz', 'semrosto'], ['mao', 'cabelo', 'topete', 'runas', 'firmamento'], ['punho', 'luvapunho', 'colete', 'bracal', 'fusos', 'fim', 'fundo'],
   ['mao', 'cinto', 'runas'], ['mao', 'luvamao', 'cinto', 'fusos'], ['punho', 'luvapunho', 'cinto', 'fusos'],
 ].map((set) => ['corpo', ...set]);
 // Sem argumento, refaz tudo; com nomes, só eles: npm run art -- cenario

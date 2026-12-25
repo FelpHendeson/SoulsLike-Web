@@ -71,7 +71,7 @@ export class Studio {
     for (let i = -3; i <= 3; i++) floor.add(this.piece(i % 2 ? 'wall' : 'wall_arched', stone, i * 4, -5));
     for (const x of [-6, 6]) floor.add(this.piece('pillar', stone, x, -3.4));
     this.scene.add(floor);
-    for (const m of ['guarda', 'espadachim', 'mago2', 'assassino2', 'guardiao2', 'lamina2', 'ceifador2'] as const) void loadLate(m).then(() => { this.built = ''; });
+    for (const m of ['guarda', 'espadachim', 'mago2', 'assassino2', 'guardiao2', 'lamina2', 'ceifador2', 'mago3', 'assassino3', 'guardiao3', 'lamina3', 'ceifador3'] as const) void loadLate(m).then(() => { this.built = ''; });
     void loadFolk([...PIT, ...TOWN]).then(() => { this.built = ''; });
     this.raf = requestAnimationFrame(this.frame);
   }
@@ -104,8 +104,8 @@ export class Studio {
         folk(s.cast, s.compare ? -0.95 : 0); if (s.compare) folk(s.cast, 0.95, 0, 0, true);
       } else if (s.cast === 'moradores') {
         TOWN.forEach((who, i) => { if (!s.compare) folk(who, (i - 1) * 1.35); else { folk(who, (i - 1) * 1.2 - 1.9); folk(who, (i - 1) * 1.2 + 1.9, 0, 0, true); } });
-      } else if (s.cast === 'evolucao' || s.cast === 'classes' || s.cast === 'segundo') {
-        const row = LINEUPS[s.cast], step = s.cast === 'classes' ? 1.25 : s.cast === 'segundo' ? 1.1 : 1.12; row.forEach((wear, i) => add(this.hero(wear, false), false, (i - (row.length - 1) / 2) * step, 0, 0, wear));
+      } else if (s.cast === 'evolucao' || s.cast === 'classes' || s.cast === 'segundo' || s.cast === 'terceiro') {
+        const row = LINEUPS[s.cast], step = s.cast === 'classes' ? 1.25 : s.cast === 'segundo' ? 1.1 : s.cast === 'terceiro' ? 1.3 : 1.12; row.forEach((wear, i) => add(this.hero(wear, false), false, (i - (row.length - 1) / 2) * step, 0, 0, wear));
       } else {
         const boss = s.cast === 'cravo', gap = boss ? 1.75 : 0.95, make = (old: boolean) => (boss ? this.boss(old, s.masked) : this.hero(s.wear, old));
         add(make(false), boss, s.compare ? -gap : 0); if (s.compare) add(make(true), boss, gap);
@@ -172,7 +172,7 @@ export class Studio {
       look.y = 1.75 + (boss ? 0.6 : 0); look.z = s.cast === 'duelo' ? 1.7 : 0;
       this.camera.position.set(look.x + Math.sin(a) * d * Math.cos(p), look.y + Math.sin(p) * d, look.z + Math.cos(a) * d * Math.cos(p));
     } else {
-      this.camera.fov = 32; const wide = s.cast === 'moradores' ? (s.compare ? 3.9 : 2.15) : s.cast === 'evolucao' ? 3.35 : s.cast === 'classes' ? 3.75 : s.cast === 'segundo' ? 4.35 : s.compare || s.cast === 'duelo' ? (boss ? 3.3 : 1.75) : boss ? 1.9 : 0.95, tan = Math.tan((16 * Math.PI) / 180);
+      this.camera.fov = 32; const wide = s.cast === 'moradores' ? (s.compare ? 3.9 : 2.15) : s.cast === 'evolucao' ? 3.35 : s.cast === 'classes' ? 3.75 : s.cast === 'segundo' ? 4.35 : s.cast === 'terceiro' ? 5.2 : s.compare || s.cast === 'duelo' ? (boss ? 3.3 : 1.75) : boss ? 1.9 : 0.95, tan = Math.tan((16 * Math.PI) / 180);
       const d = Math.max((boss ? 1.75 : 1.18) / (tan * freeH), wide / (tan * this.camera.aspect * free)) / this.zoom;
       if (this.zoom > 1) look.y += (boss ? 0.95 : 0.62) * clamp((this.zoom - 1) / 1.6, 0, 1);
       const a = s.cast === 'duelo' ? this.yaw : 0; this.camera.position.set(Math.sin(a) * d, look.y + 0.35, Math.cos(a) * d);

@@ -1,12 +1,12 @@
 # Arte do jogo
 
-Etapa atual: as seis classes nos dois primeiros estágios, o Espadachim até o estágio III, Cravo, os três inimigos comuns do Poço, os três moradores do Patamar e o cenário.
+Etapa atual: as seis classes até o estágio III, Cravo, os três inimigos comuns do Poço, os três moradores do Patamar e o cenário.
 
 ## Origem
 
 | Arquivo | Fonte | Licença |
 | --- | --- | --- |
-| `descartado.glb` (Trapos), `guarda.glb` (Couro de Guarda), `espadachim.glb` (traje do estágio III), `mago2.glb`, `assassino2.glb`, `guardiao2.glb`, `lamina2.glb`, `ceifador2.glb` (estágio II), `cravo.glb`, `esquecido.glb` (Guarda Esquecido), `bento.glb`, `zita.glb`, `tome.glb`, `colono.glb`, `besteiro.glb` | Roupa, cabelo, armadura e pintura feitos em `art/`, sobre a malha humana e as variações de corpo do MakeHuman (commit `a8bc2d54`) | CC0 |
+| `descartado.glb` (Trapos), `guarda.glb` (Couro de Guarda), `espadachim.glb` (traje do estágio III), `mago2.glb`, `assassino2.glb`, `guardiao2.glb`, `lamina2.glb`, `ceifador2.glb` (estágio II), `mago3.glb`, `assassino3.glb`, `guardiao3.glb`, `lamina3.glb`, `ceifador3.glb` (estágio III), `cravo.glb`, `esquecido.glb` (Guarda Esquecido), `bento.glb`, `zita.glb`, `tome.glb`, `colono.glb`, `besteiro.glb` | Roupa, cabelo, armadura e pintura feitos em `art/`, sobre a malha humana e as variações de corpo do MakeHuman (commit `a8bc2d54`) | CC0 |
 | `armas.glb` | Feitas em `art/armas.py` | Do projeto |
 | `cenario.glb` | Peças e pintura feitas em `art/cenario.py` | Do projeto |
 | `patamar.glb` | Peças e pintura feitas em `art/patamar.py` | Do projeto |
@@ -23,6 +23,7 @@ Nenhum serviço pago nem gerador de imagem entrou no processo.
 | Couro de Guarda, vestido no estágio II | 15.997 | cerca de 8.200 | 1 | 1,29 MB com as peças de classe, fora do primeiro download |
 | Espadachim, estágio III | 15.999 | 9.200 | 1 | 0,88 MB, baixado só ao vestir |
 | Mago, Assassino, Guardião, Lâmina Arcana e Ceifador, estágio II | até 16.000 em cada caminho | | 1 cada | de 0,88 a 1,18 MB cada, em segundo plano |
+| As mesmas classes, estágio III | até 16.000 em cada caminho | | 1 cada | de 0,9 a 1,3 MB cada, em segundo plano |
 | Cravo, corpo | 20.443 | 9.900 | 1 | 1,16 MB com tudo |
 | Cravo, franja que aparece sem a máscara | 1.556 | 770 | a mesma | |
 | Cravo, máscara | 1.552 | 690 | a mesma | |
@@ -89,11 +90,32 @@ Machados e foice têm o gume modelado em -X, e nos golpes a mão avança para +X
 | Lâmina Arcana | Cavaleiro Rúnico | Casaco comprido com runas na barra e placas nos ombros |
 | Ceifador de Fios | Colhedor | Capa partida em duas pontas, faixa de fios e fusos |
 
-Capuz, elmo e gola alta escondem só as mechas que atravessariam o pano (`cabelo`, `topete`, `nuca`). Do estágio III em diante, essas classes seguem com o traje do II até terem o próprio.
+Capuz, elmo e gola alta escondem só as mechas que atravessariam o pano (`cabelo`, `topete`, `nuca`).
 
 Em 844×390, na sala P9, a mais pesada, o Bastião chegou a 113 chamadas e 203.019 triângulos, e o Criomante a 111 e 200.409.
 
 ![Estágio I ao lado do II](img/classes-estagio-2.jpg)
+
+## Estágio III
+
+`art/terceiro.py` segue a mesma regra. O caminho escolhido no II continua no save com o mesmo nome (`piromante` vira Arquimago do Sol Morto), e o estágio IV usa o traje do III até ter o próprio.
+
+| Vem de | Traje | De costas |
+| --- | --- | --- |
+| Piromante | Arquimago do Sol Morto: chapéu largo rasgado e manto preto | Um eclipse aceso |
+| Criomante | Soberano do Inverno: coroa baixa de gelo | Capa rígida, em leque de placas |
+| Sombra | Senhor da Penumbra: meia máscara e gola alta | Três capas que viram fumaça |
+| Venéfico | Rei das Mil Toxinas: coroa de espinhos, casca e garras | Coluna de espinhos verdes |
+| Bastião | Muralha Viva: pedra cintada de ferro e escudo de torre | Um muro com ameias |
+| Paladino Quebrado | Juiz sem Deus: elmo sem rosto e balança partida | Halo quebrado e capa queimada |
+| Cavaleiro Rúnico | Lâmina do Firmamento: casaco de constelações e ombreira de cristal | Oito lâminas em arco |
+| Colhedor | Fim da Linha: capuz fundo e gola de fusos em pé | Manto que termina em fios |
+
+O escudo da Muralha Viva é só imagem: a defesa e o alcance são os do escudo equipado.
+
+Em 844×390, na sala P9, as medidas foram de 112 a 114 chamadas e de 202.253 a 209.477 triângulos.
+
+![Estágio II ao lado do III](img/classes-estagio-3.jpg)
 
 ## Guarda e moradores
 
@@ -167,7 +189,7 @@ O canal alfa da pintura diz quanto a cor escolhida na criação tinge aquele pon
 
 ## Fora deste piloto
 
-O estágio III das outras classes e os caminhos proibidos ainda não têm modelo novo. Em movimento rápido, os fios do Colhedor podem atravessar um pouco a capa. O boneco de treino do Patamar ainda é o antigo. O pano tem dois segmentos por aba e não colide com a arma.
+O estágio IV e os caminhos proibidos ainda não têm modelo novo. Em movimento rápido, os fios do Colhedor e o manto do Soberano do Inverno podem atravessar um pouco a capa. O boneco de treino do Patamar ainda é o antigo. O pano tem dois segmentos por aba e não colide com a arma.
 
 ![Espadachim](img/espadachim-antes-depois.jpg)
 

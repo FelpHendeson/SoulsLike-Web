@@ -6,18 +6,19 @@ from base import BI, BONES
 from pecas import *
 
 X = np.array
-CLASSES = ('mago2', 'assassino2', 'guardiao2', 'lamina2', 'ceifador2')
+CLASSES = ('mago2', 'assassino2', 'guardiao2', 'lamina2', 'ceifador2', 'mago3', 'assassino3', 'guardiao3', 'lamina3', 'ceifador3')
 
 
 def dress(B, outfit, rng, P, k):
-    """Separa as partes da armadura que a classe pode cobrir e põe as peças dos caminhos."""
-    import heroi as H
+    """Separa as partes da armadura que a classe pode cobrir e põe as peças dos caminhos. O estágio III está em terceiro.py."""
+    import heroi as H, terceiro
     for p in P:
         if p.mat == 'colete': p.mat = 'colete_' + outfit; H.group('colete', p)
-        elif outfit == 'mago2' and p.mat in ('couro_escuro', 'couro', 'latao') and p.W is not None and p.W[:, [BI['lowerleg.l'], BI['lowerleg.r']]].sum(1).mean() > .5: H.group('cano', p)  # a volta do cano da bota sobra debaixo do manto reto
+        elif outfit in ('mago2', 'mago3') and p.mat in ('couro_escuro', 'couro', 'latao') and p.W is not None and p.W[:, [BI['lowerleg.l'], BI['lowerleg.r']]].sum(1).mean() > .5: H.group('cano', p)  # a volta do cano da bota sobra debaixo do manto reto
         elif p.mat == 'couro' and p.W is not None and max(p.W[0, BI['lowerarm.l']], p.W[0, BI['lowerarm.r']]) == 1: H.group('bracal', p)
         elif p.mat in ('couro', 'couro_escuro') and p.W is not None and p.W[0, BI['hips']] == 1: H.group('cinto', p)
-    k['legs'] = Skin.of(k['pants'], *[p for p in P if p.mat == 'bota'], H.body_part(B, 'body', 'pele')); k['nc'] = X([0, k['neck'][1] - .05, k['neck'][2] - .012]); return {'mago2': mage, 'assassino2': assassin, 'guardiao2': guardian, 'lamina2': arcane, 'ceifador2': reaper}[outfit](B, rng, k, H)
+    k['legs'] = Skin.of(k['pants'], *[p for p in P if p.mat == 'bota'], H.body_part(B, 'body', 'pele')); k['nc'] = X([0, k['neck'][1] - .05, k['neck'][2] - .012]); P[:] = [p for p in P if getattr(p, 'grupo', '') not in terceiro.UNUSED.get(outfit, ()) and not (outfit in terceiro.NO_FLAPS and p.mat.startswith('colete') and p.v[:, 1].max() < k['w_y'] + .04)]
+    return {**terceiro.OUTFITS, 'mago2': mage, 'assassino2': assassin, 'guardiao2': guardian, 'lamina2': arcane, 'ceifador2': reaper}[outfit](B, rng, k, H)
 
 
 # --- Peças comuns ---
@@ -134,10 +135,7 @@ def mage(B, rng, k, H):
     # Criomante: manto reto até o tornozelo, mangas longas, gola alta em pontas e um broche de gelo.
     robe = coat(B, k, 'manto_crio', .030, lambda y: .012 + .045 * smooth(1.34, 1.47, y), 1.72, k['w_y'] - .01, Skin.of(k['shirt'], k['pants']), target=1350, fold=.003); rs = Skin.of(robe, k['pants'])
     out = [robe] + skirt(B, k, [(112, 180, .84), (176, 269, .88), (271, 364, .88), (360, 428, .84)], 'manto_crio', body=rs, leg=.96, rag=.006, depth=.011, flare=.30, nv=10, folds=1.6, clear=.070)
-    for s in el:  # a boca da manga abre em sino
-        a, b, d = frame(lod[s]); rr = []
-        for t, g in ((.42, .000), (.42, .012), (.62, .018), (.84, .030), (1.00, .044), (.995, .038), (.80, .020)): pth, _ = ring_on(k['full'], el[s] + lod[s] * ll * t, lod[s], 14, far=.13); mm = pth.mean(0); r = np.linalg.norm(pth - mm, axis=1).mean() + g + .012; rr.append(ellipse(mm + X([0, -.30 * g, 0]), a, b, r, r * 1.12, 16))
-        q = loft(rr, 'manto_crio', caps=(False, False), uv=.9); q.e[:] = np.where((q.a > .6) & (q.a < .7), .012, .2); q.rigid('lowerarm' + s); out.append(q)
+    out += [bell(k, s, 'manto_crio') for s in el]
     yoke = mantle(B, k, 'ombro_crio', lambda p: 1.375 - .10 * smooth(.55, 1, abs(math.cos(ang(p)))) + 0 * p[0], arm=.30, off=.052, gap=.020, target=360, under=rs); ys = Skin.of(yoke, robe); out.append(yoke)
     out.append(collar(k, ys, 'ombro_crio', H=.098, a0=128, a1=412, flare=1.74, tip=.55, front=.70, lean=.045, n=25))
     g, n = hang(ys, 0, 1.385); out += rigid(crystals(g, n, ((0, 0, .075, .020), (-.028, .010, .050, .014), (.028, .010, .050, .014), (-.016, -.020, .042, .012), (.016, -.020, .042, .012))))
@@ -146,6 +144,13 @@ def mage(B, rng, k, H):
     b, bp, bo = sash(B, k, Skin.of(robe, k['pants'], *out[1:5]), 'faixa_crio', .070, gap=.005, buckle=None, thick=.012); out += b; i = int(np.argmax(bp[:, 2])); out += [H.set_weights(q, {'hips': .5, 'spine': .5}) for q in gem(bp[i] + bo[i] * .014, bo[i], (0, 1, 0), .022, 'prata')]
     out += skirt(B, k, [(80, 100, .52)], 'faixa_crio', body=Skin.of(robe, k['pants']), rag=.0, nu=4, folds=.3, depth=.004, gap=.030, flare=.22)
     return P + H.group('crio', *out)
+
+
+def bell(k, s, mat, wide=1.0):
+    """Boca da manga, aberta em sino."""
+    a, b, d = frame(k['lod'][s]); rr = []
+    for t, g in ((.42, .000), (.42, .012), (.62, .018), (.84, .030), (1.00, .044), (.995, .038), (.80, .020)): pth, _ = ring_on(k['full'], k['elbow'][s] + k['lod'][s] * k['ll'] * t, k['lod'][s], 14, far=.13); mm = pth.mean(0); r = np.linalg.norm(pth - mm, axis=1).mean() + g * wide + .012; rr.append(ellipse(mm + X([0, -.30 * g * wide, 0]), a, b, r, r * 1.12, 16))
+    q = loft(rr, mat, caps=(False, False), uv=.9); q.e[:] = np.where((q.a > .6) & (q.a < .7), .012, .2); return q.rigid('lowerarm' + s)
 
 
 def crystals(c, n, rows, mat='gelo'):
@@ -194,16 +199,16 @@ def chesty(st):
     a = [BI['upperarm.l'], BI['upperarm.r']]; st.W[:, BI['chest']] += st.W[:, a].sum(1); st.W[:, a] = 0; return st
 
 
-def hood(B, k):
+def hood(B, k, mat='capuz_sombra', deep=0.0):
     """Capuz erguido, em planos, com um bico que avança sobre a testa e a gola que cobre os ombros."""
     from ossos import ball, bar, carve, join
     F = pintura.FACE; h = F['h'] / .235; C = X([0, F['eye'][1], F['eye'][2]]); nk = (k['neck'] - C) / h
     def solid(p, g):
-        d = ball(p, (0, .040, -.070), (.104 + g, .112 + g, .124 + g)); d = join(d, bar(p, (0, .112, -.050), (0, .092, .040), .050 + g, .018 + g), .03); d = join(d, bar(p, (0, .080, -.130), (0, .070, -.215), .050 + g, .010 + g), .05); d = join(d, bar(p, (0, -.03, -.066), nk + X([0, -.01, -.005]), .090 + g, .092 + g), .04); return join(d, ball(p, nk + X([0, -.105, -.002]), (.235 + g, .092 + g, .150 + g)), .05)
+        d = ball(p, (0, .040, -.070), (.104 + g, .112 + g, .124 + g)); d = join(d, bar(p, (0, .112, -.050), (0, .092 - deep * .3, .040 + deep), .050 + g, .018 + g), .03); d = join(d, bar(p, (0, .080, -.130), (0, .070, -.215), .050 + g, .010 + g), .05); d = join(d, bar(p, (0, -.03, -.066), nk + X([0, -.01, -.005]), .090 + g, .092 + g), .04); return join(d, ball(p, nk + X([0, -.105, -.002]), (.235 + g, .092 + g, .150 + g)), .05)
     def f(p):
         a = np.arctan2(p[..., 0], p[..., 2] + .07); fold = .0040 * np.sin(a * 7 + 1) * (p[..., 1] < -.07); d = np.maximum(solid(p, .0) + fold, -(solid(p, -.011) + fold)); V = np.abs(p[..., 0]) * .55
-        face = ball(p, (0, -.030, .085), (.072, .104 , .120)) ; face = np.maximum(face, p[..., 1] - .058 + V); d = np.maximum(d, -face); hemy = nk[1] - .150 - .030 * np.abs(np.cos(a)) - .055 * np.clip(np.cos(a), 0, 1) ** 3 + .018 * np.abs(np.sin(a * 5)); return np.maximum(d, hemy - p[..., 1])
-    q = carve(f, (-.27, nk[1] - .29, -.27), (.27, .175, .12), .0068, 1250, 'capuz_sombra', uv=1.0); q.v = q.v * h + C; w = smooth(k['neck'][1] + .05, k['neck'][1] - .03, q.v[:, 1])
+        face = ball(p, (0, -.030, .085), (.072, .104 , .120 + deep)) ; face = np.maximum(face, p[..., 1] - .058 + V); d = np.maximum(d, -face); hemy = nk[1] - .150 - .030 * np.abs(np.cos(a)) - .055 * np.clip(np.cos(a), 0, 1) ** 3 + .018 * np.abs(np.sin(a * 5)); return np.maximum(d, hemy - p[..., 1])
+    q = carve(f, (-.27, nk[1] - .29, -.27), (.27, .175, .12 + deep), .0068, 1250, mat, uv=1.0); q.v = q.v * h + C; w = smooth(k['neck'][1] + .05, k['neck'][1] - .03, q.v[:, 1])
     q.v[:] = np.where((q.v[:, 1] < k['neck'][1] - .06)[:, None], k['over'].push(q.v, .012), q.v); q.W = np.zeros((len(q.v), len(BONES))); q.W[:, BI['head']] = 1 - w; q.W[:, BI['chest']] = w; bw = smooth(.17, .26, np.abs(q.v[:, 0])) * .5 * w; q.W[:, BI['chest']] -= bw; q.W[:, BI['upperarm.l']] = bw * (q.v[:, 0] > 0); q.W[:, BI['upperarm.r']] = bw * (q.v[:, 0] < 0); return q
 
 
@@ -234,9 +239,7 @@ def guardian(B, rng, k, H):
     b, bp, bo = sash(B, k, Skin.of(overp, *[p for p in out if p.mat == 'ferro_bastiao' and p.v[:, 1].max() < 1.12]), 'couro', .058, gap=.004, dy=.004, buckle='ferro_escuro'); out += b
     for s in el:
         out += [H.bracer(B, k['full'], s, el, lod, ll, 'ferro_bastiao', .022, .22, .92)]
-        kn, an, to = J['lowerleg' + s], J['foot' + s], J['toes' + s]; f = unit((to - an) * [1, 0, 1]); sd = np.cross((0, 1, 0), f); ax = unit(an - kn); M = np.stack([sd, -ax, unit(f + ax * -(f @ ax))], 1)
-        for poly, off_, z, th, r in (([(-.048, -.045), (-.054, .015), (-.036, .060), (0, .080), (.036, .060), (.054, .015), (.048, -.045), (0, -.070)], .0, .072, .014, .13), ([(-.034, -.125), (-.044, -.02), (-.047, .095), (0, .115), (.047, .095), (.044, -.02), (.034, -.125), (0, -.140)], .230, .074, .012, .14)):
-            g = H.curved(poly, th, r, 'ferro_bastiao'); g.v = g.v @ M.T + kn + ax * off_ + f * z; out.append(fix(g).rigid('lowerleg' + s))
+        out += greave(B, s, 'ferro_bastiao')
     P = H.group('bastiao', *out) + H.group('elmo', *open_helm(B, 'ferro_bastiao', 'ambar'))
     # Paladino Quebrado: peitoral branco rachado, tabardo rasgado e a corrente com o símbolo partido.
     cu = cuirass(B, k, 'placa_branca', off=.040, low=1.12, dip=.02); cs = Skin.of(cu, overp); out = [cu]
@@ -251,6 +254,14 @@ def guardian(B, rng, k, H):
         a = np.radians(np.linspace(a0, a1, 14)); q = c + np.outer(np.cos(a), s_) * .040 + np.outer(np.sin(a), u_) * .040; out.append(strap(q, np.tile(n, (14, 1)), .013, .010, 'ouro_velho', uv=1.0, line=.6).rigid('chest'))
     for d0, d1 in ((X([0, .058]), X([0, -.066])), (X([.0, .008]), X([-.052, .008]))): q = X([c + s_ * x + u_ * y for x, y in np.linspace(d0, d1, 3)]); out.append(strap(q, np.tile(n, (3, 1)), .014, .012, 'ouro_velho', uv=1.0, line=.6).rigid('chest'))
     return P + H.group('paladino', *out)
+
+
+def greave(B, s, mat):
+    """Joelheira e chapa da canela."""
+    import heroi; J = B.J; out = []; kn, an, to = J['lowerleg' + s], J['foot' + s], J['toes' + s]; f = unit((to - an) * [1, 0, 1]); sd = np.cross((0, 1, 0), f); ax = unit(an - kn); M = np.stack([sd, -ax, unit(f + ax * -(f @ ax))], 1)
+    for poly, off_, z, th, r in (([(-.048, -.045), (-.054, .015), (-.036, .060), (0, .080), (.036, .060), (.054, .015), (.048, -.045), (0, -.070)], .0, .072, .014, .13), ([(-.034, -.125), (-.044, -.02), (-.047, .095), (0, .115), (.047, .095), (.044, -.02), (.034, -.125), (0, -.140)], .230, .074, .012, .14)):
+        g = heroi.curved(poly, th, r, mat); g.v = g.v @ M.T + kn + ax * off_ + f * z; out.append(fix(g).rigid('lowerleg' + s))
+    return out
 
 
 def open_helm(B, mat, trim):

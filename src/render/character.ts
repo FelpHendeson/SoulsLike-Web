@@ -223,7 +223,7 @@ export function makeHero(worn: Worn, family: string | null, look: { skin: number
   const { classId } = worn, b = BODY[classId ?? 'none']!, look3d = old ? null : [worn, { ...worn, stage: Math.min(2, worn.stage ?? 1) }, { ...worn, stage: 1 }, { ...worn, armor: 'arm_trapos', stage: 1 }].map(dress).find((d) => isLoaded(d.model))!, model = look3d?.model ?? b.model;
   const c = new Character(model, 1, { skin: SKINS[look.skin]!, hair: HAIRS[look.hair]!, cloth: CLOTHS[look.cloth]! }, b.hide, true, settings.value.coverFace ? look3d?.pieces : bareHead(look3d?.pieces ?? []));
   const art = isSculpted(model) && family ? ART_HANDS[family] : undefined;
-  if (art) { c.hold('r', art.r); c.hold('l', art.l ?? null); }
+  if (art) { c.hold('r', art.r); c.hold('l', (art.l && look3d?.shield) ?? art.l ?? null); }
   else if (family === 'espada' && isSculpted(model)) c.hold('r', worn.weapon === 'esp_vidro' ? 'arma_vidro' : (worn.plus ?? 0) >= 4 ? 'arma_recruta' : 'arma_simples');
   else if (family) { const h = HANDS[family]!; c.hold('r', h.r, h.scale ?? 1, classId === 'lamina' ? '#bfeaff' : undefined); c.hold('l', h.l ?? null, h.scale ?? 1); }
   if (c.life) c.carry(!!family && family !== 'espada' && family !== 'cajado' && family !== 'foice', art?.load);

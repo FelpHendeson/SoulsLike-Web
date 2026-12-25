@@ -8,7 +8,7 @@ import { type Cast, type Setup, Studio, type Take, TAKES, troupe } from '../rend
 import { screen } from './state';
 import { Button, num, Window } from './widgets';
 
-const CASTS: [Cast, string][] = [['heroi', 'Herói'], ['evolucao', 'Evolução'], ['classes', 'Classes I'], ['segundo', 'Classes II'], ['cravo', 'Cravo'], ['colono', 'Colono'], ['besteiro', 'Besteiro'], ['guarda', 'Guarda'], ['moradores', 'Moradores'], ['duelo', 'Duelo']];
+const CASTS: [Cast, string][] = [['heroi', 'Herói'], ['evolucao', 'Evolução'], ['classes', 'Classes I'], ['segundo', 'Classes II'], ['terceiro', 'Classes III'], ['cravo', 'Cravo'], ['colono', 'Colono'], ['besteiro', 'Besteiro'], ['guarda', 'Guarda'], ['moradores', 'Moradores'], ['duelo', 'Duelo']];
 const START: Setup = { cast: 'heroi', wear: 0, take: 'parado', compare: false, soft: false, masked: true, camera: 'estudio', light: false, look: { skin: 2, hair: 0, cloth: 0 } };
 
 /** Tela de avaliação dos modelos: visual novo e antigo lado a lado. */
@@ -27,7 +27,7 @@ export function StudioView() {
   const spin = (e: PointerEvent) => { const d = drag.current; if (d?.id !== e.pointerId) return; studio.current!.turn((e.clientX - d.x) * 0.01); d.x = e.clientX; };
   const drop = () => { drag.current = null; };
   const takes = s.cast === 'duelo' ? [] : TAKES[troupe(s.cast)];
-  const comparable = !['evolucao', 'classes', 'segundo', 'duelo'].includes(s.cast);
+  const comparable = !['evolucao', 'classes', 'segundo', 'terceiro', 'duelo'].includes(s.cast);
   function Seg<T extends string | number>(p: { label: string; items: readonly (readonly [T, string])[]; value: T; pick: (v: T) => void }) { return <div class="pick"><h3>{p.label}</h3><div class="chips">{p.items.map(([v, n]) => <button type="button" key={v} aria-pressed={v === p.value} onClick={() => p.pick(v)}>{n}</button>)}</div></div>; }
   const Colors = ({ k, label, colors }: { k: keyof Setup['look']; label: string; colors: string[] }) => <fieldset><legend>{label}</legend>{colors.map((c, i) => <button type="button" key={c} class="swatch" aria-label={`${label} ${i + 1}`} aria-pressed={s.look[k] === i} style={{ background: c }} onClick={() => set({ ...s, look: { ...s.look, [k]: i } })} />)}</fieldset>;
   return (
