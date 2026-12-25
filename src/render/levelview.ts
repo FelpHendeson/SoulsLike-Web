@@ -1,10 +1,10 @@
-import { BufferAttribute, type BufferGeometry, Color, ConeGeometry, DoubleSide, Euler, Group, Matrix4, Mesh, PlaneGeometry, Quaternion, ShaderMaterial, type Scene, Sprite, SpriteMaterial, AdditiveBlending, Vector3 } from 'three';
+import { BufferAttribute, type BufferGeometry, Color, ConeGeometry, DoubleSide, Euler, Group, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, Quaternion, ShaderMaterial, type Scene, Sprite, SpriteMaterial, AdditiveBlending, Vector3 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { World } from '../sim/world';
 import { floorAt, type Level, type Room, TILE, WALL_HEIGHT, roomAt } from '../sim/level';
 import { hash, Rng } from '../sim/math';
 import { dungeonMap, pieces } from './assets';
-import { dungeonMaterial, flameTexture, fogWallMaterial } from './materials';
+import { dungeonMaterial, flameTexture, fogWallMaterial, glowTexture } from './materials';
 import { glow, makeElevator, makeGate, makeItem, makeMeada, makeRoca, makeWheel } from './procedural';
 
 export interface Theme { fog: string; density: number; tint: string; sky: string; ground: string; skyPower: number; sun: string; sunPower: number; torch: string }
@@ -20,6 +20,9 @@ interface Torch { x: number; y: number; z: number; rooms: string[]; flame: Sprit
 export class LevelView {
   readonly group = new Group();
   readonly torches: Torch[] = [];
+  /** Fornalhas sob as grades da arena: iluminam por baixo e soltam brasa. */
+  readonly pits: { x: number; y: number; z: number }[] = [];
+  private pitGlow: Mesh | null = null;
   private chunks: Chunk[] = [];
   private props = new Map<string, Mesh>();
   private gates = new Map<string, { obj: Group | Mesh; rooms: string[]; open: number }>();
@@ -49,6 +52,11 @@ export class LevelView {
     };
     for (const id in level.rooms) this.floor(level.rooms[id]!, add);
     this.walls(add);
+    if (this.pits.length) {
+      const g = mergeGeometries(this.pits.map((p) => new PlaneGeometry(3.3, 3.3).rotateX(-Math.PI / 2).translate(p.x, p.y + 0.07, p.z)))!;
+      this.pitGlow = new Mesh(g, new MeshBasicMaterial({ map: glowTexture, color: '#ff6a24', transparent: true, depthWrite: false, blending: AdditiveBlending }));
+      this.group.add(this.pitGlow);
+    }
     for (const [key, list] of parts) {
       const g = mergeGeometries(list)!;
       const rooms = key.split('+');
@@ -97,6 +105,7 @@ export class LevelView {
     for (let x = r.x0; x < r.x1; x += TILE) for (let z = r.z0; z < r.z1; z += TILE) {
       const v = rng.next();
       const piece = dirt ? (v < 0.3 ? 'floor_dirt_large_rocky' : 'floor_dirt_large') : v < 0.1 ? 'floor_tile_big_grate' : v < 0.2 && r.id !== 'P12' ? 'floor_dirt_large' : 'floor_tile_large';
+      if (r.id === 'P12' && piece === 'floor_tile_big_grate') this.pits.push({ x: x + 2, y: r.y, z: z + 2 });
       add([r.id], piece, x + 2, r.y, z + 2, Math.floor(rng.next() * 4) * (Math.PI / 2));
     }
   }
@@ -141,6 +150,7 @@ export class LevelView {
   /** Luz quente das tochas e escuridão nos cantos, por vértice. Só conta tocha da própria sala. */
   private bakeLight(g: BufferGeometry, theme: Theme, rooms: string[]) {
     const p = g.getAttribute('position'), n = g.getAttribute('normal'), out = new Float32Array(p.count * 3);
+    const fire = new Color('#ff5a1e'), pits = rooms.includes('P12') ? this.pits : [];
     const warm = new Color(theme.torch), cold = new Color('#5f9bd6');
     const lights = this.torches.filter((t) => t.rooms.some((r) => rooms.includes(r) || this.level.doors.some((d) => (d.a === r && rooms.includes(d.b)) || (d.b === r && rooms.includes(d.a)))));
     for (let i = 0; i < p.count; i++) {
@@ -154,6 +164,7 @@ export class LevelView {
         const c = t.flame.userData.cold ? cold : warm;
         r += c.r * k; gg += c.g * k; b += c.b * k;
       }
+      for (const t of pits) { const d2 = (t.x - x) ** 2 + (t.z - z) ** 2 + (t.y + 0.7 - y) ** 2; if (d2 > 42) continue; const k = (Math.max(0.35, n.getY(i)) * 1.5) / (0.6 + d2 * 0.42) * (1 - d2 / 42); r += fire.r * k; gg += fire.g * k; b += fire.b * k; }
       out[i * 3] = r; out[i * 3 + 1] = gg; out[i * 3 + 2] = b;
     }
     g.setAttribute('aBaked', new BufferAttribute(out, 3));
@@ -261,6 +272,7 @@ export class LevelView {
   refresh() { this.vis = ''; this.sight.clear(); this.setRoom(this.world.room.id); }
 
   update(dt: number, time: number, eye: { x: number; z: number }) {
+    if (this.pitGlow) { this.pitGlow.visible = this.visible.has('P12'); (this.pitGlow.material as MeshBasicMaterial).opacity = 0.62 + 0.14 * Math.sin(time * 1.9) + 0.06 * Math.sin(time * 7.3); }
     const w = this.world, s = w.save.world;
     this.setRoom(w.room.id, roomAt(this.level, eye.x, eye.z)?.id);
     for (const t of this.torches) if (t.flame.visible) { const f = 1 + Math.sin(time * 11 + t.x * 3) * 0.07 + Math.sin(time * 17 + t.z) * 0.06; t.flame.scale.set(0.55 * (2 - f), 0.85 * f, 1); }

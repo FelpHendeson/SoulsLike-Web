@@ -9,8 +9,8 @@ const FPS = 30, SIDES = ['l', 'r'] as const;
 /** Passada horizontal em relação ao clipe original. Perna adulta daria 2,3; assim o passo fica natural na velocidade do jogo. */
 export const STRIDE = 1.7;
 
-/** Ossos sem animação própria: pálpebras, cabelo, abas, chaves e correntes. Quem move é `life.ts`. */
-export const SWAY = /^(palpebra|mecha|aba|chaves|pingo)/;
+/** Ossos sem animação própria: pálpebras, cabelo, abas, chaves, correntes e cachecol. Quem move é `life.ts`. */
+export const SWAY = /^(palpebra|mecha|aba|chaves|pingo|lenco)/;
 
 interface Bone { name: string; parent: number; pos: Vector3; rot: Quaternion }
 export interface Skeletal { bones: Bone[]; at: Record<string, number>; rest: Vector3[] }

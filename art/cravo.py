@@ -23,7 +23,7 @@ def build(rng):
     B.v = B.v + np.array([0, -.012, .032]) * smooth(1.36, 1.56, B.v[:, 1])[:, None] * (1 - np.clip(B.W[:, [BI['lowerarm.l'], BI['lowerarm.r'], BI['hand.l'], BI['hand.r']]].sum(1), 0, 1))[:, None]
     for S in ('.R', '.L'): B.grip(S, .029)  # o cabo mais a luva
     B.make_joints(); J = B.J; X = np.array; P = []; full = Skin.of(body_part(B, 'body', 'pele'))
-    face_landmarks(B, dict(iris=.0062, irisc='#6b5a45', look=0, irisy=-.0008, b0=.010, b1=.050, brow_up=.0165, arch=.002, tilt=.0075, browt=.0050, browc=pintura.hx('#241c22'), hollow=.95, stubble=.55, scars=[(-.045, .030, -.020, -.040, .0022), (.030, -.030, .055, -.052, .0020), (-.005, .055, .022, .032, .0018), (-.012, -.012, .014, -.020, .0016)]))
+    pintura.BRASAS.clear(); face_landmarks(B, dict(ember=True, iris=.0070, irisc='#ff8a3a', look=0, irisy=-.0008, b0=.010, b1=.050, brow_up=.0165, arch=.002, tilt=.0075, browt=.0050, browc=pintura.hx('#241c22'), hollow=.95, stubble=.55, scars=[(-.045, .030, -.020, -.040, .0022), (.030, -.030, .055, -.052, .0020), (-.005, .055, .022, .032, .0018), (-.012, -.012, .014, -.020, .0016)]))
     el = {s: J['lowerarm' + s] for s in ('.l', '.r')}; ud = {s: unit(J['lowerarm' + s] - J['upperarm' + s]) for s in el}; ld = {s: unit(J['wrist' + s] - J['lowerarm' + s]) for s in el}; ll = np.linalg.norm(J['wrist.l'] - el['.l']); ul = np.linalg.norm(el['.l'] - J['upperarm.l']); neck = J['head']; wy = J['spine'][1] - .005
     pintura.FACE['cuts'] = [(J['upperarm' + s] + ud[s] * ul * a + X([0, .05, z]), J['upperarm' + s] + ud[s] * ul * b + X([0, .02, .07]), .0035) for s in el for a, b, z in ((.62, .72, .02), (.76, .88, .0), (.9, 1.02, .02))]
     arm = lambda W, s: sum(W[BI[b]] for b in ARM(s))
@@ -78,6 +78,7 @@ def build(rng):
             t = np.linspace(0, 5, 13); q = np.stack([np.interp(t, range(6), path[:, i]) for i in range(3)], 1); pp, oo = project(ch, q, .005); pp[1:-1] = (pp[:-2] + pp[1:-1] * 2 + pp[2:]) / 4; oo = unit(X([oo[max(0, i - 2):i + 3].mean(0) for i in range(len(oo))])); st = strap(pp, oo, .046, .010, 'couro_cravo'); st.W = ch.weights(st.v); st.W[:, BI['chest']] += st.W[:, [BI['upperarm.l'], BI['upperarm.r']]].sum(1); st.W[:, [BI['upperarm.l'], BI['upperarm.r']]] = 0; P.append(st)
             if z == 1: P.append(buckle(pp[7] + oo[7] * .013, oo[7], unit(pp[6] - pp[8]), .054, .046, 'ferro_cravo', t=.006).rigid('chest'))
     for s in el: P += shoulder(B, s, s == '.r')
+    P += spikes(B, chest_skin := Skin.of(jer, bib), ld, ll, full)
     # Gola de couro alta, com fivela e argola.
     nc = X([0, neck[1] - .045, neck[2] - .012]); n = 22; rr = []
     for h, r in ((-.055, .165), (-.02, .128), (.045, .112), (.052, .116), (.052, .124), (.043, .122), (-.018, .140), (-.058, .178)): rr.append(X([nc + X([math.cos(x) * r * 1.02, h + .022 * -math.sin(x) * (1 if h > 0 else 1.6), math.sin(x) * r]) for x in np.linspace(0, 2 * np.pi, n, endpoint=False)]))
@@ -97,6 +98,8 @@ def build(rng):
             P.append(chain(path, 'ferro_cravo', R=.0185, r=.0072, long=.012, seg=6, sec=3).rigid('lowerarm' + s)); e = path[0]; P.append(chain([e, e + X([-.012, -.07, .01]), e + X([-.008, -.15, 0])], 'ferro_cravo', R=.0185, r=.0072, long=.012, seg=6, sec=3).rigid('pingor')); J['pingor'] = e
     P += hair(B, rng, 'longo', n_scale=.85); B.blink(P)
     P += mask(B)
+    # Pedra em brasa na fivela.
+    P += [q.rigid('hips') for q in gem(fr + X([0, 0, .026]), (0, 0, 1), (0, 1, 0), .034, 'ferro_cravo')]; pintura.BRASAS.append((fr, .10))
     return B, P
 
 
@@ -143,6 +146,24 @@ def shoulder(B, s, big):
     return out
 
 
+def spikes(B, skin, ld, ll, full):
+    """Os cravos que dão nome a ele: fincados nos ombros, nas costas e no braço da corrente, ainda em brasa."""
+    out = []; X = np.array; brasa = pintura.BRASAS
+    def put(p, d, L, r, W, **kw):
+        q = nail(p, d, L, r, **kw); q.W = np.zeros((len(q.v), len(BONES)))
+        for b, w in W.items(): q.W[:, BI[b]] = w
+        out.append(q); brasa.append((np.asarray(p, float), .11 if L > .2 else .08))
+    for s, rows in (('.r', ((-.02, -.55, .30, .021), (.035, .10, .34, .024), (.02, .75, .24, .019), (.095, -.25, .22, .018), (.09, .50, .19, .017))), ('.l', ((.0, -.35, .24, .019), (.045, .35, .20, .018)))):
+        sh = B.J['upperarm' + s]; sg = 1 if s == '.l' else -1; ax = unit(B.J['lowerarm' + s] - sh); up = unit(X([sg * .5, 1, -.05])); up = unit(up - ax * (up @ ax) * .6); side = unit(np.cross(ax, up)); R = .150 if s == '.r' else .132
+        for t, a, L, r in rows:
+            o = up * math.cos(a) + side * math.sin(a); put(sh + ax * t + o * R * .93, unit(o + ax * (.25 + t * 2) + X([0, .18, 0])), L, r, {'upperarm' + s: .5, 'chest': .5})
+    for x, y, L, r, dx in ((-.055, 1.50, .27, .022, -.35), (.06, 1.45, .31, .023, .30), (-.03, 1.36, .33, .024, -.12), (.07, 1.28, .25, .021, .40), (-.075, 1.24, .22, .019, -.45)):
+        h = skin.ray(X([x, y, -.6]), X([0, 0, 1.0])); put(h, X([dx, .62, -1.0]), L, r, {'chest': 1.0})
+    s = '.r'; back = unit(np.cross(ld[s], np.cross((0, 1, 0), ld[s])))
+    for t in (.10, .30): put(B.J['lowerarm' + s] + ld[s] * ll * t + back * .055, unit(back + ld[s] * -.35), .15, .014, {'lowerarm' + s: 1.0})
+    return out
+
+
 def mask(B):
     """Máscara de ferro: alongada, torta, com uma fenda vertical. Fica em peças marcadas para o jogo esconder na fase 2."""
     F = pintura.FACE; h = F['h'] / .235; ey, ez = F['eye'][1], F['eye'][2]; X = np.array; out = []
@@ -168,7 +189,7 @@ def mask(B):
     sk = Skin(np.concatenate(outer), [[i * N + j, i * N + j + 1, (i + 1) * N + j + 1, (i + 1) * N + j] for i in range(len(prof) - 1) for j in range(N - 1)])
     # Reforços: aro da fenda, testeira e placa pregada só de um lado.
     for sg in (1, -1):
-        q = X([sk_ray(sk, sg * .021 * h, y, c) for y in np.linspace(outer[1][5][1] + .004, outer[7][5][1] - .006, 8)]); out.append(strap(q + X([0, 0, .001]), np.tile(X([sg * .35, 0, 1.0]), (8, 1)), .013 * h, .007, 'ferro', uv=1.4, line=.4))
+        q = X([sk_ray(sk, sg * .021 * h, y, c) for y in np.linspace(outer[1][5][1] + .004, outer[7][5][1] - .006, 8)]); out.append(strap(q + X([0, 0, .001]), np.tile(X([sg * .35, 0, 1.0]), (8, 1)), .013 * h, .007, 'ferro_cravo', uv=1.4, line=.4))
     pp = X([sk_dir(sk, a, ey + .062 * h + .010 * math.sin(a), c) for a in np.linspace(-1.5, 1.5, 13)]); out.append(strap(pp, (pp - c) * [1, 0, 1], .024 * h, .007, 'ferro', uv=1.4, line=.5))
     pp = X([sk_dir(sk, a, ey - .072 * h + .012 * a, c) for a in np.linspace(.22, 1.5, 8)]); out.append(strap(pp, (pp - c) * [1, 0, 1], (.040 * h), .008, 'ferro_cravo', uv=1.4, line=.5))
     for a, dy in [(x, .062) for x in (-1.3, -.8, -.35, .35, .8, 1.3)] + [(.4, -.070), (.85, -.066), (1.3, -.060), (-.55, -.05), (-.9, -.02), (-1.1, .03)]: p = sk_dir(sk, a, ey + dy * h, c); o = unit((p - c) * [1, 0, 1]); out.append(dome(p + o * .006, o, .0065, .006, 'ferro'))
@@ -176,6 +197,11 @@ def mask(B):
         hd = Skin.of(body_part(B, 'body', 'pele')); q = [];
         for a in np.linspace(1.5, 2 * np.pi - 1.5, 13): o = X([math.sin(a), 0, math.cos(a)]); hh = hd.ray(c + X([0, ey + dy * h, 0]) + o * .4, -o, .4); q.append((hh if hh is not None else c + o * .09) + o * (.030 if dy > 0 else .018) * h)
         q = X(q); out.append(strap(q, (q - c) * [1, 0, 1], .022 * h, .006, 'couro_cravo', uv=.8, line=.5))
+    # Coroa de pontas em brasa e o clarão atrás da fenda.
+    for j, L in ((1, .11), (3, .15), (5, .235), (8, .15), (10, .11)):
+        a = 0.0 if j == 5 else ang[j]; p = outer[1][j] if j != 5 else (outer[1][5] + outer[1][6]) / 2; out.append(nail(p + X([0, .004, -.012]), X([math.sin(a) * .55, 1.0, .10 * math.cos(a)]), L * h, .0165 * h if j == 5 else .0135 * h, tip=True))
+        pintura.BRASAS.append((p, .035))
+    q = X([(outer[i][5] + outer[i][6]) / 2 - X([0, 0, .020]) for i in range(1, 8)])[::-1]; q[:, 0] = 0; q[:, 1] += np.linspace(.004, -.004, 7); out.append(strap(q, np.tile(X([0, 0, 1.0]), (7, 1)), .034 * h, .004, 'gema', line=0))
     for q in out: q.rigid('head'); q.tag = 'mascara'
     return out
 def sk_dir(sk, a, y, c): o = np.array([math.sin(a), 0, math.cos(a)]); p = np.array([c[0], y, c[2]]); h = sk.ray(p + o * .4, -o, .45); return h if h is not None else p + o * .1

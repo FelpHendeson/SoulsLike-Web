@@ -52,7 +52,7 @@ def emblem(P):
     for k in range(8): t = k * np.pi / 4 + .2; d = np.abs(x * np.sin(t) - y * np.cos(t)); g = np.maximum(g, band(d, 0, .0026) * (r > .078) * (r < .096) * ((x * np.cos(t) + y * np.sin(t)) > 0))
     return g * (P[:, 2] < 0)
 
-GOLD, GOLDL = hx('#B29557'), hx('#DFC37C')
+GOLD, GOLDL = hx('#D9A83E'), hx('#FFE08A')
 def jacket(x):
     P = x['P']; n = len(P); c = lay(n, NEUTRAL) * planes(x, amt=.15, seed=2)[:, None] * (.95 + .1 * noise(P, 140, 1))[:, None]; g = np.zeros(n)
     if x['part'].tag == 'espadachim':
@@ -66,7 +66,7 @@ def jacket(x):
         X, Y = P[:, 0] + .05, P[:, 1] - 1.22; inb = (np.abs(X + Y * .2) < .05) & (np.abs(Y - X * .15) < .042) & (P[:, 2] < 0); c = mix(c, lay(n, hx('#a08e78')) * planes(x, amt=.1, seed=7)[:, None], inb * .85)
         ed = (np.maximum(np.abs(X + Y * .2) / .05, np.abs(Y - X * .15) / .042)); st = (np.abs(ed - 1.0) < .09) & (P[:, 2] < 0) & (np.sin((X + Y) * 520) > -.1); c = mix(c, lay(n, hx('#e0d2b4')), st * .8)
     c = mix(c, c * .68, (1 - smooth(.0, .035, x['e'])) * smooth(.35, .7, fbm(P, 30, 4)) * .7)
-    c = light(c, x, top=.24); return mix(c, lay(n, GOLD) * (.72 + .5 * smooth(.2, .9, x['ao']))[:, None], g), 1 - g
+    c = light(c, x, top=.24); lit = np.maximum(emblem(P) * .85, band(x['e'], .013, .0042) * .42) if x['part'].tag == 'espadachim' else np.zeros(n); return mix(c, lay(n, GOLD) * (.72 + .5 * smooth(.2, .9, x['ao']))[:, None], g), 1 - g, lit
 
 def skirt(x):
     P = x['P']; n = len(P); c = lay(n, NEUTRAL) * planes(x, f=(24, 1.3, 24), amt=.20, seed=3)[:, None] * (.95 + .1 * noise(P, 140, 1))[:, None]
@@ -82,14 +82,15 @@ def leather(base='#5f3d2c', stitch=True, edge='#a87850'):
         return light(c, x, top=.3, edge=.75)
     return f
 
-def metal(base='#7d8794', rust=.25, hi='#d9e2ee', rustc='#7a4a30'):
+def metal(base='#7d8794', rust=.25, hi='#d9e2ee', rustc='#7a4a30', edge=.45):
     def f(x):
         P, N = x['P'], x['N']; n = len(P); c = lay(n, hx(base))
         # Reflexo pintado em faixas, como chapa polida à mão.
         s = N[:, 1] * .8 + N[:, 0] * .25 + N[:, 2] * .25 + (fbm(P, 9, 2) - .5) * .5; c = c * (.60 + .5 * smooth(-.5, .55, s))[:, None]; c = mix(c, lay(n, hx(hi)), smooth(.62, .70, s) * .55); c = mix(c, c * .62 + SHADE * .10, 1 - smooth(-.45, -.35, s))
         q = P @ np.array([[.3, .9, .1], [.7, -.3, .5], [-.5, .3, .8]]); scr = (noise(q * [260, 18, 260], 1, 4) > .86) * (noise(P, 16, 5) > .5); c = mix(c, c * 1.35 + .06, scr * .6)
+        c = mix(c, lay(n, hx(hi)), smooth(.16, .34, x['c']) * edge)  # quina batida, quase branca
         r = smooth(.5 - rust * .35, .62 - rust * .3, fbm(P, 20, 11) * .8 + (1 - x['ao']) * .35 - .02) * min(1, rust * 1.9); c = mix(c, lay(n, hx(rustc)) * (.65 + .6 * noise(P, 70, 3))[:, None], r)
-        return light(c, x, top=.12, edge=1.0)
+        return light(c, x, top=.12, edge=.55 if edge < .4 else 1.0)
     return f
 
 def wood(x):
@@ -127,11 +128,12 @@ def skin(x):
         t = np.clip(((P - p0) @ (p1 - p0)) / ((p1 - p0) @ (p1 - p0)), 0, 1); d = np.linalg.norm(P - p0 - t[:, None] * (p1 - p0), axis=1); c = mix(c, c * [.74, .52, .52], (d < w * (1 - (2 * t - 1) ** 4)) * .75)
     c = mix(c, c * 1.07, smooth(.10, .3, x['c']) * .5); return mix(c, c * [.60, .50, .56], smooth(.10, .35, -x['c']) * .45), tint
 
+def F_ember(): return 1.0 if FACE.get('ember') else 0.0
 def eye(x):
     P = x['P']; n = len(P); s = np.sign(P[:, 0]); e = np.stack([FACE['eye'][0] * s, np.full(n, FACE['eye'][1]), np.full(n, FACE['eye'][2])], 1); d = P - e; h = FACE['h'] / .235
     r = np.hypot(d[:, 0] - FACE['look'] * 0, d[:, 1] - FACE.get('irisy', 0)) / (FACE['iris'] * h); c = lay(n, hx('#dcd6da')); c = c * (1 - .45 * smooth(.0, .009, d[:, 1]))[:, None]
     ir = hx(FACE['irisc']); c = mix(c, lay(n, ir * .28), 1 - smooth(.94, 1.04, r)); c = mix(c, lay(n, ir) * (1.15 - .9 * smooth(-.006, .006, d[:, 1]))[:, None], 1 - smooth(.74, .84, r)); c = mix(c, lay(n, hx('#0c0912')), 1 - smooth(.36, .44, r))
-    g = np.hypot(d[:, 0] + .0022 * h, d[:, 1] - .0026 * h) / (.0016 * h); return mix(c, lay(n, hx('#ffffff')), 1 - smooth(.8, 1.2, g))
+    g = np.hypot(d[:, 0] + .0022 * h, d[:, 1] - .0026 * h) / (.0016 * h); c = mix(c, lay(n, hx('#ffffff')), 1 - smooth(.8, 1.2, g)); return c, 1.0, (1 - smooth(.86, 1.04, r)) * smooth(.30, .44, r) * F_ember()
 
 def hair(x):
     n = len(x['P']); a, b = x['a'], x['b']; c = lay(n, np.array([.62, .62, .62])); c = c * (.72 + .4 * smooth(.05, .8, a))[:, None]
@@ -157,3 +159,31 @@ def manto(x):
         w = float(x['part'].tag[6:] or .09); u = x['a'] - w; pale = np.maximum(band(u, -.024, .013, .12), band(u, .024, .013, .12)) * smooth(.22, .34, fbm(P, 26, 5)); c = mix(c, lay(n, hx('#a39179')) * (.8 + .3 * noise(P, 50, 2))[:, None], pale * .9)
     c = mix(c, lay(n, hx('#6d4634')), (1 - smooth(.0, .16, x['e'])) * smooth(.50, .66, fbm(P, 15, 4)) * .42); c = c * (1 - .2 * smooth(.3, 1.0, x['b']))[:, None]; return light(c, x, top=.12)
 PAINT['manto'] = manto
+
+# --- Brasa: o que brilha sozinho ---
+BRASAS = []  # (ponto, raio) de cada cravo; as rachaduras saem daqui
+def ember(x, near=1.0):
+    P = x['P']; h = np.zeros(len(P))
+    for p, r in BRASAS: h = np.maximum(h, np.exp(-(np.linalg.norm(P - p, axis=1) / r) ** 2))
+    w = P + (np.stack([noise(P, 24, k) for k in (31, 32, 33)], 1) - .5) * .035; a = np.abs(noise(w, 21, 34) - .5); b = np.abs(noise(w, 43, 35) - .5)
+    line = np.maximum(1 - smooth(.008, .036, a), (1 - smooth(.012, .06, b)) * .8 * (h > .55)); return np.clip(line * smooth(.16, .55, h) * near + smooth(.93, 1, h) * .8, 0, 1)
+def cracked(paint):
+    """Rachaduras acesas em volta dos cravos, com a borda queimada."""
+    def f(x):
+        c = paint(x); g = ember(x); c = mix(c, c * .35, np.clip(g * 3, 0, 1)); return mix(c, lay(len(c), hx('#ff7a2f')), g), 1.0, g
+    return f
+def burnt(x):
+    """Pano com a barra em brasa."""
+    c = manto(x); P = x['P']; n = len(P); k = fbm(P, 24, 21); hot = (1 - smooth(.002, .007 + .010 * k, x['e'])) * smooth(.52, .60, k); c = mix(c, c * .22, (1 - smooth(.01, .10, x['e'])) * smooth(.40, .60, k)); return mix(c, lay(n, hx('#ff7a2f')), hot), 1.0, hot
+def glowing(x): n = len(x['P']); k = .40 + .5 * smooth(-.2, .7, x['N'][:, 1] + x['N'][:, 0] * .5); return lay(n, hx('#ffb45a')) * k[:, None], 1.0, k
+def nailed(x):
+    c = metal('#3d3846', rust=.10, hi='#8d86a0', rustc='#5a3428', edge=.30)(x); g = np.clip(smooth(.34, .98, x['a'] + (noise(x['P'], 60, 3) - .5) * .5), 0, 1); return mix(c, lay(len(c), hx('#ff7a2f')), g), 1.0, g
+def hot_blade(x):
+    """Machado: rachaduras no corpo e gume em brasa."""
+    c = metal('#37333f', rust=.10, hi='#8f889e', rustc='#5f382b', edge=.35)(x); P = x['P']; r = np.hypot(P[:, 0] + .04, (P[:, 1] - .86) * .72); g = np.maximum(ember(x), smooth(.318, .352, r + (noise(P, 34, 6) - .5) * .05) * (P[:, 0] < -.18)); c = mix(c, c * .4, np.clip(g * 2.5, 0, 1)); return mix(c, lay(len(c), hx('#ff7a2f')), g), 1.0, g
+def rune_blade(x):
+    """Espada: letras de luz dentro do canal."""
+    c = metal('#52627c', rust=.04, hi='#c9d8ee', edge=.7)(x); P = x['P']; u = (P[:, 1] - .16) / .062; k = np.floor(u); t = u - k; rnd = noise(np.stack([k, k * 0, k * 0], 1), 1, 40); X = np.abs(P[:, 0]) * .72; on = (P[:, 1] > .16) & (P[:, 1] < .80)
+    g = on * np.maximum(band(P[:, 0], 0, .0034) * (t < .80), np.maximum(band(t, .22 + .2 * rnd, .055), band(t, .62, .05) * (rnd > .45)) * (X < .0072)); return mix(c, lay(len(c), hx('#ffd36a')), g), 1.0, g
+PAINT.update(ferro_cravo=cracked(metal('#3f3b4a', rust=.18, hi='#9d97ae', rustc='#5f382b', edge=.38)), couro_cravo=cracked(PAINT['couro_cravo']), manto=burnt, gema=glowing, prego=nailed, ferro_brasa=hot_blade, lamina=rune_blade,
+             cachecol=cloth('#861722', amt=.42, wear=.35, hemc='#f0b34a', hemw=.006, seed=12), latao=metal('#a06f1c', rust=.05, hi='#e8b23c', rustc='#6a4a20', edge=.30))

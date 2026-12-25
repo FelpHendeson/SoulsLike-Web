@@ -308,6 +308,25 @@ def box(c, axes, size, mat, bevel=.003, **kw):
     v, f = from_bmesh(bm); return fix(Part(v @ np.asarray(axes) + np.asarray(c), f, mat, **kw))
 
 
+def square(c, s, u, r, k=.72):
+    """Seção quadrada com os cantos chanfrados."""
+    p = [(1, k), (k, 1), (-k, 1), (-1, k), (-1, -k), (-k, -1), (k, -1), (1, -k)]; return np.array([np.asarray(c) + (np.asarray(s) * x + np.asarray(u) * y) * r for x, y in p])
+
+
+def nail(p, d, L, r=.018, up=(0, 0, 1), tip=False):
+    """Cravo de ferro batido, de seção quadrada. Entra em brasa na carne; com `tip`, a ponta é que sai, e é ela que brilha."""
+    d = unit(d); s, u, _ = frame(d, up); p = np.asarray(p, float)
+    prof = [(-.10, 1.05, 1), (.0, 1.05, 1), (.35, .85, .8), (.72, .50, .35), (.94, .16, .0), (1.0, .03, .0)] if tip else [(-.12, .60, 1), (.0, .66, 1), (.25, .74, .55), (.70, .92, .0), (.80, 1.0, .0), (.81, 2.15, .0), (.90, 2.35, .0), (1.0, 1.15, .0), (1.04, .25, .0)]
+    q = loft([square(p + d * L * t, s, u, r * k) for t, k, _ in prof], 'prego', flat=True, uv=1.3, line=.8); q.a = np.repeat([g if not tip else max(0.0, t) ** 1.6 for t, _k, g in prof], 8); return q
+
+
+def gem(c, out, up, w, rim='latao'):
+    """Pedra lapidada em losango, com aro."""
+    out = unit(out); up = unit(np.asarray(up, float) - out * (np.asarray(up, float) @ out)); s = np.cross(up, out); c = np.asarray(c, float); R = np.stack([s, up, out], 1)
+    lay = lambda k, z: np.array([c + s * x * w * k * .78 + up * y * w * k + out * z * w for x, y in ((1, 0), (0, 1), (-1, 0), (0, -1))])
+    a = loft([lay(1.5, -.25), lay(1.5, .22), lay(1.18, .42), lay(1.0, .30)], rim, caps=(True, False), flat=True, uv=1.2, line=.6); b = loft([lay(1.02, .25), lay(.62, .72), lay(.05, .80)], 'gema', flat=True, uv=1.6, line=0); return [a, b]
+
+
 def extrude(poly, thick, bevel, mat, **kw):
     """Chapa a partir de um contorno 2D (XY), com chanfro nas duas faces."""
     p = np.asarray(poly, float)

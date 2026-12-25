@@ -60,7 +60,7 @@ def weight_map(name):
 BONES = ['root', 'hips', 'spine', 'chest', 'head'] + [b + s for s in ('.l', '.r') for b in ('upperarm', 'lowerarm', 'wrist', 'hand', 'handslot', 'upperleg', 'lowerleg', 'foot', 'toes')]
 # Ângulo de cada aba em volta da cintura: 0 é a frente, positivo é a esquerda da pessoa.
 SETORES = [30, 90, 150, -150, -90, -30]
-EXTRA = {'palpebral': 'head', 'palpebrar': 'head', 'mechaf': 'head', 'mechat': 'head', 'mechal': 'head', 'mechar': 'head', 'chaves': 'hips', 'pingol': 'lowerarm.l', 'pingor': 'lowerarm.r',
+EXTRA = {'palpebral': 'head', 'palpebrar': 'head', 'mechaf': 'head', 'mechat': 'head', 'mechal': 'head', 'mechar': 'head', 'chaves': 'hips', 'pingol': 'lowerarm.l', 'pingor': 'lowerarm.r', 'lenco0': 'chest', 'lenco1': 'lenco0', 'lenco2': 'lenco1',
          **{f'aba{i}a': 'hips' for i in range(6)}, **{f'aba{i}b': f'aba{i}a' for i in range(6)}}
 CORE = BONES
 BONES = CORE + list(EXTRA)
@@ -222,6 +222,7 @@ class Body:
         for i, g in enumerate(SETORES):
             x = np.radians(g); J[f'aba{i}a'] = np.array([np.sin(x) * .13, hip[1] + .10, z0 + np.cos(x) * .11]); J[f'aba{i}b'] = J[f'aba{i}a'] + np.array([np.sin(x) * .06, -.26, np.cos(x) * .06])
         J['chaves'] = J['hips'].copy(); J['pingol'] = J['wrist.l'].copy(); J['pingor'] = J['wrist.r'].copy()
+        for i in range(3): J[f'lenco{i}'] = J['chest'] + np.array([0, -.2 * i, -.08 * i])
         for b in EXTRA: R[b] = np.eye(3)
         self.R = R
 

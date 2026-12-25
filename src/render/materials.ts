@@ -2,13 +2,13 @@ import { AdditiveBlending, BackSide, CanvasTexture, Color, DoubleSide, type IUni
 import { inkRamp, softRamp, toonRamp } from './assets';
 
 export const INK = '#17131F';
-export interface CharacterUniforms { flash: IUniform<number>; rim: IUniform<Color>; rimPower: IUniform<number>; glow: IUniform<Color>; tint: IUniform<Color>; gray: IUniform<number>; fade: IUniform<number> }
+export interface CharacterUniforms { flash: IUniform<number>; rim: IUniform<Color>; rimPower: IUniform<number>; glow: IUniform<Color>; tint: IUniform<Color>; gray: IUniform<number>; fade: IUniform<number>; heat: IUniform<number> }
 export type CharacterMaterial = MeshToonMaterial & { u: CharacterUniforms };
 
 /** Toon de três faixas com luz de recorte, clarão de impacto, brilho dos olhos e dissolução na morte. */
 export function characterMaterial(map: Texture): CharacterMaterial {
   const m = new MeshToonMaterial({ map, gradientMap: toonRamp, vertexColors: true }) as CharacterMaterial;
-  m.u = { flash: { value: 0 }, rim: { value: new Color('#9fb4ff') }, rimPower: { value: 0.55 }, glow: { value: new Color('#ff7a2f') }, tint: { value: new Color('#ffffff') }, gray: { value: 0 }, fade: { value: 0 } };
+  m.u = { flash: { value: 0 }, rim: { value: new Color('#9fb4ff') }, rimPower: { value: 0.55 }, glow: { value: new Color('#ff7a2f') }, tint: { value: new Color('#ffffff') }, gray: { value: 0 }, fade: { value: 0 }, heat: { value: 1 } };
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, m.u);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aGlow; varying float vGlow; varying vec3 vPos0;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlow = aGlow; vPos0 = position;');
@@ -43,8 +43,8 @@ export function sculptedMaterial(map: Texture): CharacterMaterial {
     base(s, r);
     s.uniforms.finish = finish;
     s.fragmentShader = s.fragmentShader
-      .replace('uniform vec3 rim, glow, tint;', 'uniform vec3 rim, glow, tint; uniform float finish;')
-      .replace('#include <map_fragment>', 'vec4 paint = texture2D(map, vMapUv); diffuseColor.rgb *= paint.rgb; float dye = clamp(paint.a * 2.0 - 1.0, 0.0, 1.0);')
+      .replace('uniform vec3 rim, glow, tint;', 'uniform vec3 rim, glow, tint; uniform float finish, heat;')
+      .replace('#include <map_fragment>', 'vec4 paint = texture2D(map, vMapUv); diffuseColor.rgb *= paint.rgb; float dye = clamp(paint.a * 2.0 - 1.0, 0.0, 1.0), ember = clamp((0.5 - paint.a) * 2.3, 0.0, 1.0);')
       .replace('#include <color_fragment>', 'diffuseColor.rgb *= mix(vec3(1.0), vColor.rgb, dye);')
       .replace('outgoingLight += rim * smoothstep(0.62, 0.7, edge) * rimPower * (0.45 + 0.55 * max(0.0, normalize(vNormal).y));', `
         float lit = dot(outgoingLight, vec3(0.3, 0.6, 0.1)) / max(0.02, dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)));
@@ -54,7 +54,10 @@ export function sculptedMaterial(map: Texture): CharacterMaterial {
         outgoingLight += diffuseColor.rgb * (vec3(0.120, 0.116, 0.138) + shade * vec3(0.21, 0.20, 0.25));
         float band = mix(smoothstep(0.74, 0.80, edge), smoothstep(0.55, 1.0, edge) * 0.7, finish);
         band *= step(-0.05, dot(normalize(vNormal), normalize(vViewPosition))); // o avesso do pano não recebe recorte
-        outgoingLight += rim * band * rimPower * 0.36 * (0.25 + 0.75 * max(0.0, normalize(vNormal).y));`);
+        outgoingLight += rim * band * rimPower * 0.36 * (0.25 + 0.75 * max(0.0, normalize(vNormal).y));
+        // Brasa e runas: brilho próprio em dois tons, como tinta de manhwa. O calor sobe com o golpe.
+        vec3 hot = mix(glow * 1.15, mix(glow, vec3(1.0, 0.86, 0.46), 0.6) * 1.6, smoothstep(0.42, 0.72, ember));
+        outgoingLight = mix(outgoingLight, hot * heat, smoothstep(0.06, 0.34, ember));`);
   };
   m.customProgramCacheKey = () => 'esculpido';
   sculptedAlive.add(m);
@@ -108,6 +111,36 @@ export const flameTexture = canvasTexture(64, 96, (c) => {
   c.fillStyle = g; c.beginPath(); c.moveTo(32, 2); c.bezierCurveTo(44, 34, 58, 46, 56, 68); c.bezierCurveTo(54, 90, 10, 90, 8, 68); c.bezierCurveTo(6, 46, 24, 36, 32, 2); c.fill();
 });
 
+/** Estouro de impacto em nanquim: estrela branca de pontas tortas, com borda preta. */
+export const impactTexture = canvasTexture(256, 256, (c) => {
+  const star = (k: number) => { c.beginPath(); for (let i = 0; i < 26; i++) { const long = i % 2 === 0, r = (long ? 74 + ((i * 53) % 46) : 26 + ((i * 29) % 12)) * k, a = (i / 26) * 6.283 + ((i * 17) % 7) * 0.012; c[i ? 'lineTo' : 'moveTo'](128 + Math.cos(a) * r, 128 + Math.sin(a) * r); } c.closePath(); };
+  c.lineJoin = 'miter'; star(1); c.lineWidth = 9; c.strokeStyle = '#17131F'; c.stroke(); c.fillStyle = '#ffffff'; c.fill();
+});
+/** Labareda de pincel: lâminas finas e tortas de fogo, com borda de nanquim e a raiz desfeita. */
+export const blazeTexture = canvasTexture(192, 256, (c) => {
+  const blades = [[-46, 104, 13, -20], [40, 118, 14, 22], [-22, 168, 17, -16], [20, 196, 18, 18], [-2, 238, 19, -6]] as const; // x, altura, meia largura, curva
+  const layer = (k: number, wide: number, fill: string, line = 0) => {
+    c.beginPath();
+    for (const [x, h, w, bend] of blades) {
+      const X = 96 + x, top = 250 - h * k, m = 250 - h * k * 0.45, r = w * wide;
+      c.moveTo(X + bend, top);
+      c.bezierCurveTo(X + bend * 0.2 + r * 0.3, top + h * k * 0.2, X + r * 1.7 - bend * 0.3, m - 14, X + r, m + 26 * k); c.quadraticCurveTo(X + r * 0.6, 236, X, 250);
+      c.quadraticCurveTo(X - r * 0.9, 232, X - r, m + 18 * k); c.bezierCurveTo(X - r * 1.5 - bend * 0.3, m - 22, X + bend * 0.4 - r * 0.6, top + h * k * 0.3, X + bend, top);
+    }
+    if (line) { c.lineWidth = line; c.lineJoin = 'round'; c.strokeStyle = '#17131F'; c.stroke(); }
+    c.fillStyle = fill; c.fill();
+  };
+  layer(1, 1, '#a3151c', 7); layer(1, 1, '#a3151c'); layer(0.86, 0.72, '#f0521a'); layer(0.62, 0.42, '#ffc24a');
+  c.globalCompositeOperation = 'destination-out'; const g = c.createLinearGradient(0, 214, 0, 254); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,1)'); c.fillStyle = g; c.fillRect(0, 210, 192, 46);
+});
+/** Chão rachado e aceso em volta de um golpe pesado. */
+export const crackTexture = canvasTexture(256, 256, (c) => {
+  let s = 7; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const lines: [number, number][][] = [];
+  for (let i = 0; i < 11; i++) { let a = (i / 11) * 6.283 + rnd() * 0.4, x = 128, y = 128; const l: [number, number][] = [[x, y]], n = 4 + Math.floor(rnd() * 3); for (let k = 0; k < n; k++) { a += (rnd() - 0.5) * 1.1; const d = 14 + rnd() * 12; x += Math.cos(a) * d; y += Math.sin(a) * d; l.push([x, y]); } lines.push(l); }
+  for (const [w, col] of [[13, 'rgba(255,90,20,.35)'], [6.5, '#ff7a22'], [2.6, '#fff0b8']] as const) for (const l of lines) for (let k = 1; k < l.length; k++) { c.strokeStyle = col; c.lineCap = 'round'; c.lineWidth = w * (1 - (k - 1) / l.length); c.beginPath(); c.moveTo(...l[k - 1]!); c.lineTo(...l[k]!); c.stroke(); }
+});
+
 /** Lâmina de luz com cara de pincel: varre o arco e some pela borda de trás. */
 export function slashMaterial() {
   return new ShaderMaterial({
@@ -119,12 +152,15 @@ export function slashMaterial() {
       void main(){
         float behind = sweep - vUv.x;
         if (behind < 0.0) discard;
-        float tail = 1.0 - smoothstep(0.0, 0.75, behind);
-        float fiber = floor(vUv.y * 22.0);
-        float brush = smoothstep(0.0, 0.25, tail - h(fiber) * 0.55 * (1.0 - vUv.y * 0.6));
-        float edge = smoothstep(0.0, 0.5, vUv.y) * (1.0 - smoothstep(0.93, 1.0, vUv.y));
-        float core = smoothstep(0.72, 0.95, vUv.y) * tail;
-        gl_FragColor = vec4(mix(color, vec3(1.0), core * 0.8), edge * tail * brush * alpha);
+        float tail = 1.0 - smoothstep(0.0, 0.85, behind);
+        // Meia-lua: grossa no meio do rastro, some em ponta. As cerdas rasgam só a borda de dentro.
+        float bristle = h(floor(vUv.y * 26.0)) * 0.5 + h(floor(vUv.y * 9.0) + 40.0) * 0.3;
+        float inner = 1.0 - tail * (0.95 - bristle * 0.55);
+        float body = smoothstep(inner, inner + 0.03, vUv.y) * (1.0 - smoothstep(0.975, 1.0, vUv.y));
+        float core = smoothstep(0.88, 0.90, vUv.y + (tail - 1.0) * 0.12) * step(0.25, tail);
+        float mid = smoothstep(0.58, 0.61, vUv.y) * step(0.12, tail);
+        vec3 c = mix(color * 0.42, color, mid); c = mix(c, vec3(1.0), core * 0.8);
+        gl_FragColor = vec4(c, body * alpha * 0.85 * step(0.03, tail));
       }`,
   });
 }

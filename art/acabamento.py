@@ -96,9 +96,10 @@ def finish(parts, name, out, size=1024, samples=24, ao_dist=.16, nodes=None, rig
     for k, p in enumerate(parts):
         m = ow == k
         if m.any():
-            r = PAINT[p.mat](dict(P=pos[m], N=nor[m], a=av[m], b=bv[m], e=ev[m], ao=aov[m], c=cv[m], part=p)); r, tint = r if isinstance(r, tuple) else (r, 1.0)
-            # O alfa diz quanto a cor escolhida pelo jogador tinge o ponto; nunca chega a zero para o WebP não apagar a cor.
-            col[m, :3] = r; col[m, 3] = .5 + .5 * np.asarray(tint)
+            r = PAINT[p.mat](dict(P=pos[m], N=nor[m], a=av[m], b=bv[m], e=ev[m], ao=aov[m], c=cv[m], part=p)); r, tint, glow = (*r, 0.0) if isinstance(r, tuple) and len(r) == 2 else r if isinstance(r, tuple) else (r, 1.0, 0.0)
+            # Alfa de .5 a 1: quanto a cor escolhida pelo jogador tinge o ponto. Abaixo de .5: quanto o ponto brilha sozinho.
+            # Nunca chega a zero, para o WebP não apagar a cor.
+            col[m, :3] = r; glow = np.asarray(glow) * np.ones(m.sum()); col[m, 3] = np.where(glow > .02, .5 - .45 * glow.clip(0, 1), .5 + .5 * np.asarray(tint))
     tex = np.zeros((size, size, 4)); tex[ys, xs] = col.clip(0, 1); have = tid >= 0
     for _ in range(6):
         s_, n_ = np.zeros_like(tex), np.zeros((size, size))

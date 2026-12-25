@@ -1,8 +1,9 @@
-import { AnimationAction, AnimationMixer, Color, Group, LoopOnce, LoopRepeat, Mesh, type Object3D, Quaternion } from 'three';
+import { AnimationAction, AnimationMixer, Color, Group, LoopOnce, LoopRepeat, Mesh, type Object3D, Quaternion, Vector3 } from 'three';
 import { CLOTHS, HAIRS, SKINS } from '../data/look';
 import { clipFor, isSculpted, makeRig, type Model, type Palette, type Rig, weapons } from './assets';
 import { characterMaterial, type CharacterMaterial, inkMaterial, outlineMaterial, sculptedMaterial } from './materials';
 import { Life } from './life';
+import { Trail } from './trail';
 import { STRIDE } from './retarget';
 import { settings } from '../platform/settings';
 import { makeScythe } from './procedural';
@@ -31,6 +32,11 @@ export class Character {
   readonly stride: number;
   /** Só nos modelos novos: respiração, olhar, pano e sobra de movimento. */
   readonly life: Life | null = null;
+  /** Rastro da arma nos golpes, e o quanto a brasa ou as runas estão acesas. */
+  private trail: Trail | null = null;
+  private burn = 0; private pulse = 0;
+  /** Calor de base: 1 é o normal; a fase 2 de Cravo passa disso. */
+  heat = 1;
   private light = false; private masked = true;
 
   constructor(readonly model: Model, readonly scale = 1, palette: Palette = {}, hide?: RegExp, slim = true) {
@@ -43,7 +49,7 @@ export class Character {
     this.stride = isSculpted(model) ? STRIDE / 1.28 : 1;
     if (slim && !isSculpted(model)) this.proportion();
     // Cravo luta no escuro: roupa e machado ganham luz própria para a silhueta não sumir na arena.
-    if (model === 'cravo') this.rig.mat.u.tint.value.setScalar(1.32);
+    if (model === 'cravo') this.rig.mat.u.tint.value.setScalar(1.12);
     if (isSculpted(model)) this.life = new Life(this.root, this.rig.root, this.rig.bones, idlePose(model), scale, model === 'cravo');
     this.play('Idle', 0);
   }
@@ -67,7 +73,7 @@ export class Character {
     if (!geo.getAttribute('aGlow')) fillWeapon(geo);
     const art = !!w?.art, mat = art ? sculptedMaterial(w!.map) : characterMaterial(made ? made.map : w!.map);
     if (isSculpted(this.model) && !art) scale *= 0.82;
-    if (tint) mat.u.tint.value.set(tint); else if (this.model === 'cravo') mat.u.tint.value.setScalar(1.6);
+    if (tint) mat.u.tint.value.set(tint); else if (this.model === 'cravo') mat.u.tint.value.setScalar(1.15);
     const mesh = new Mesh(geo, mat), line = new Mesh(geo, art ? inkMaterial : outlineMaterial);
     mesh.castShadow = true;
     mesh.add(line);
@@ -75,6 +81,7 @@ export class Character {
     if (/shield/.test(name)) mesh.position.set(0, 0.02, 0.16);
     slot.add(mesh);
     this.held.push({ mesh, mat }); this.materials.push(mat);
+    if (art) { const axe = name === 'arma_cravo'; this.trail?.dispose(); this.trail = new Trail(slot, new Vector3(axe ? -0.1 : 0, axe ? 0.62 : 0.3, 0), new Vector3(axe ? -0.36 : 0, axe ? 0.98 : 1.06, 0), axe ? '#ff7a2f' : '#FFC24A'); }
     return mesh;
   }
   private action(name: string): AnimationAction {
@@ -125,14 +132,24 @@ export class Character {
     this.life?.restore();
     this.mixer.update(dt);
     if (this.life) { this.life.dead = /^Death/.test(this.currentName); if (this.flash === 1 && this.lastFlash < 1) this.life.punch(-0.05); this.life.update(dt, /^(Running|Walking)/.test(this.currentName)); }
+    if (this.life) {
+      if (this.trail) { if (!this.trail.mesh.parent) this.root.parent?.add(this.trail.mesh); this.trail.update(dt, this.life.strain > 0.55); }
+      // A brasa respira parada, acende ao armar o golpe e apaga na morte.
+      this.pulse += dt; const want = this.life.dead ? 0.25 : this.heat * (0.95 + 0.13 * Math.sin(this.pulse * 2.6) + 0.6 * Math.abs(this.life.strain));
+      this.burn += (want - this.burn) * (this.burn ? 1 - Math.exp(-dt * 10) : 1);
+      for (const m of this.materials) m.u.heat.value = this.burn;
+    }
     this.lastFlash = this.flash;
     this.flash = Math.max(0, this.flash - dt / 0.09);
-    for (const m of this.materials) m.u.flash.value = this.flash > 0.35 ? 0.85 : this.flash * 0.8;
+    for (const m of this.materials) m.u.flash.value = this.flash > 0.35 ? (this.life ? 0.55 : 0.85) : this.flash * 0.8;
   }
+  /** Cor do que brilha: brasa, runas, emblema e rastro. */
+  setGlow(color: string) { for (const m of this.materials) m.u.glow.value.set(color); this.trail?.color.value.set(color); }
+  get heated() { return this.burn; }
   setRim(color: string | Color, power: number) { for (const m of this.materials) { m.u.rim.value.set(color); m.u.rimPower.value = power; } }
   set fade(v: number) { for (const m of this.materials) m.u.fade.value = v; this.rig.outline.visible = v <= 0; for (const h of this.held) h.mesh.children[0]!.visible = v <= 0; }
   bone(name: string) { return this.rig.bones[name]!; }
-  dispose() { this.mixer.stopAllAction(); this.materials.forEach((m) => m.dispose()); this.root.removeFromParent(); }
+  dispose() { this.mixer.stopAllAction(); this.trail?.dispose(); this.materials.forEach((m) => m.dispose()); this.root.removeFromParent(); }
 }
 /** Rotação dos ossos do tronco no primeiro quadro parado: a referência do exagero. */
 const idles = new Map<Model, Record<string, Quaternion>>();

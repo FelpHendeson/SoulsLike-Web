@@ -274,6 +274,8 @@ def build(outfit, rng):
             q = np.array(path); L = np.linspace(0, len(q) - 1, 15); q = np.stack([np.interp(L, range(len(q)), q[:, k]) for k in range(3)], 1); pp, oo = project(ch, q, .004); pp[1:-1] = (pp[:-2] + pp[1:-1] * 2 + pp[2:]) / 4; oo = unit(np.array([oo[max(0, i - 2):i + 3].mean(0) for i in range(len(oo))])); st = strap(pp, oo, .032, .007, 'couro'); st.W = full.weights(st.v); aw = st.W[:, [BI['upperarm.r'], BI['upperarm.l']]].sum(1); st.W[:, BI['chest']] += aw; st.W[:, [BI['upperarm.r'], BI['upperarm.l']]] = 0; P.append(st)
             if path is fwd: P.append(buckle(pp[7] + oo[7] * .009, oo[7], unit(pp[6] - pp[8]), .036, .036).rigid('chest'))
         P += pauldron(B, '.r', 3, .098, 'aco', 'latao')
+        sh = J['upperarm.r']; o = unit(X([-.62, .78, .12])); P += [set_weights(q, {'upperarm.r': .55, 'chest': .45}) for q in gem(sh + o * .108, o, (0, 0, 1), .021)]
+        P += scarf(B, nc, rng)
     else:
         # Cinto de pano amarrado e tira solta nas costas.
         c0 = X([0, w_y - .020, J['spine'][2] + .012]); b1, bp, bo = belt(torso, c0, unit([-.10, 1, .05]), 28, .058, .012, 'faixa', gap=.003); b1.W = np.zeros((len(b1.v), len(BONES))); b1.W[:, BI['hips']] = 1; b1.e[:] = np.where(np.abs(b1.b) > .95, .01, .2); P.append(b1)
@@ -287,6 +289,40 @@ def build(outfit, rng):
     low = min((m + a * r * math.cos(x) + b * r * math.sin(x) for x in np.linspace(0, 6.28, 24)), key=lambda q: q[1] - q[2] * .2); P.append(chain([low, low + [.004, -.055, .004], low + [.010, -.115, .0]], 'ferro', R=.0125, r=.0048, long=.007).rigid('pingol')); J['pingol'] = low
     P += hair(B, rng); B.blink(P)
     return B, P
+
+
+def set_weights(q, W):
+    q.W = np.zeros((len(q.v), len(BONES)))
+    for b, w in W.items(): q.W[:, BI[b]] = w
+    return q
+
+
+def scarf(B, nc, rng):
+    """Cachecol: volta grossa no pescoço e duas pontas compridas que o vento leva."""
+    X = np.array; n = 26; out = []
+    # Duas voltas achatadas que se cruzam, com dobras no sentido do pano.
+    for y0, r0, tx, tz, ph in ((.012, .118, .10, -.16, 0.0), (.040, .108, -.05, .14, 2.1)):
+        rings = []
+        for k in range(8):
+            t = k / 8 * 2 * np.pi; z = []
+            for i in range(n):
+                x = i / n * 2 * np.pi; fr = smooth(.1, 1, math.sin(x)); fold = 1 + .30 * math.sin(x * 5 + t * 2 + ph) * abs(math.sin(t)) + .12 * math.sin(x * 11 + ph); r, h = .017 * math.cos(t) * fold, .031 * math.sin(t) * (1 + .18 * math.sin(x * 3 + ph))
+                z.append(nc + X([math.cos(x) * (r0 + r), y0 + h - .050 * fr + tx * .1 * math.sin(x) + tz * .14 * math.cos(x), math.sin(x) * (r0 + .008 * fr + r)]))
+            rings.append(X(z))
+        q = loft(rings + rings[:1], 'cachecol', caps=(False, False), uv=1.1); q.e[:] = .2; out.append(q.rigid('chest'))
+    p0 = nc + X([.088, .012, -.100]); d = unit(X([.24, -.86, -.45])); B.J['lenco0'] = p0
+    for i in (1, 2): B.J[f'lenco{i}'] = p0 + d * .22 * i
+    c = p0 + X([0, 0, -.004]); knot = box(c, np.eye(3), (.062, .056, .042), 'cachecol', bevel=.014); knot.e[:] = .2; out.append(knot.rigid('chest'))
+    for sx, L, w0, w1, ph in ((.0, .70, .040, .085, 0.0), (-.045, .50, .034, .066, 2.0)):
+        cut = ragged(rng, 9, .03)
+        def pos(u, v, sx=sx, L=L, w0=w0, w1=w1, ph=ph):
+            w = w0 + (w1 - w0) * v; s = (u - .5) * 2; return p0 + X([sx * (.4 + v), 0, -.010 if sx else .0]) + d * (L * v + (cut(u) if v > .99 else 0)) + X([s * w, 0, .012 * math.sin(u * 7 + v * 5 + ph) - .03 * math.sin(v * 5 + ph) * v])
+        def W(p, u, v, L=L):
+            w = np.zeros(len(BONES)); t = v * L / .22; k = np.array([max(0, 1 - abs(t - .3 - i)) for i in range(3)]); k[2] = max(k[2], smooth(1.3, 2.3, t)); c_ = 1 - smooth(.0, .30, t); k = k / max(1e-6, k.sum()) * (1 - c_); w[BI['chest']] = c_
+            for i in range(3): w[BI[f'lenco{i}']] = k[i]
+            return w
+        out.append(sheet(pos, 7, 10, .007, 'cachecol', W, lambda u: X([0, .4, -1.0]), uv=.9))
+    return out
 
 
 def pauldron(B, s, n, R, mat, trim, wide=1.0, bone=None, lift=.0, sweep=2.5):

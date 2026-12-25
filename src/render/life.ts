@@ -74,7 +74,7 @@ export class Life {
     this.lags = LAGS.filter(([n, , , both]) => bones[n] && (both || !heavy)).map(([n, hz, z]) => new Lag(bones[n]!, heavy ? hz * 0.78 : hz, z));
     for (const l of this.lags) this.raw.set(l.bone, l.bone.quaternion.clone());
     root.updateMatrixWorld(true);
-    for (const n of ['hips', 'head', 'upperlegl', 'upperlegr', 'lowerarml', 'lowerarmr']) if (bones[n]) this.bind.set(bones[n]!, bones[n]!.getWorldQuaternion(new Quaternion()));
+    for (const n of ['hips', 'chest', 'head', 'upperlegl', 'upperlegr', 'lowerarml', 'lowerarmr']) if (bones[n]) this.bind.set(bones[n]!, bones[n]!.getWorldQuaternion(new Quaternion()));
     const add = (name: string, parent: string, dir: Vector3, len: number, o: Partial<Sway>) => {
       const bone = bones[name]; if (!bone) return null;
       const s: Sway = { bone, parent: bones[parent]!, from: null, leg: null, front: 0, dir: dir.normalize(), len: len * scale, rest: bone.quaternion.clone(), hz: 2, zeta: 0.35, hang: 0.3, max: 0.7, tip: new Vector3(), vel: new Vector3(), world: new Quaternion(), pivot: new Vector3(), ...o };
@@ -86,6 +86,11 @@ export class Life {
       const g = ([30, 90, 150, -150, -90, -30][i]! * Math.PI) / 180, out = b.position.clone(), leg = bones[Math.sin(g) > 0 ? 'upperlegl' : 'upperlegr']!, front = Math.abs(g) < 1 ? 1 : Math.abs(g) > 2 ? -1 : 0;
       const a = add(`aba${i}a`, 'hips', out.clone(), out.length(), { leg, front, hz: 2.3, zeta: 0.34, hang: 0.3, max: 0.75 });
       add(`aba${i}b`, `aba${i}a`, new Vector3(out.x * 0.6, -0.26, out.z * 0.6), 0.27, { from: a, hz: 1.7, zeta: 0.26, hang: 0.35, max: 0.7 });
+    }
+    // Cachecol: três elos, cada um mais mole que o anterior; o peito faz o papel da coxa e segura o pano do lado de fora.
+    if (bones.lenco1 && bones.lenco1.position.length() > 0.215) {
+      const down = bones.lenco1.position.clone().normalize(); let from: Sway | null = null;
+      for (let i = 0; i < 3; i++) from = add(`lenco${i}`, i ? `lenco${i - 1}` : 'chest', down.clone(), 0.22, { from, leg: bones.chest!, front: -1, hz: [2.0, 1.5, 1.25][i]!, zeta: [0.34, 0.26, 0.2][i]!, hang: [0.35, 0.4, 0.42][i]!, max: [1.0, 0.85, 0.8][i]! });
     }
     add('chaves', 'hips', DOWN.clone(), 0.17, { hz: 1.9, zeta: 0.14, hang: 0.85, max: 0.9 });
     for (const s of ['l', 'r']) add(`pingo${s}`, `lowerarm${s}`, DOWN.clone(), 0.13, { hz: 2.2, zeta: 0.12, hang: 0.97, max: 3 });
@@ -172,10 +177,11 @@ export class Life {
     const D = new Quaternion(), L = new Quaternion(), goal = new Vector3(), aim = new Vector3(), thigh = new Vector3(), fwd = new Vector3(Math.sin(this.root.rotation.y), 0, Math.cos(this.root.rotation.y));
     for (const s of this.sways) {
       s.bone.getWorldPosition(s.pivot);
+      if (s.leg) s.leg.getWorldQuaternion(L).multiply(q1.copy(this.bind.get(s.leg)!).invert());
       if (s.from) { D.copy(s.from.world); s.pivot.copy(s.bone.position).multiplyScalar(this.scale).applyQuaternion(D).add(s.from.pivot); }
       else {
         s.parent.getWorldQuaternion(D).multiply(q1.copy(this.bind.get(s.parent)!).invert());
-        if (s.leg) { s.leg.getWorldQuaternion(L).multiply(q1.copy(this.bind.get(s.leg)!).invert()); D.slerp(L, 0.55); }
+        if (s.leg) D.slerp(L, 0.55);
       }
       aim.copy(s.dir).applyQuaternion(D);
       goal.copy(aim).multiplyScalar(1 - s.hang).addScaledVector(DOWN, s.hang).normalize();
