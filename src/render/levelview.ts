@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { World } from '../sim/world';
 import { floorAt, type Level, type Room, TILE, WALL_HEIGHT, roomAt } from '../sim/level';
 import { hash, Rng } from '../sim/math';
-import { sceneryKit } from './assets';
+import { type BonePiece, ossuaryKit, sceneryKit } from './assets';
 import { dungeonMaterial, flameTexture, fogWallMaterial, glowTexture, sceneryMaterial, type SceneryMaterial } from './materials';
 import { glow, makeElevator, makeGate, makeItem, makeMeada, makeRoca, makeWheel } from './procedural';
 
@@ -11,11 +11,13 @@ export interface Theme { fog: string; density: number; tint: string; sky: string
 /** O jogo de peças novo já tem cor própria: a luz é mais neutra, para o quente das tochas e o frio da sombra aparecerem. */
 export const FRESH: Record<string, Partial<Theme>> = {
   poco: { fog: '#171d30', density: 0.026, tint: '#d3dbe4', sky: '#8fa6cf', ground: '#33254a', skyPower: 1.4, sun: '#cfe0f6', sunPower: 2.9 },
+  ossuario: { fog: '#1f332c', density: 0.027, tint: '#eef3d8', sky: '#8fc7a6', ground: '#3d2f48', skyPower: 1.75, sun: '#e6f2cc', sunPower: 3.1, torch: '#ffbe73' },
   patamar: { fog: '#2a2036', tint: '#efe6e4', sky: '#b3a2d2', ground: '#4c3656', skyPower: 1.35, sun: '#ffdfba', sunPower: 3.5, torch: '#ffb273' },
 };
 export const themeOf = (level: string, old: boolean): Theme => ({ ...THEMES[level]!, ...(old ? {} : FRESH[level]) });
 export const THEMES: Record<string, Theme> = {
   poco: { fog: '#142a30', density: 0.028, tint: '#9fc4c4', sky: '#7fb6c0', ground: '#2c2342', skyPower: 1.15, sun: '#bfe6ea', sunPower: 1.25, torch: '#ffab4d' },
+  ossuario: { fog: '#1c2624', density: 0.026, tint: '#c9c4a4', sky: '#8fb8a2', ground: '#302540', skyPower: 1.2, sun: '#e6ecc8', sunPower: 1.3, torch: '#ffb45e' },
   patamar: { fog: '#2a2036', density: 0.02, tint: '#d8c3b4', sky: '#c4a4c8', ground: '#3a2844', skyPower: 1.25, sun: '#ffdcae', sunPower: 1.5, torch: '#ffb866' },
 };
 
@@ -31,8 +33,25 @@ const TOWN_DECOR: [string, string, number, number, number, number][] = [
   ['H5', 'tent', 8, 5.6, 28.4, 0], ['H5', 'tent', 15.6, 5.8, 28.2, 0.1], ['H5', 'floor_rug', 8.2, 0.02, 28.4, 0], ['H5', 'lanterns', 12, 4.9, 26.4, 0],
 ];
 
-interface Chunk { mesh: Mesh; rooms: string[] }
+/** Salas frias e sem dono: uma tocha só, azul. */
+const COLD = ['P13', 'O13'];
+/** Quantas prateleiras de crânios cada sala do Ossuário recebe. Nas outras paredes livres, frisos. */
+const SHELVES: Record<string, number> = { O1: 1, O2: 3, O3: 4, O5: 4, O7: 5, O9: 3, O10: 2, O11: 6, O13: 2, O14: 2 };
+
+/** `near`: enfeite miúdo, que só aparece da própria sala ou da vizinha. */
+interface Chunk { mesh: Mesh; rooms: string[]; near?: boolean }
 interface Torch { x: number; y: number; z: number; rooms: string[]; flame: Sprite }
+
+/** Placa das armadilhas: ferro furado, com a moldura clara para se ler de longe. */
+const plateMaterial = new ShaderMaterial({
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `varying vec2 vUv; void main(){
+    vec2 e = min(vUv, 1.0 - vUv), c = abs(fract(vUv * 6.0) - 0.5); float edge = min(e.x, e.y), hole = smoothstep(0.24, 0.20, length(c));
+    vec3 k = mix(vec3(0.045, 0.045, 0.042), vec3(0.004, 0.004, 0.005), hole); k = mix(vec3(0.42, 0.36, 0.24), k, smoothstep(0.028, 0.036, edge)); gl_FragColor = vec4(k, 1.0);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }`,
+});
 
 /** Desenha a planta: cada sala vira uma malha só, com a luz das tochas assada nos vértices. */
 export class LevelView {
@@ -49,6 +68,7 @@ export class LevelView {
   private meada = makeMeada();
   private fogWalls: ShaderMaterial[] = [];
   wheel: ReturnType<typeof makeWheel> | null = null;
+  private spikes: { mesh: Mesh; room: string; at: number }[] = [];
   private elevators: { obj: Group | Mesh; after?: string; room: string }[] = [];
   private vis = '';
 
@@ -59,6 +79,7 @@ export class LevelView {
     const mat = fresh ? sceneryMaterial(this.kit.map, theme.tint) : dungeonMaterial(this.kit.map, theme.tint);
     this.placeTorches();
     if (this.kit.town) this.furnish();
+    if (level.id === 'ossuario' && this.kit.fresh) this.shelve();
     const parts = new Map<string, BufferGeometry[]>();
     const add = (rooms: string[], piece: string, x: number, y: number, z: number, yaw = 0, sx = 1, sy = 1, tilt?: Euler) => {
       const key = [...rooms].sort().join('+');
@@ -88,7 +109,9 @@ export class LevelView {
       this.chunks.push({ mesh, rooms });
       this.group.add(mesh);
     }
+    this.bones(theme);
     for (const p of world.props) {
+      if (!pieces.has(p.piece)) continue;
       const g = pieces.get(p.piece)!.clone().applyMatrix4(new Matrix4().compose(new Vector3(p.pos.x, p.pos.y, p.pos.z), new Quaternion().setFromEuler(new Euler(0, p.yaw, 0)), new Vector3(1, 1, 1)));
       this.bakeLight(g, theme, [p.room]);
       const m = new Mesh(g, mat);
@@ -131,8 +154,8 @@ export class LevelView {
     const dirt = r.id === 'P1' || r.id === 'P13';
     for (let x = r.x0; x < r.x1; x += TILE) for (let z = r.z0; z < r.z1; z += TILE) {
       const v = rng.next();
-      const piece = dirt ? (v < 0.3 ? 'floor_dirt_large_rocky' : 'floor_dirt_large') : v < 0.1 ? 'floor_tile_big_grate' : v < 0.2 && r.id !== 'P12' ? 'floor_dirt_large' : 'floor_tile_large';
-      if (r.id === 'P12' && piece === 'floor_tile_big_grate') this.pits.push({ x: x + 2, y: r.y, z: z + 2 });
+      const piece = dirt ? (v < 0.3 ? 'floor_dirt_large_rocky' : 'floor_dirt_large') : v < 0.1 ? 'floor_tile_big_grate' : v < 0.2 && r.id !== this.level.boss ? 'floor_dirt_large' : 'floor_tile_large';
+      if (this.level.id === 'poco' && r.id === 'P12' && piece === 'floor_tile_big_grate') this.pits.push({ x: x + 2, y: r.y, z: z + 2 });
       const turn = Math.floor(rng.next() * 4) * (Math.PI / 2);
       if (!this.kit.fresh) { add([r.id], piece, x + 2, r.y, z + 2, turn); continue; }
       // As lajes novas emendam entre si, sem girar; quem varia é o desenho.
@@ -149,7 +172,7 @@ export class LevelView {
         const v = rng.next();
         // Nada de nicho ou tábua atrás de tocha.
         const lamp = this.kit.fresh && this.torches.some((t) => Math.hypot(t.x - w.x, t.z - w.z) < 2);
-        const rib = this.kit.fresh && !lamp && (hash(`contraforte/${w.x}/${w.z}`) >>> 0) % (w.rooms.includes('P12') ? 3 : 6) === 0;
+        const rib = this.kit.fresh && !lamp && (hash(`contraforte/${w.x}/${w.z}`) >>> 0) % (w.rooms.includes(this.level.boss ?? '') ? 3 : 6) === 0;
         const piece = rib ? (row > 0 ? 'wall_rib' : 'wall_pillar') : row > 0 || lamp ? 'wall' : v < 0.1 ? 'wall_archedwindow_gated' : v < 0.2 ? 'wall_pillar' : v < 0.28 ? 'wall_scaffold' : v < 0.34 ? 'wall_arched' : 'wall';
         const own = row === 0 ? this.built.get(w) : undefined;
         if (own) { add(w.rooms, own.piece, w.x, y, w.z, own.yaw); continue; }
@@ -176,12 +199,13 @@ export class LevelView {
     for (const d of this.level.doors) if (d.type !== 'segredo') add([d.a, d.b], 'door_arch', d.x, d.y, d.z, d.axis === 'x' ? Math.PI / 2 : 0);
     if (this.kit.town) for (const [room, piece, x, y, z, yaw] of TOWN_DECOR) add([room], piece, x, y, z, yaw);
     // Correntes e estandartes ficam acima da cabeça de todos: dão altura sem tapar a luta.
-    const arena = this.level.rooms.P12;
+    const arena = this.level.boss ? this.level.rooms[this.level.boss] : undefined;
     if (arena) {
       const cx = (arena.x0 + arena.x1) / 2, cz = (arena.z0 + arena.z1) / 2;
-      for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2 + 0.3, far = i % 2 ? 0.36 : 0.44; add(['P12'], 'chains', cx + Math.sin(a) * (arena.x1 - arena.x0) * far, arena.y + 7.6 + (i % 3) * 0.9, cz + Math.cos(a) * (arena.z1 - arena.z0) * far, a); }
-      for (const s of [-1, 1]) for (const k of [-1, 1]) { add(['P12'], 'banner', cx + s * 5, arena.y + 7.5, k < 0 ? arena.z0 + 0.5 : arena.z1 - 0.5, k < 0 ? 0 : Math.PI); add(['P12'], 'banner', s < 0 ? arena.x0 + 0.5 : arena.x1 - 0.5, arena.y + 7.5, cz + k * 4, (-s * Math.PI) / 2); }
+      for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2 + 0.3, far = i % 2 ? 0.36 : 0.44; add([arena.id], 'chains', cx + Math.sin(a) * (arena.x1 - arena.x0) * far, arena.y + 7.6 + (i % 3) * 0.9, cz + Math.cos(a) * (arena.z1 - arena.z0) * far, a); }
+      if (this.level.id === 'poco') for (const s of [-1, 1]) for (const k of [-1, 1]) { add([arena.id], 'banner', cx + s * 5, arena.y + 7.5, k < 0 ? arena.z0 + 0.5 : arena.z1 - 0.5, k < 0 ? 0 : Math.PI); add([arena.id], 'banner', s < 0 ? arena.x0 + 0.5 : arena.x1 - 0.5, arena.y + 7.5, cz + k * 4, (-s * Math.PI) / 2); }
     }
+    if (this.level.id === 'ossuario') return;
     for (const [id, fx, fz] of [['P1', 0.2, 0.28], ['P1', 0.42, 0.75], ['P5', 0.25, 0.3], ['P7', 0.7, 0.4], ['P10', 0.6, 0.4], ['P13', 0.35, 0.4]] as const) { const r = this.level.rooms[id]; if (r) add([id], 'chains', r.x0 + (r.x1 - r.x0) * fx, r.y + 7.4, r.z0 + (r.z1 - r.z0) * fz, fx * 7); }
   }
   /** Paredes do Patamar com móvel embutido, viradas para a sala. */
@@ -208,7 +232,7 @@ export class LevelView {
   private placeTorches() {
     const theme = themeOf(this.level.id, !this.kit.fresh);
     for (const id in this.level.rooms) {
-      const r = this.level.rooms[id]!, cold = id === 'P13';
+      const r = this.level.rooms[id]!, cold = COLD.includes(id);
       const spots: [number, number, number, number][] = [];
       const doors = this.level.doors.filter((d) => d.a === id || d.b === id);
       const free = (x: number, z: number) => doors.every((d) => Math.hypot(d.x - x, d.z - z) > 2.4);
@@ -218,7 +242,7 @@ export class LevelView {
       if (d > 8) for (let i = 0; i < nz; i++) { const z = r.z0 + (d * (i + 0.5)) / nz; spots.push([r.x0 + 0.5, z, Math.PI / 2, 0], [r.x1 - 0.5, z, -Math.PI / 2, 0]); }
       const rng = new Rng(hash(`tocha/${id}`));
       for (const [x, z, yaw] of spots) {
-        if (!free(x, z) || (spots.length > 4 && rng.next() < 0.35 && !(this.kit.fresh && id === 'P12')) || (cold && this.torches.some((t) => t.rooms[0] === id))) continue;
+        if (!free(x, z) || (spots.length > 4 && rng.next() < 0.35 && !(this.kit.fresh && id === this.level.boss)) || (cold && this.torches.some((t) => t.rooms[0] === id))) continue;
         const y = floorAt(r, x, z) + 2.35;
         const flame = new Sprite(new SpriteMaterial({ map: flameTexture, color: cold ? '#8fd0ff' : theme.torch, blending: AdditiveBlending, depthWrite: false, transparent: true }));
         flame.scale.set(0.55, 0.85, 1);
@@ -230,9 +254,9 @@ export class LevelView {
     }
   }
   /** Luz quente das tochas e escuridão nos cantos, por vértice. Só conta tocha da própria sala. */
-  private bakeLight(g: BufferGeometry, theme: Theme, rooms: string[]) {
+  private bakeLight(g: BufferGeometry, theme: Theme, rooms: string[], bone = false) {
     const p = g.getAttribute('position'), n = g.getAttribute('normal'), out = new Float32Array(p.count * 3);
-    const fire = new Color('#ff5a1e'), pits = rooms.includes('P12') ? this.pits : this.hearths.filter((h) => rooms.includes(h.room));
+    const fire = new Color('#ff5a1e'), pits = this.pits.length && rooms.includes('P12') ? this.pits : this.hearths.filter((h) => rooms.includes(h.room));
     const warm = new Color(theme.torch), cold = new Color('#5f9bd6');
     const lights = this.torches.filter((t) => t.rooms.some((r) => rooms.includes(r) || this.level.doors.some((d) => (d.a === r && rooms.includes(d.b)) || (d.b === r && rooms.includes(d.a)))));
     for (let i = 0; i < p.count; i++) {
@@ -260,7 +284,7 @@ export class LevelView {
       out[i * 3] = r; out[i * 3 + 1] = gg; out[i * 3 + 2] = b;
     }
     g.setAttribute('aBaked', new BufferAttribute(out, 3));
-    if (this.kit.fresh) { this.shadeCorners(g, rooms); this.kindle(g); }
+    if (bone) this.shadeCorners(g, rooms); else if (this.kit.fresh) { this.shadeCorners(g, rooms); this.kindle(g); }
   }
   /** Brasa e vidro de lanterna têm luz própria: quem usa essas partes da pintura fica claro em qualquer lugar. */
   private kindle(g: BufferGeometry) {
@@ -283,7 +307,7 @@ export class LevelView {
   private doors(mat: SceneryMaterial, theme: Theme) {
     for (const d of this.level.doors) {
       const yaw = d.axis === 'x' ? Math.PI / 2 : 0, rooms = [d.a, d.b];
-      if (d.type === 'atalho') {
+      if (d.type === 'atalho' || d.type === 'chave') {
         const g = this.kit.fresh ? this.stand('grade', d, yaw, d.a, theme, mat) : makeGate(); g.position.set(d.x, d.y, d.z); g.rotation.y = yaw;
         this.group.add(g); this.gates.set(d.id, { obj: g, rooms, open: 0 });
       } else if (d.type === 'segredo') {
@@ -334,6 +358,98 @@ export class LevelView {
       }
     }
   }
+  private get bossDown() { const boss = this.level.boss && this.level.rooms[this.level.boss]!.enemies[0]!.replace('CHEFE ', ''); return !!boss && this.world.save.world.bossesDown.includes(boss); }
+  /** O Ossuário por cima do jogo de peças comum: prateleiras de crânios, paredes de fichas, velas, lustres e o balcão. */
+  private bones(theme: Theme) {
+    const kit = this.level.id === 'ossuario' ? ossuaryKit() : null;
+    if (!kit || !this.kit.fresh) { if (this.level.traps.length) this.plainSpikes(); return; }
+    const mat = sceneryMaterial(kit.map, '#fff6e0', true), lists = new Map<string, BufferGeometry[]>(), rng = new Rng(hash('ossos'));
+    const put = (room: string, piece: BonePiece, x: number, y: number, z: number, turn: Euler | number = 0, scale = 1) => {
+      const g = kit.pieces.get(piece)!.clone().applyMatrix4(new Matrix4().compose(new Vector3(x, y, z), new Quaternion().setFromEuler(typeof turn === 'number' ? new Euler(0, turn, 0) : turn), new Vector3(scale, scale, scale)));
+      const list = lists.get(room); if (list) list.push(g); else lists.set(room, [g]);
+    };
+    const candles = (room: string, x: number, y: number, z: number, n: number, spread: number) => { for (let i = 0; i < n; i++) { const a = rng.next() * 6.3, d = Math.sqrt(rng.next()) * spread, s = 0.8 + rng.next() * 0.9, cx = x + Math.cos(a) * d, cz = z + Math.sin(a) * d; put(room, 'vela', cx, y, cz, a, s); put(room, 'chama', cx, y, cz, a, s); } };
+    for (const w of this.level.walls) {
+      const room = w.rooms[0]!, r = this.level.rooms[room]!;
+      if (w.rooms.length > 1 || w.y0 > r.y + 0.1 || w.len !== 4) continue;
+      const yaw = w.along === 'x' ? (r.z0 + r.z1 > w.z * 2 ? 0 : Math.PI) : r.x0 + r.x1 > w.x * 2 ? Math.PI / 2 : -Math.PI / 2;
+      const at = (side: number, out: number): [number, number] => [w.x + Math.cos(yaw) * side + Math.sin(yaw) * out, w.z - Math.sin(yaw) * side + Math.cos(yaw) * out];
+      if (room === 'O12') {
+        // Paredes de fichas: cada osso contado deixou a sua.
+        for (let k = 0; k < 10; k++) for (let row = 0; row < 5; row++) { if (rng.next() < 0.1) continue; const [x, z] = at(-1.8 + k * 0.4 + (row % 2) * 0.2, 0.55 + rng.next() * 0.03); put(room, 'ficha', x, w.y0 + 0.8 + row * 0.5 + rng.next() * 0.08, z, new Euler(0, yaw + (rng.next() - 0.5) * 0.3, (rng.next() - 0.5) * 0.35), 1.2 + rng.next() * 0.35); }
+        continue;
+      }
+      const what = this.shelved.get(w);
+      if (!what) continue;
+      if (what === 'friso') { const [x, z] = at(0, 0.4); put(room, 'mural', x, w.y0 + 0.75 + (r.id === this.level.boss ? 0.5 : 0), z, yaw); continue; }
+      const [x, z] = at(0, 0.42); put(room, 'nicho', x, w.y0, z, yaw);
+      for (const y of [0.655, 1.315, 1.975]) for (let k = 0; k < 8; k++) {
+        const dice = rng.next(), [sx, sz] = at(-1.5 + k * 0.43 + (rng.next() - 0.5) * 0.08, 0.6);
+        if (dice < 0.72) put(room, 'caveira', sx, w.y0 + y, sz, yaw + (rng.next() - 0.5) * 0.7, 1.15 + rng.next() * 0.3);
+        else if (dice < 0.84) candles(room, sx, w.y0 + y, sz, 1, 0.05);
+      }
+    }
+    for (const r of Object.values(this.level.rooms)) {
+      if (r.ramp || r.id === 'O12') continue;
+      const w = r.x1 - r.x0, d = r.z1 - r.z0, arena = r.id === this.level.boss, big = !arena && w * d > 100;
+      // Velas e ossos nos cantos: longe do caminho e sem colisão que surpreenda.
+      for (const [sx, sz] of [[0, 0], [0, 1], [1, 0], [1, 1]] as const) {
+        const x = sx ? r.x1 - 0.95 : r.x0 + 0.95, z = sz ? r.z1 - 0.95 : r.z0 + 0.95;
+        if (this.level.doors.some((q) => Math.hypot(q.x - x, q.z - z) < 2.6)) continue;
+        candles(r.id, x, r.y + 0.02, z, 4, 0.34);
+        for (let i = 0; i < 3; i++) put(r.id, 'caveira', x + (rng.next() - 0.5) * 0.7, r.y + (i === 2 ? 0.16 : 0.01), z + (rng.next() - 0.5) * 0.7, rng.next() * 6.3, 1.2);
+        for (let i = 0; i < 2; i++) put(r.id, 'femur', x + (rng.next() - 0.5) * 0.9, r.y + 0.05 + i * 0.02, z + (rng.next() - 0.5) * 0.9, new Euler(Math.PI / 2, 0, rng.next() * 6.3), 0.95);
+      }
+      const cx = (r.x0 + r.x1) / 2, cz = (r.z0 + r.z1) / 2;
+      if (big) { put(r.id, 'lustre', cx, r.y + 4.7, cz, rng.next()); if (w > 18) for (const s of [-1, 1]) put(r.id, 'lustre', cx + s * w * 0.28, r.y + 5.2, cz + s * d * 0.12, rng.next(), 0.8); }
+      // Varais de fichas, acima da cabeça: um nome para cada osso.
+      if (!arena && w * d > 60) for (const f of w * d > 200 ? [0.3, 0.7] : [0.5]) {
+        const long = w >= d, len = (long ? w : d) - 2, n = Math.floor(len / 0.75);
+        for (let i = 0; i <= n; i++) { const t = i / n, sag = 4.15 - 0.95 * 4 * t * (1 - t), side = (long ? r.z0 + d * f : r.x0 + w * f) + (rng.next() - 0.5) * 0.1, along = (long ? r.x0 : r.z0) + 1 + len * t; put(r.id, 'ficha', long ? along : side, r.y + sag, long ? side : along, new Euler(0, (long ? 0 : Math.PI / 2) + (rng.next() - 0.5) * 0.9, (rng.next() - 0.5) * 0.3), 1.5); }
+      }
+      if (!arena) continue;
+      put(r.id, 'lustre', cx, r.y + 7.2, cz, 0, 3.1);
+      for (let i = 0; i < 6; i++) { const a = (i / 6) * 6.283 + 0.5; put(r.id, 'lustre', cx + Math.cos(a) * 8.6, r.y + 5.8 + (i % 2) * 0.8, cz + Math.sin(a) * 8.6, a, 0.9); }
+      // O piso é um rosário: contas de fichas e um fêmur por dezena, rentes ao chão.
+      for (let i = 0; i < 60; i++) { const a = (i / 60) * 6.283; if (i % 6) put(r.id, 'ficha', cx + Math.cos(a) * 9.2, r.y + 0.05, cz + Math.sin(a) * 9.2, new Euler(-Math.PI / 2, 0, -a), 1.5); else for (const s of [0, 0.42]) put(r.id, 'femur', cx + Math.cos(a) * (9.0 + s), r.y + 0.035, cz + Math.sin(a) * (9.0 + s), new Euler(Math.PI / 2, 0, a), 1.3); }
+    }
+    const desk = this.level.props.find((p) => p.piece === 'balcao');
+    if (desk) { const { x, y, z } = desk.pos; put('O1', 'balcao', x, y, z); put('O1', 'placa', x, y + 2.95, z - 0.24); candles('O1', x + 1.35, y + 1.13, z + 0.05, 2, 0.12); put('O1', 'cranio', x + 0.35, y + 1.13, z + 0.05, 0.3, 1.2); }
+    for (const [room, list] of lists) {
+      const g = mergeGeometries(list)!; this.bakeLight(g, theme, [room], true);
+      const m = new Mesh(g, mat); m.receiveShadow = true; this.chunks.push({ mesh: m, rooms: [room], near: true }); this.group.add(m);
+    }
+    // Armadilhas: a placa escura fica sempre à vista; os espinhos sobem com a regra.
+    this.level.traps.forEach((t, at) => {
+      const list: BufferGeometry[] = [], n = 6;
+      for (let i = 0; i < n; i++) for (let k = 0; k < n; k++) list.push(kit.pieces.get('prego')!.clone().applyMatrix4(new Matrix4().makeTranslation(t.pos.x + ((i + 0.5) / n - 0.5) * t.half * 1.9, t.pos.y, t.pos.z + ((k + 0.5) / n - 0.5) * t.half * 1.9)));
+      const g = mergeGeometries(list)!; this.bakeLight(g, theme, [t.room], true);
+      this.trap(new Mesh(g, mat), t, at);
+    });
+  }
+  /** Paredes livres do Ossuário: umas viram prateleira, outras ganham friso. Sorteadas antes, para a parede atrás ser lisa. */
+  private shelved = new Map<Level['walls'][number], 'nicho' | 'friso'>();
+  private shelve() {
+    const rng = new Rng(hash('prateleiras')), left: Record<string, number> = { ...SHELVES };
+    for (const w of this.level.walls) {
+      const room = w.rooms[0]!, r = this.level.rooms[room]!;
+      if (w.rooms.length > 1 || w.y0 > r.y + 0.1 || w.len !== 4 || r.ramp || room === 'O12' || (room === 'O1' && w.along === 'x' && w.z === r.z0)) continue;
+      if (this.torches.some((t) => Math.hypot(t.x - w.x, t.z - w.z) < 1.6) || this.level.props.some((p) => p.h > 1.2 && Math.hypot(p.pos.x - w.x, p.pos.z - w.z) < 2.2)) continue;
+      const shelf = (left[room] ?? 0) > 0 && rng.next() < 0.55;
+      if (shelf) left[room]!--;
+      this.shelved.set(w, shelf ? 'nicho' : 'friso');
+      this.built.set(w, { piece: ['wall', 'wall_b', 'wall_c'][Math.floor(rng.next() * 3)]!, yaw: w.along === 'x' ? (r.z0 + r.z1 > w.z * 2 ? 0 : Math.PI) : r.x0 + r.x1 > w.x * 2 ? Math.PI / 2 : -Math.PI / 2 });
+    }
+  }
+  private plainSpikes() {
+    this.level.traps.forEach((t, at) => { const list: BufferGeometry[] = []; for (let i = 0; i < 36; i++) list.push(new ConeGeometry(0.06, 0.62, 5).translate(t.pos.x + (((i % 6) + 0.5) / 6 - 0.5) * t.half * 1.9, t.pos.y + 0.31, t.pos.z + ((Math.floor(i / 6) + 0.5) / 6 - 0.5) * t.half * 1.9)); this.trap(new Mesh(mergeGeometries(list)!, new MeshBasicMaterial({ color: '#cfc6ab' })), t, at); });
+  }
+  private trap(spikes: Mesh, t: Level['traps'][number], at: number) {
+    const plate = new Mesh(new PlaneGeometry(t.half * 2, t.half * 2).rotateX(-Math.PI / 2).translate(t.pos.x, t.pos.y + 0.045, t.pos.z), plateMaterial);
+    this.chunks.push({ mesh: plate, rooms: [t.room] });
+    spikes.position.y = -0.6; this.spikes.push({ mesh: spikes, room: t.room, at });
+    this.group.add(plate, spikes);
+  }
   /** Luz do alçapão, bem longe lá em cima. */
   private shaft() {
     const r = this.level.rooms.P1!;
@@ -378,11 +494,12 @@ export class LevelView {
   /** Mostra só o que dá para ver da sala do jogador e da sala em que está a câmera. */
   setRoom(room: string, camera?: string) {
     const near = new Set([...this.seenFrom(room), ...(camera && camera !== room ? this.seenFrom(camera) : [])]);
-    const key = [...near].join();
+    const key = `${room}/${camera}:${[...near].join()}`;
     if (key === this.vis) return;
     this.vis = key;
     const show = (r: string[]) => r.some((x) => near.has(x));
-    for (const c of this.chunks) c.mesh.visible = show(c.rooms);
+    const close = new Set([room, camera ?? room]); for (const d of this.level.doors) { if (d.a === room || d.a === camera) close.add(d.b); if (d.b === room || d.b === camera) close.add(d.a); }
+    for (const c of this.chunks) c.mesh.visible = c.near ? near.has(c.rooms[0]!) && close.has(c.rooms[0]!) : show(c.rooms);
     for (const m of this.props.values()) m.visible = near.has(m.userData.room as string);
     for (const t of this.torches) t.flame.visible = show(t.rooms);
     for (const g of this.gates.values()) g.obj.visible = show(g.rooms) && g.open < 1;
@@ -408,12 +525,17 @@ export class LevelView {
       const g = this.gates.get(d.id);
       if (!g) continue;
       const boss = d.type === 'chefe';
-      const open = boss ? !!this.level.boss && s.bossesDown.length > 0 && !w.bossActive : w.isOpen(d);
+      const open = boss ? this.bossDown && !w.bossActive : w.isOpen(d);
       if (open && g.open < 1) {
         g.open = Math.min(1, g.open + dt / (d.type === 'segredo' ? 0.05 : 1.1));
-        if (d.type === 'atalho') g.obj.position.y = d.y + g.open * 3.8;
+        if (d.type === 'atalho' || d.type === 'chave') g.obj.position.y = d.y + g.open * 3.8;
         if (g.open >= 1) { g.obj.visible = false; if (d.type === 'segredo') this.refresh(); }
       }
+    }
+    for (const x of this.spikes) {
+      x.mesh.visible = this.visible.has(x.room);
+      const rise = w.trapRise(w.traps[x.at]!), want = rise * 0.62 - 0.6;
+      x.mesh.position.y += (want - x.mesh.position.y) * Math.min(1, dt * (rise > 0.9 ? 40 : 9));
     }
     for (const f of this.fogWalls) f.uniforms.time!.value = time;
     for (const r of this.rocas) {

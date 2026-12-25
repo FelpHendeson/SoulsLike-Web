@@ -103,6 +103,7 @@ function sector(range: number, angle: number): BufferGeometry {
   return g;
 }
 const plane = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0, 0, -0.5).rotateY(Math.PI); // cresce para +z
+const bladeGeo = new OctahedronGeometry(1).scale(0.16, 1.25, 0.05);
 const floorPlane = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
 const ring = new RingGeometry(0.86, 1, 48).rotateX(-Math.PI / 2), disc = new CircleGeometry(1, 32).rotateX(-Math.PI / 2);
 
@@ -166,10 +167,10 @@ export class Effects {
   }
   /** Área de perigo pintada no chão durante o aviso. */
   danger(pos: Vector3Like, yaw: number, shape: HitShape, ms: number, color: string, follow: () => { x: number; y: number; z: number; yaw: number; alive: boolean }) {
-    if (shape.type !== 'line') return;
-    const mat = dangerMaterial(), m = new Mesh(plane, mat);
-    mat.uniforms.color!.value.set(color);
-    m.scale.set(shape.width, 1, shape.length);
+    if (shape.type !== 'line' && shape.type !== 'circle') return;
+    const round = shape.type === 'circle', mat = dangerMaterial(), m = new Mesh(round ? floorPlane : plane, mat);
+    mat.uniforms.color!.value.set(color); mat.uniforms.round!.value = round ? 1 : 0;
+    if (round) m.scale.set(shape.radius * 2, 1, shape.radius * 2); else m.scale.set(shape.width, 1, shape.length);
     m.position.set(pos.x, pos.y + 0.13, pos.z); m.rotation.y = yaw;
     this.push(m, ms / 1000, (k) => {
       const f = follow();
@@ -205,6 +206,12 @@ export class Effects {
       const a = Math.random() * 6.3, mid = new Vector3(from.x + Math.cos(a) * 1.6, from.y + 1.6 + Math.random(), from.z + Math.sin(a) * 1.6), start = new Vector3(from.x, from.y + 0.9, from.z);
       this.push(g, 0.7 + i * 0.06, (k) => { const t = to(), e = k * k; g.position.set((1 - e) ** 2 * start.x + 2 * (1 - e) * e * mid.x + e * e * t.x, (1 - e) ** 2 * start.y + 2 * (1 - e) * e * mid.y + e * e * (t.y + 1.1), (1 - e) ** 2 * start.z + 2 * (1 - e) * e * mid.z + e * e * t.z); }, () => s.material.dispose());
     }
+  }
+  /** Lâmina de luz que despenca e fica cravada um instante. */
+  blade(at: Vector3Like, color: string) {
+    const mat = new MeshBasicMaterial({ color, transparent: true, blending: AdditiveBlending, depthWrite: false }), m = new Mesh(bladeGeo, mat), g = new Group(), tail = glow(color, 1.4, 0.8);
+    g.add(m, tail); g.position.set(at.x, at.y, at.z); g.rotation.set((Math.random() - 0.5) * 0.3, Math.random() * 6, (Math.random() - 0.5) * 0.3);
+    this.push(g, 0.5, (k) => { const fall = Math.min(1, k * 3.4); m.position.y = 1.1 + (1 - fall) * 7; tail.position.y = m.position.y; mat.opacity = tail.material.opacity = k < 0.5 ? 1 : 1 - (k - 0.5) * 2; }, () => { mat.dispose(); tail.material.dispose(); });
   }
   chain(from: Vector3Like, yaw: number, length: number) {
     const mat = new MeshBasicMaterial({ color: '#c3cbe0' }), g = new Group(), link = new TorusGeometry(0.13, 0.04, 5, 9), n = Math.ceil(length / 0.24);

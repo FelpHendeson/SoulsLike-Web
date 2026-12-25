@@ -115,6 +115,8 @@ export const FIXED: Record<string, (PropRule & { at: [number, number] })[]> = {
   P2: [{ ...P.small, at: [0.55, 0.3] }],
   P5: [{ piece: 'pillar', r: 0.8, h: 4, at: [0.5, 0.45] }],
   P7: [{ piece: 'pillar', r: 0.8, h: 4, at: [0.35, 0.3] }, { piece: 'pillar', r: 0.8, h: 4, at: [0.42, 0.72] }],
+  // O balcão da entrada: um móvel só, com três apoios de colisão.
+  O1: [{ piece: 'balcao', r: 0.6, h: 2.5, at: [0.5, 0.02] }, { piece: 'balcao_lado', r: 0.55, h: 2.5, at: [0.4, 0.02] }, { piece: 'balcao_lado', r: 0.55, h: 2.5, at: [0.6, 0.02] }],
   O5: ([[0.28, 0.42], [0.6, 0.62]] as [number, number][]).map((at) => ({ piece: 'pillar', r: 0.8, h: 4, at })),
   O7: [{ piece: 'pillar', r: 0.8, h: 4, at: [0.5, 0.42] }],
   P12: ([[0.25, 0.28], [0.75, 0.28], [0.25, 0.72], [0.75, 0.72]] as [number, number][]).map((at) => ({ piece: 'pillar_decorated', r: 0.9, h: 4, at })),
