@@ -14,8 +14,8 @@ import type { ActorBase, Enemy, SimEvent } from '../sim/types';
 import type { World } from '../sim/world';
 import { DODGE_MS } from '../sim/player';
 import { settings } from '../platform/settings';
-import { Character, makeHero, wornBy } from './character';
-import { isLoaded, loadBoneKit, loadLate, looseMask, loadOldKit, loadTownKit, sceneryKit } from './assets';
+import { Character, makeHero, OWN_LOOK, wornBy } from './character';
+import { isLoaded, loadBoneArms, loadBoneKit, loadLate, looseMask, loadOldKit, loadTownKit, sceneryKit, weapons } from './assets';
 import { type Folk, isFolk, loadFolk, makeFolk, outdated, CRYPT, PIT, TOWN } from './people';
 import { Shell, TALLY, Wheels, Zones } from './powers';
 import { Effects } from './effects';
@@ -195,6 +195,8 @@ export class GameView {
   rebuildHero() {
     const w = this.world!, { model: want, glow } = dress(wornBy(w.save));
     if (!isLoaded(want)) void loadLate(want).then(() => { if (this.world === w && isLoaded(want)) this.rebuildHero(); });
+    const own = OWN_LOOK[w.save.equipped.weapon];
+    if (own && !weapons.has(own)) void loadBoneArms().then(() => { if (this.world === w && weapons.has(own)) this.rebuildHero(); });
     this.hero?.dispose(); this.clearGhosts();
     this.hero = makeHero(wornBy(w.save), w.save.hero.classId ? w.stats.family : null, w.save.hero.look);
     const color = w.save.hero.classId ? CLASSES[w.save.hero.classId].color : '#bcd6ff';
@@ -487,7 +489,7 @@ export class GameView {
     if (this.ghosts.length > n) for (const c of this.ghosts.splice(n)) { this.effects.rise(c.root.position, '#8a5cff', 18); c.dispose(); }
     while (this.ghosts.length < n) {
       const c = makeHero(wornBy(w.save), w.stats.family, w.save.hero.look);
-      c.setRim('#8a5cff', 2.6); c.setGlow('#a77bff'); c.detail(true); c.fade = 0.36; for (const m of c.materials) m.u.tint.value.set('#4a3a78'); c.rig.mesh.castShadow = false;
+      c.setRim('#8a5cff', 2.6); c.setGlow('#a77bff'); c.detail(true); c.fade = 0.24; for (const m of c.materials) m.u.tint.value.set('#4a3a78'); c.rig.mesh.castShadow = false;
       this.scene.add(c.root); this.ghosts.push(c);
     }
     this.ghosts.forEach((c, i) => {

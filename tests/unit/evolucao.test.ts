@@ -5,6 +5,7 @@ import { SKILLS } from '../../src/data/skills';
 import type { ClassId } from '../../src/data/types';
 import { dress } from '../../src/data/wardrobe';
 import { evolve, nextStep, placeSkill, redo } from '../../src/sim/evolve';
+import { forge, forgeStep } from '../../src/sim/forge';
 import { initPhysics } from '../../src/sim/physics';
 import { availableSkills } from '../../src/sim/rules';
 import { parseSave } from '../../src/sim/save';
@@ -156,5 +157,17 @@ describe('técnicas novas', () => {
   it('Trono Branco congela comuns e fere chefes', () => {
     const { w, e } = at('mago', 3, 'criomante', 'colono', 3); e.hp = e.def.hp = 9999 as never;
     use(w, 'trono_branco', 1500); expect(e.state).toBe('stagger'); expect(e.t).toBeLessThan(-2000);
+  });
+});
+
+describe('bigorna do Bento', () => {
+  it('cobra Fios e Limalha, para em +3 e soma 8% por degrau', () => {
+const s = saveWith('espadachim'), id = s.equipped.weapon;
+    expect(forge(s, id)).toBe(false);
+    s.hero.threads = 1000; s.items.consumables.limalha_fosca = 7;
+    const costs = [1, 2, 3].map(() => { const step = forgeStep(s, id)!; expect(forge(s, id)).toBe(true); return step.threads; });
+    expect(costs).toEqual([80, 211, 372]);
+    expect(forgeStep(s, id)).toBeNull(); expect(forge(s, id)).toBe(false);
+    expect([s.hero.threads, s.items.consumables.limalha_fosca, s.items.weapons.find((w) => w.id === id)!.plus]).toEqual([337, 1, 3]);
   });
 });

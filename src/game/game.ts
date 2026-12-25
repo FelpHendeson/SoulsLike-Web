@@ -105,7 +105,7 @@ export class Game {
     this.view.setWorld(this.world);
     this.view.warmup();
     this.acc = 0; this.dead = 0; this.hold = 0;
-    if (from !== id && s.hero.classId) showBanner({ title: this.world.level.name, tone: 'zona' }, 3400);
+    if (from !== id && s.hero.classId) { showBanner({ title: this.world.level.name, tone: 'zona' }, 3400); if (id === 'ossuario' && !s.world.flags.said_ossuario) { s.world.flags.said_ossuario = true; say(LINES.ossuaryArrive!, 5000); } }
     this.redraw();
   }
   travel(checkpoint: string) {
@@ -188,7 +188,7 @@ export class Game {
   }
   private signs(w: World, dt: number) {
     const p = w.player;
-    audio.setMood(w.bossActive ? 'boss' : w.inCombat() ? 'combat' : w.level.id === 'patamar' ? 'refuge' : 'explore');
+    audio.zone = w.level.id; audio.setMood(w.bossActive ? 'boss' : w.inCombat() ? 'combat' : w.level.id === 'patamar' ? 'refuge' : 'explore');
     if (p.hp > 0 && p.hp < w.stats.maxHp * 0.3) { this.heart -= dt; if (this.heart <= 0) { this.heart = 0.95; audio.heart(); } }
     const full = p.energy >= w.stats.maxEn * 0.99;
     if (full && !this.wasFull) audio.full();
@@ -203,11 +203,12 @@ export class Game {
     this.dead += dt;
     const skip = this.dead > 0.8 && ['light', 'interact', 'dodge'].some((a) => this.input.intent(0, false).held.has(a as 'light'));
     if (this.dead < 2.5 && !skip) return;
-    const s = this.save!, boss = Number(s.world.flags.deaths_cravo ?? 0), third = boss === 3 && !s.world.flags.said_third;
+    const s = this.save!, f = s.world.flags, third = Number(f.deaths_cravo ?? 0) >= 3 && !f.said_third, nun = Number(f.deaths_catraca ?? 0) >= 3 && !f.said_catraca;
     banner.value = null;
     this.load();
     if (s.stats.deaths === 1) say(LINES.firstDeath!);
     else if (third) { s.world.flags.said_third = true; say(LINES.thirdBossDeath!, 5000); }
+    else if (nun) { f.said_catraca = true; say(LINES.catracaThird!, 5000); }
   }
 
   private react(e: SimEvent, w: World) {
@@ -225,9 +226,12 @@ export class Game {
       case 'talk': this.converse(e.npc, s); break;
       case 'wheel': open('wheel'); break;
       case 'elevator':
-        if (e.id === 'elev_p12') this.travel('patamar:H1');
+        if (e.id !== 'elev_h4') this.travel('patamar:H1');
+        else if (s.world.flags.bento) open('lift');
         else talk(LINES.elevatorUp!, () => ask('Descer ao Poço dos Descartados?', 'Descer', () => this.travel('poco:P12')));
         break;
+      case 'elite': showBanner({ title: 'O carregador largou o peso', tone: 'vitoria' }, 3600); setTimeout(() => { if (this.world === w && s.hero.stages[s.hero.classId!]?.stage !== 2) say(LINES.portaOsso!, 6000); }, 3200); rumble(0.8, 260); break;
+      case 'trap': break;
       case 'boss': this.bossBeat(e, w); break;
       case 'playerDead': this.dead = 0.001; showHint(null); showBanner({ title: 'DEVOLVIDO', tone: 'morte' }, 2600); break;
       default: break;
@@ -240,18 +244,21 @@ export class Game {
       s.world.flags[`intro_${e.id}`] = true;
       this.hold = 3.4;
       showBanner({ title: def.name, sub: def.title, tone: 'chefe' }, 3400);
-      say(LINES.cravoIntro!, 3400);
+      say(LINES[`${e.id}Intro`]!, 3400);
       showHint(null);
     } else if (e.phase === 'down') {
-      showBanner({ title: `${def.name} não segura mais a porta`, tone: 'vitoria' }, 5200);
-      say(LINES.cravoDefeat!, 5000);
-    }
+      showBanner({ title: e.id === 'cravo' ? `${def.name} não segura mais a porta` : `${def.name} fechou a conta`, tone: 'vitoria' }, 5200);
+      say(LINES[`${e.id}Defeat`]!, 5000);
+    } else if (e.id === 'catraca') say(LINES[e.phase === 'two' ? 'catracaTwo' : 'catracaThree']!, 3200);
   }
   private converse(npc: string, s: Save) {
-    const f = s.world.flags;
-    if (npc === 'npc_zita') { const first = !f.zita; f.zita = true; talk(first ? LINES.zitaArrive! : LINES.zita!); }
-    else if (npc === 'npc_tome') talk(LINES.tome!);
-    else { const first = !f.bento; f.bento = true; talk(LINES.bento!, first ? () => open('end') : undefined); }
+    const f = s.world.flags, after = s.world.bossesDown.includes('catraca');
+    if (npc === 'npc_zita') { const first = !f.zita; f.zita = true; talk(first ? LINES.zitaArrive! : after ? LINES.zitaAfter! : LINES.zita!); }
+    else if (npc === 'npc_tome') talk(after ? LINES.tomeAfter! : LINES.tome!);
+    else if (!f.bento) { f.bento = true; talk(LINES.bento!); }
+    else if (after && !f.bento_contrapeso) { f.bento_contrapeso = true; talk(LINES.bentoAfter!, () => open('end')); }
+    else if (!f.bento_forja && !s.world.lit.includes('ossuario:O1')) { f.bento_forja = true; talk(LINES.bentoLift!, () => open('forge')); }
+    else open('forge');
     void this.persist();
   }
 }

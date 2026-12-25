@@ -21,7 +21,9 @@ describe('roupas', () => {
   it('cada classe tem a sua peça no primeiro estágio, sobre as duas armaduras', () => {
     const of = (classId: ClassId, armor: string, stage = 1) => dress({ classId, armor, stage });
     for (const armor of ['arm_trapos', 'arm_guarda']) expect(new Set((['espadachim', 'mago', 'assassino', 'guardiao', 'lamina', 'ceifador'] as const).map((c) => String(of(c, armor).pieces))).size).toBe(6);
-    for (const c of ['mago', 'ceifador'] as const) expect(of(c, 'arm_trapos', 2)).toEqual(of(c, 'arm_trapos')); expect(of('espadachim', 'arm_trapos', 2)).toEqual(of('espadachim', 'arm_trapos'));
+  });
+  it('evoluir em trapos também muda a roupa', () => {
+    for (const classId of ['espadachim', 'mago', 'assassino', 'guardiao', 'lamina', 'ceifador'] as const) for (const stage of [2, 3]) { const rags = dress({ classId, armor: 'arm_trapos', stage }); expect(rags.model).not.toBe('descartado'); expect(rags).toEqual(dress({ classId, armor: 'arm_guarda', stage })); }
   });
   it('as armaduras do Ossuário trocam o corpo, e as peças das classes são as mesmas do Couro de Guarda', () => {
     const classes = [null, 'espadachim', 'mago', 'assassino', 'guardiao', 'lamina', 'ceifador'] as const;
@@ -38,7 +40,7 @@ describe('roupas', () => {
     const of = (classId: ClassId, branch: string, stage: number, armor = 'arm_guarda') => dress({ classId, armor, stage, branch });
     const paths = [['mago', 'piromante'], ['mago', 'criomante'], ['assassino', 'sombra'], ['assassino', 'venefico'], ['guardiao', 'bastiao'], ['guardiao', 'paladino'], ['lamina', 'runico'], ['ceifador', 'colhedor']] as const;
     expect(new Set(paths.map(([c, b]) => of(c, b, 3).pieces.join())).size).toBe(8);
-    for (const [c, b] of paths) { expect(of(c, b, 3).model).toBe(`${c}3`); expect(of(c, b, 4)).toEqual(of(c, b, 3)); expect(of(c, b, 3, 'arm_trapos')).toEqual(of(c, b, 1, 'arm_trapos')); }
+    for (const [c, b] of paths) { expect(of(c, b, 3).model).toBe(`${c}3`); expect(of(c, b, 4)).toEqual(of(c, b, 3)); expect(of(c, b, 3, 'arm_trapos')).toEqual(of(c, b, 3)); }
     expect(paths.filter(([c, b]) => of(c, b, 3).shield)).toEqual([['guardiao', 'bastiao']]);
     for (const [c, b] of [['mago', 'piromante'], ['guardiao', 'paladino'], ['ceifador', 'colhedor']] as const) expect(bareHead(of(c, b, 3).pieces)).toEqual(expect.arrayContaining(['cabelo', 'topete', 'nuca']));
   });
