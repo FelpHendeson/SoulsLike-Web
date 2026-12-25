@@ -1,0 +1,25 @@
+{
+  "id": "ossuario", "name": "Ossuário das Fichas", "spawn": "O1", "boss": "O11",
+  "rooms": {
+    "O1": {"rect": [0, 0, 3, 3], "y": 0, "enemies": []},
+    "O2": {"rect": [3, 0, 6, 3], "y": 0, "enemies": ["ossario", "ossario", "ossario"]},
+    "O3": {"rect": [9, 0, 5, 5], "y": 0, "enemies": ["ossario", "lanceiro", "acolita"]},
+    "O4": {"rect": [14, 1, 4, 1], "ramp": [0, -4], "enemies": []},
+    "O5": {"rect": [18, 0, 5, 4], "y": -4, "enemies": ["ossario", "ossario", "acolita", "lanceiro"]},
+    "O6": {"rect": [19, 4, 2, 5], "y": -4, "enemies": ["ossario", "ossario"]},
+    "O7": {"rect": [16, 9, 6, 4], "y": -4, "enemies": ["lanceiro", "lanceiro", "acolita", "ossario"]},
+    "O8": {"rect": [12, 10, 4, 1], "ramp": [-4, 0], "enemies": []},
+    "O9": {"rect": [9, 8, 3, 4], "y": 0, "enemies": ["ELITE porta-osso"]},
+    "O10": {"rect": [9, 5, 2, 3], "y": 0, "enemies": []},
+    "O11": {"rect": [0, 9, 7, 7], "y": 0, "enemies": ["CHEFE catraca"]},
+    "O12": {"rect": [7, 10, 2, 1], "y": 0, "enemies": []},
+    "O13": {"rect": [23, 1, 3, 2], "y": -4, "enemies": ["lanceiro", "acolita"]},
+    "O14": {"rect": [3, 3, 3, 2], "y": 0, "enemies": ["ossario", "ossario"]}
+  },
+  "doors": [
+    ["O1", "O2", "livre"], ["O2", "O3", "livre"], ["O3", "O4", "livre"], ["O4", "O5", "livre"],
+    ["O5", "O6", "livre"], ["O6", "O7", "livre"], ["O7", "O8", "livre"], ["O8", "O9", "livre"],
+    ["O9", "O10", "livre"], ["O10", "O3", "atalho"], ["O9", "O12", "livre"], ["O12", "O11", "chefe"],
+    ["O5", "O13", "segredo"], ["O2", "O14", "chave"]
+  ]
+}

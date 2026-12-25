@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks';
 import { audio } from '../audio/audio';
 import { ATTRS, CLASSES } from '../data/classes';
 import { ARMORS, CONSUMABLES, KEYS, MEMORIES, RINGS } from '../data/items';
+import { pathOf, titleOf } from '../data/evolution';
 import { SKILLS } from '../data/skills';
 import type { Attr } from '../data/types';
 import { FAMILIES, WEAPONS } from '../data/weapons';
@@ -9,9 +10,12 @@ import { GIFTS, RANK_COLORS, RANK_NAMES, RANKS } from '../data/wheel';
 import { game, ROCAS } from '../game/game';
 import { device, glyph, keyName, padButton } from '../input/input';
 import { DEFAULT_KEYS, DEFAULT_PAD, type Settings, settings, setSetting } from '../platform/settings';
-import { computeStats, levelCost, MAX_LEVEL, type Stats } from '../sim/rules';
+import { nextStep, placeSkill } from '../sim/evolve';
+import { availableSkills, computeStats, levelCost, MAX_LEVEL, stageOf, type Stats } from '../sim/rules';
+import type { Save } from '../sim/save';
 import { arrived } from '../render/assets';
 import { makeHero, wornBy } from '../render/character';
+import { Evolution } from './evolve';
 import { Icon } from './icons';
 import { Mannequin } from './mannequin';
 import { ask, close, dialog, open, rev, textBox, toast, touched } from './state';
@@ -54,11 +58,11 @@ export function CharacterMenu() {
   const c = CLASSES[s.hero.classId], st = game.world!.stats;
   return (
     <div class={`layer ${tab === 'equipamento' ? 'solid' : ''}`} data-layer data-screen="character">
-      <Window wide title={s.hero.name} onClose={() => close('character')} aside={<span class="count" style={{ color: c.color }}>{c.name}, nível {s.hero.level}</span>}>
+      <Window wide title={s.hero.name} onClose={() => close('character')} aside={<span class="count" style={{ color: c.color }}>{titleOf(s.hero.classId, c.name, s.hero.stages[s.hero.classId])}, nível {s.hero.level}</span>}>
         <Tabs items={CHAR_TABS} value={tab} set={setTab} />
         {tab === 'atributos' && <div class="cols">
           <dl class="stats">{ATTRS.map((a) => <div key={a.id}><dt>{a.name}<small>{a.text}</small></dt><dd>{s.hero.attrs[a.id]}</dd></div>)}</dl>
-          <div><dl class="stats">{statRows(st).map(([n, v]) => <div key={n}><dt>{n}</dt><dd>{num(v)}</dd></div>)}</dl><p class="note"><b>{c.passive.name}</b> {c.passive.text}</p><p class="small">Suba de nível descansando em uma Roca.</p></div>
+          <div><dl class="stats">{statRows(st).map(([n, v]) => <div key={n}><dt>{n}</dt><dd>{num(v)}</dd></div>)}</dl><p class="note"><b>{c.passive.name}</b> {c.passive.text}</p>{grown(s).map((p) => <p class="note" key={p.name}><b>{p.name}</b> {p.text}</p>)}<p class="small">Suba de nível descansando em uma Roca.</p></div>
         </div>}
         {tab === 'equipamento' && <Equipment />}
         {tab === 'tecnicas' && <Skills />}
@@ -89,8 +93,11 @@ function Equipment() {
     </div>
   );
 }
+/** Passivas ganhas com a evolução. */
+const grown = (s: Save) => { const { stage, branch } = stageOf(s); if (stage < 2) return []; const p = pathOf(s.hero.classId!, branch); return stage < 3 ? [p.second.passive] : [p.second.passive, p.third.passive]; };
 function Skills() {
   const s = game.save!, [from, setFrom] = useState(-1);
+  const spare = availableSkills(s).filter((id) => SKILLS[id] && !s.hero.skills.includes(id));
   const pick = (i: number) => {
     if (from < 0) { setFrom(i); return; }
     const k = s.hero.skills; [k[from], k[i]] = [k[i]!, k[from]!];
@@ -98,9 +105,11 @@ function Skills() {
   };
   return (
     <div class="list">
-      <p class="small">{from < 0 ? 'Escolha uma técnica e depois o espaço para onde ela vai.' : 'Agora escolha o espaço de destino.'}</p>
+      <p class="small">{from < 0 ? 'Escolha um espaço para trocar o que está nele.' : 'Agora escolha outro espaço ou uma das técnicas abaixo.'}</p>
       {s.hero.skills.map((id, i) => { const k = id ? SKILLS[id]! : null; return (
         <button type="button" key={i} class={`item tech ${from === i ? 'on' : ''}`} onClick={() => { audio.click('ok'); pick(i); }}><kbd>{device.value === 'touch' ? i + 1 : glyph(`skill${i + 1}`)}</kbd>{k ? <><Icon id={id!} size={28} /><b>{k.name}</b><i>{k.energy} de energia{k.cooldown ? ` · recarga ${k.cooldown / 1000} s` : ''}</i><span>{k.text}</span></> : <span>Espaço vazio</span>}</button>); })}
+      {spare.length > 0 && <h3>Fora dos espaços</h3>}
+      {spare.map((id) => { const k = SKILLS[id]!; return <button type="button" key={id} class="item tech" onClick={() => { const free = from >= 0 ? from : s.hero.skills.indexOf(null); if (free < 0) { audio.click('no'); return; } audio.click('ok'); placeSkill(s, free, id); setFrom(-1); game.changed(); }}><kbd>{from >= 0 || s.hero.skills.includes(null) ? '+' : '–'}</kbd><Icon id={id} size={28} /><b>{k.name}</b><i>{k.energy} de energia{k.cooldown ? ` · recarga ${k.cooldown / 1000} s` : ''}</i><span>{k.text}</span></button>; })}
     </div>
   );
 }
@@ -125,7 +134,7 @@ function Bag() {
   );
 }
 
-const ROCA_TABS = [['nivel', 'Subir de nível'], ['viajar', 'Viajar'], ['ajuste', 'Dificuldade']] as const;
+const ROCA_TABS = [['nivel', 'Subir de nível'], ['evoluir', 'Evoluir'], ['viajar', 'Viajar'], ['ajuste', 'Dificuldade']] as const;
 export function Roca() {
   const [tab, setTab] = useState<(typeof ROCA_TABS)[number][0]>('nivel');
   const [add, setAdd] = useState<Partial<Record<Attr, number>>>({});
@@ -141,7 +150,7 @@ export function Roca() {
   return (
     <div class="layer side" data-layer>
       <Window wide title={ROCAS[here]!.label.split(',')[0]!} onClose={leave} aside={<span class="count">{num(s.hero.threads - cost)} Fios</span>}>
-        <Tabs items={ROCA_TABS} value={tab} set={setTab} />
+        <Tabs items={ROCA_TABS.map(([id, name]) => [id, id === 'evoluir' && nextStep(s)?.ready ? 'Evoluir ✦' : name] as const)} value={tab} set={setTab} />
         {tab === 'nivel' && <>
           <div class="cols">
             <div class="attrs">{ATTRS.map((a, i) => <div key={a.id}><span>{a.name}<small>{a.text}</small></span><button type="button" aria-label={`Tirar 1 de ${a.name}`} disabled={!add[a.id]} onClick={() => bump(a.id, -1)}>−</button><b class={add[a.id] ? 'up' : ''}>{attrs[a.id]}</b><button type="button" data-first={i === 0 || undefined} aria-label={`Pôr 1 em ${a.name}`} onClick={() => bump(a.id, 1)}>+</button></div>)}</div>
@@ -150,6 +159,7 @@ export function Roca() {
           <div class="row"><Button kind="main" disabled={!n} onClick={() => { s.hero.threads -= cost; s.hero.level += n; s.hero.attrs = attrs; setAdd({}); game.changed(); const p = game.world!.player; p.hp = game.world!.stats.maxHp; audio.reveal(1); }}>{n ? `Subir para o nível ${s.hero.level + n} (${num(cost)} Fios)` : `Próximo nível: ${num(nextCost)} Fios`}</Button><Button onClick={leave}>Levantar</Button></div>
           <p class="small">{CLASSES[s.hero.classId!].name}: {FAMILIES[WEAPONS[s.equipped.weapon]!.family].name} causa mais dano com {FAMILIES[WEAPONS[s.equipped.weapon]!.family].attr.map((a) => ATTRS.find((x) => x.id === a)!.name).join(' ou ')}.</p>
         </>}
+        {tab === 'evoluir' && <Evolution />}
         {tab === 'viajar' && <div class="menu">{s.world.lit.filter((id) => ROCAS[id]).map((id) => <Button key={id} disabled={id === here} onClick={() => game.travel(id)}>{ROCAS[id]!.label}{id === here ? ' (você está aqui)' : ''}</Button>)}{s.world.lit.length < 2 && <p class="small">Acenda outras Rocas para viajar entre elas.</p>}</div>}
         {tab === 'ajuste' && <div class="list">
           <Item on={s.difficulty === 'descartado'} name="Descartado" text="A experiência pensada para o jogo." act={() => { s.difficulty = 'descartado'; game.changed(); }} />
@@ -238,7 +248,7 @@ export function Credits() {
   return (
     <div class="layer" data-layer>
       <Window title="Créditos" onClose={() => close('credits')}>
-        <p>Roda das Almas, versão de teste até o primeiro chefe. Direção de Felipe Hendeson, desenvolvimento com Claude.</p>
+        <p>Roda das Almas, versão de teste até a segunda chefe. Direção de Felipe Hendeson, desenvolvimento com Claude.</p>
         <p>Personagens, animações, armas e masmorra: pacotes KayKit de Kay Lousberg (CC0). Corpo humano de base: MakeHuman (CC0). Fontes: Chakra Petch e Alegreya Sans (SIL Open Font License). Motor de imagem three.js (MIT), física Rapier (Apache 2.0), interface Preact (MIT).</p>
         <p>Músicas, sons, painéis, Roca, Roda e efeitos são gerados pelo próprio código do jogo.</p>
         <Button first back onClick={() => close('credits')}>Voltar</Button>
@@ -251,10 +261,10 @@ export function End() {
   return (
     <div class="layer" data-layer>
       <Window title="Fim desta versão" onClose={() => close('end')}>
-        <p class="lead">Cravo caiu e o Patamar abriu. O Elevador Velho ainda não sobe: a próxima zona vem depois do seu teste.</p>
-        <dl class="stats"><div><dt>Tempo de jogo</dt><dd>{time(s.playtimeMs)}</dd></div><div><dt>Mortes</dt><dd>{s.stats.deaths}</dd></div><div><dt>Mortes para Cravo</dt><dd>{Number(s.world.flags.deaths_cravo ?? 0)}</dd></div><div><dt>Aparos</dt><dd>{s.stats.parries}</dd></div><div><dt>Nível</dt><dd>{s.hero.level}</dd></div><div><dt>Lembranças</dt><dd>{s.world.memories.length} de {Object.keys(MEMORIES).length}</dd></div></dl>
+        <p class="lead">Cravo caiu, a Sóror terminou a conta e o Elevador Velho tem as duas metades. A Fundição, mais acima, ainda está sendo construída.</p>
+        <dl class="stats"><div><dt>Tempo de jogo</dt><dd>{time(s.playtimeMs)}</dd></div><div><dt>Mortes</dt><dd>{s.stats.deaths}</dd></div><div><dt>Mortes para Cravo</dt><dd>{Number(s.world.flags.deaths_cravo ?? 0)}</dd></div><div><dt>Mortes para a Sóror</dt><dd>{Number(s.world.flags.deaths_catraca ?? 0)}</dd></div><div><dt>Aparos</dt><dd>{s.stats.parries}</dd></div><div><dt>Nível</dt><dd>{s.hero.level}</dd></div><div><dt>Lembranças</dt><dd>{s.world.memories.length} de {Object.keys(MEMORIES).length}</dd></div></dl>
         <div class="row"><Button first back kind="main" onClick={() => { close('end'); touched(); }}>Continuar no Patamar</Button></div>
-        <p class="small">Dá para girar a Roda, treinar no boneco e descer de novo ao Poço. Para testar outra classe, comece outro espaço no título.</p>
+        <p class="small">Dá para girar a Roda, forjar com o Bento e voltar às duas zonas. Para testar outra classe, comece outro espaço no título.</p>
       </Window>
     </div>
   );

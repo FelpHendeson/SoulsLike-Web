@@ -3,7 +3,7 @@ import type { Line } from '../data/dialogues';
 import type { Rank } from '../data/types';
 
 export type Screen = 'loading' | 'title' | 'create' | 'prologue' | 'game' | 'studio';
-export type Layer = 'pause' | 'character' | 'roca' | 'wheel' | 'options' | 'credits' | 'end' | 'dialog' | 'draw' | 'confirm' | 'text';
+export type Layer = 'pause' | 'character' | 'roca' | 'wheel' | 'options' | 'credits' | 'end' | 'dialog' | 'draw' | 'confirm' | 'text' | 'evolve' | 'forge' | 'lift';
 export interface Toast { id: number; title: string; text?: string; rank?: Rank; color?: string }
 
 export const screen = signal<Screen>('loading');

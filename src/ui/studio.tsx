@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { CLOTHS, HAIRS, SKINS } from '../data/look';
+import { ENEMIES } from '../data/enemies';
 import { WARDROBE } from '../data/wardrobe';
 import { game } from '../game/game';
 import { settings } from '../platform/settings';
@@ -8,7 +9,7 @@ import { type Cast, type Setup, Studio, type Take, TAKES, troupe } from '../rend
 import { screen } from './state';
 import { Button, num, Window } from './widgets';
 
-const CASTS: [Cast, string][] = [['heroi', 'Herói'], ['evolucao', 'Evolução'], ['armaduras', 'Armaduras'], ['classes', 'Classes I'], ['segundo', 'Classes II'], ['terceiro', 'Classes III'], ['cravo', 'Cravo'], ['colono', 'Colono'], ['besteiro', 'Besteiro'], ['guarda', 'Guarda'], ['moradores', 'Moradores'], ['duelo', 'Duelo']];
+const CASTS: [Cast, string][] = [['heroi', 'Herói'], ['evolucao', 'Evolução'], ['armaduras', 'Armaduras'], ['classes', 'Classes I'], ['segundo', 'Classes II'], ['terceiro', 'Classes III'], ['cravo', 'Cravo'], ['colono', 'Colono'], ['besteiro', 'Besteiro'], ['guarda', 'Guarda'], ['ossario', 'Ossário'], ['lanceiro', 'Lanceiro'], ['acolita', 'Acólita'], ['porta-osso', 'Porta-Osso'], ['catraca', 'Sóror Catraca'], ['moradores', 'Moradores'], ['duelo', 'Duelo']];
 const START: Setup = { cast: 'heroi', wear: 0, take: 'parado', compare: false, soft: false, masked: true, camera: 'estudio', light: false, look: { skin: 2, hair: 0, cloth: 0 } };
 
 /** Tela de avaliação dos modelos: visual novo e antigo lado a lado. */
@@ -49,7 +50,7 @@ export function StudioView() {
           <button type="button" aria-pressed={s.light} onClick={() => set({ ...s, light: !s.light })}>Malha leve</button>
           <button type="button" onClick={() => studio.current!.turn(Math.PI)}>Virar</button>
         </div></div>
-        {!['cravo', 'colono', 'besteiro', 'guarda', 'moradores'].includes(s.cast) && <><Colors k="skin" label="Pele" colors={SKINS} /><Colors k="hair" label="Cabelo" colors={HAIRS} /><Colors k="cloth" label="Roupa" colors={CLOTHS} /></>}
+        {!['cravo', 'moradores'].includes(s.cast) && !(s.cast in ENEMIES) && <><Colors k="skin" label="Pele" colors={SKINS} /><Colors k="hair" label="Cabelo" colors={HAIRS} /><Colors k="cloth" label="Roupa" colors={CLOTHS} /></>}
         <p class="small">{info}</p>
         <Button kind="quiet" back onClick={() => { screen.value = 'title'; }}>Voltar</Button>
       </Window>

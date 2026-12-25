@@ -4,16 +4,16 @@ export type Attr = 'vigor' | 'folego' | 'forca' | 'destreza' | 'arcano' | 'espir
 export type ClassId = 'espadachim' | 'mago' | 'assassino' | 'guardiao' | 'lamina' | 'ceifador';
 export type Family = 'espada' | 'espadao' | 'machado' | 'adagas' | 'cajado' | 'foice';
 export type Rank = 'C' | 'B' | 'A' | 'S' | 'SSS';
-export type StatusId = 'queimadura' | 'corte';
+export type StatusId = 'queimadura' | 'corte' | 'gelo' | 'veneno';
 export type EnergyKind = 'mana' | 'aura';
 
 export type HitShape =
   | { type: 'arc'; range: number; angle: number }
   | { type: 'line'; length: number; width: number }
   | { type: 'circle'; radius: number }
-  | { type: 'projectile'; look: ProjectileLook; speed: number; radius: number; range: number; count?: number; spread?: number; pierce?: boolean; aim?: number }
+  | { type: 'projectile'; look: ProjectileLook; speed: number; radius: number; range: number; count?: number; spread?: number; pierce?: boolean; aim?: number; /** Milissegundos entre um projétil e o seguinte. */ every?: number; /** Quanto a trajetória vira atrás do alvo, em graus por segundo. */ homing?: number }
   | { type: 'none' };
-export type ProjectileLook = 'bolt' | 'arcane' | 'crescent' | 'lance' | 'blade' | 'spark' | 'knife';
+export type ProjectileLook = 'bolt' | 'arcane' | 'crescent' | 'lance' | 'blade' | 'spark' | 'knife' | 'bone' | 'wheel';
 
 /** Blocos combináveis. Uma técnica nova deve sair daqui, sem código próprio. */
 export type Effect =
@@ -24,13 +24,27 @@ export type Effect =
   | { type: 'mark'; range: number }
   | { type: 'pull'; range: number }
   | { type: 'taunt'; range: number }
-  | { type: 'buff'; id: 'brado'; ms: number }
+  | { type: 'buff'; id: BuffId; ms: number }
   | { type: 'pay'; hpFraction: number; energy: number }
   | { type: 'summon'; ms: number; every: number }
   | { type: 'slow'; range: number; ms: number; amount: number; bossAmount: number }
-  | { type: 'counter'; ms: number; cap: number }
+  /** Com `reply`, a postura responde no primeiro golpe recebido, sem esperar o tempo acabar. */
+  | { type: 'counter'; ms: number; cap: number; reply?: { motion: number; posture: number } }
   | { type: 'copy'; range: number }
-  | { type: 'lift' };
+  | { type: 'lift' }
+  /** Área que fica no mundo e golpeia de tempos em tempos. */
+  | { type: 'zone'; look: ZoneLook; radius: number; ms: number; every: number; motion: number; posture: number; status?: { id: StatusId; amount: number }; /** Onde nasce: em você ou no alvo, até `range`. */ on: 'self' | 'target'; range?: number; /** Metros por segundo para a frente. */ speed?: number; /** Cada batida escolhe um alvo só. */ single?: boolean; /** Golpe maior no fim. */ burst?: { motion: number; posture: number }; /** Inimigos dentro dela erram mais a mira. */ haze?: boolean }
+  | { type: 'clones'; count: number; ms: number; share: number }
+  | { type: 'heal'; fraction: number; ms: number }
+  | { type: 'drain'; share: number; cap: number }
+  | { type: 'harvest'; perSecond: number }
+  | { type: 'link'; count: number; range: number; ms: number; share: number }
+  | { type: 'freeze'; ms: number; motion: number }
+  | { type: 'shell'; fraction: number; ms: number; motion: number; posture: number; radius: number }
+  | { type: 'raise'; kind: string; count: number; max: number; hp: number }
+  | { type: 'bless'; range: number; ms: number; amount: number };
+export type BuffId = 'brado' | 'desperta' | 'vento' | 'montanha' | 'firmamento';
+export type ZoneLook = 'meteoro' | 'jardim' | 'nevoa' | 'sol' | 'espadas';
 
 export interface Attack {
   id: string;
@@ -49,6 +63,8 @@ export interface Attack {
   /** Quantos acertos cabem na fase ativa. */
   hits?: number;
   effects?: Effect[];
+  /** Qualquer golpe interrompe o aviso, mesmo já adiantado. */
+  fragile?: boolean;
 }
 
 export interface Skill extends Attack {
@@ -58,7 +74,7 @@ export interface Skill extends Attack {
   text: string;
 }
 
-export interface WeaponDef { id: string; name: string; family: Family; base: number; text: string; bonus?: { chargedPush?: number; blockStamina?: number } }
+export interface WeaponDef { id: string; name: string; family: Family; base: number; text: string; bonus?: { chargedPush?: number; blockStamina?: number; /** Projéteis do terceiro golpe. */ beads?: number; critHeal?: number } }
 export interface FamilyDef {
   name: string;
   scale: number;
@@ -84,6 +100,10 @@ export interface ClassDef {
   skills: string[]; color: string;
 }
 
+/** Um degrau da evolução. O caminho escolhido no II continua no III com outro nome. */
+export interface StageDef { name: string; text: string; passive: { name: string; text: string }; skill: string }
+export interface PathDef { id: string; second: StageDef; third: StageDef }
+
 export interface GiftDef { id: string; name: string; rank: Rank; type: 'passivo' | 'ativo'; text: string; value: number; skill?: string }
 
 export interface EnemyMove {
@@ -96,6 +116,10 @@ export interface EnemyMove {
   steps: Attack[];
   /** Golpes acrescentados na fase 2 do chefe. */
   phase2?: Attack[];
+  /** Fases em que o golpe existe; sem lista, em todas. */
+  phases?: number[];
+  /** Só usa se houver um aliado perto para ajudar ou vaga para erguer mais um. */
+  needs?: 'ally' | 'room';
 }
 export interface EnemyDef {
   id: string; name: string; title?: string;
@@ -104,6 +128,14 @@ export interface EnemyDef {
   speed: number; threads: number;
   radius: number; scale: number;
   guard?: boolean; keepAway?: number; boss?: boolean;
+  /** Tem nome, prêmio e barra própria; só aparece uma vez por campanha. */
+  elite?: boolean;
+  /** Mudança de fase abaixo de cada fração da vida. */
+  phases?: { at: number; pause: number; speed: number }[];
+  /** Rodas de osso em volta do corpo: cada uma é um projétil a mais. */
+  wheels?: number;
+  /** Volta uma vez, se o golpe final foi leve. */
+  revive?: { hp: number; ms: number };
   moves: EnemyMove[];
   idle: string; walk: string; death: string;
 }

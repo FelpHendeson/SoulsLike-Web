@@ -38,17 +38,17 @@ export const bareHead = (pieces: string[]): string[] => [...new Set([...pieces.f
 
 /** A aparência sai só do que o save já guarda: armadura, classe, estágio e caminho. */
 export function dress({ classId, armor, stage = 1, branch = '' }: Worn): Dress {
-  const model = ARMOR_MODEL[armor] ?? 'descartado';
+  const own = ARMOR_MODEL[armor] ?? 'descartado';
+  // Os trapos não aguentam a mudança de estágio: quem evolui ganha o couro que os trajes da classe já trazem por baixo.
+  const model = stage >= 2 && classId && own === 'descartado' ? 'guarda' : own;
   if (!classId) return { model, pieces: ['cinto'] };
   if (classId !== 'espadachim') {
-    // Do III em diante vale o traje do III. Sobre os trapos continuam as peças do começo.
-    if (stage < 2 || model === 'descartado') return { model, pieces: FIRST[classId] };
-    const third = stage >= 3, { model: own, paths } = (third ? THIRD : SECOND)[classId], glow = third ? GLOW_THIRD : GLOW;
+    // Do III em diante vale o traje do III.
+    if (stage < 2) return { model, pieces: FIRST[classId] };
+    const third = stage >= 3, { model: suit, paths } = (third ? THIRD : SECOND)[classId], glow = third ? GLOW_THIRD : GLOW;
     const path = Object.hasOwn(paths, branch) ? branch : Object.keys(paths)[0]!;
-    return { model: own, pieces: paths[path]!, ...(glow[path] && { glow: glow[path] }), ...(third && path === 'bastiao' && { shield: 'arma_torre' }) };
+    return { model: suit, pieces: paths[path]!, ...(glow[path] && { glow: glow[path] }), ...(third && path === 'bastiao' && { shield: 'arma_torre' }) };
   }
-  // Os trapos só têm as peças do primeiro estágio; a do estágio anterior vale enquanto a nova não existe.
-  if (stage === 2 && model === 'descartado') stage = 1;
   // No estágio III a classe tem traje próprio, da gola à barra.
   if (stage >= 3) return { model: 'espadachim', pieces: [] };
   return { model, pieces: stage < 2 ? SWORDSMAN['1']! : SWORDSMAN[`2:${branch}`] ?? SWORDSMAN['2:aura']! };

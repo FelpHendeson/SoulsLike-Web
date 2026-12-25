@@ -195,6 +195,107 @@ def crossbow():
     return P
 
 
+# --- Ossuário ---
+def long_bone(y0, y1, r, k=2.0, mat='osso_claro', n=8):
+    """Osso comprido usado de cabo: duas cabeças em cima e o meio gasto."""
+    P = [tube([(y0, r * 1.2, r * 1.1), (y0 + r * 1.5, r * 1.5, r * 1.3), (y0 + r * 4, r * 1.05, r), (0, r, r * .95), (y1 - r * 5, r * 1.05, r), (y1, r * 1.5, r * 1.3)], mat, n=n)]
+    for sg in (1, -1): P.append(dome((sg * r * k * .55, y1 - r * .4, 0), (sg * .45, 1, 0), r * k * .72, r * k * .95, mat, seg=7))
+    return P
+
+
+def wound(ys, r, mat='tira_crua', x=lambda y: 0):
+    return [tube([(y - .009, r, r), (y, r + .004, r + .004), (y + .009, r, r)], mat, n=7, caps=(False, False), uv=.7, line=.5).move(t=(x(y), 0, 0)) for y in ys]
+
+
+def token(c, L=.055, w=.030):
+    q = extrude([(-w * .36, 0), (w * .36, 0), (w * .5, -L * .28), (w * .44, -L * .9), (0, -L), (-w * .44, -L * .9), (-w * .5, -L * .28)], .008, .002, 'ficha_osso', uv=1.2, line=.5); q.v = q.v + c; return fix(q)
+
+
+def bone_sword():
+    """Osso longo afiado em lâmina, com o fio lascado."""
+    a = np.linspace(0, 1, 9); o = [(.030 + .010 * np.sin(t * 3) - .030 * t ** 3, .10 + .82 * t) for t in a]; i = [(-.030 + .012 * np.sin(t * 9) * (t > .1) + .020 * t ** 2, .10 + .82 * t) for t in a]; q = extrude(o + i[::-1], .020, [.004] * 9 + [.018] * 9, 'osso_roupa', uv=1.4); q.v[:, 2] *= np.interp(q.v[:, 1], [.1, .9], [1.1, .4])
+    return [fix(q)] + long_bone(-.17, .10, .0135)[0:1] + [dome((sg * .022, -.165, 0), (sg * .5, -1, 0), .020, .022, 'osso_claro', seg=7) for sg in (1, -1)] + [box((0, .098, 0), I, (.115, .026, .030), 'osso_claro', bevel=.008)] + wound(np.linspace(-.085, .070, 8), .0165)
+
+
+def spear():
+    """Lança de costela: haste de ossos emendados e uma ponta comprida com farpas."""
+    P = []; j = (-.95, -.34, .30, .95)
+    for a, b in zip(j, j[1:]): P.append(tube([(a - .02, .019, .018), (a + .03, .022, .021), (a + .10, .0155, .015), ((a + b) / 2, .0145, .014), (b - .10, .0155, .015), (b - .03, .022, .021), (b + .02, .019, .018)], 'osso_claro', n=7))
+    for y in j[1:]: P += wound(np.linspace(y - .040, y + .040, 5), .0235)
+    q = extrude([(0, .0), (.034, .05), (.047, .16), (.030, .30), (0, .50), (-.030, .30), (-.047, .16), (-.034, .05)], .030, .015, 'osso_roupa', uv=1.3); q.v = q.v + [0, .97, 0]; P.append(fix(q))
+    for sg in (1, -1):
+        for y, L in ((1.00, .15), (.92, .11)): h = extrude([(0, -.012), (L * .7, .02), (L, .10), (L * .62, .055), (0, .024)], .018, .006, 'osso_roupa', uv=1.0); h.v = h.v @ np.diag([sg, 1, sg]) + [0, y, 0]; P.append(fix(h))
+    return P + [token((.02, .86, .026)), token((-.022, .84, .024), .07)]
+
+
+def femur():
+    """Marreta do Porta-Osso: um fêmur de coisa grande com blocos de lápide amarrados."""
+    P = [tube([(-.62, .030, .028), (-.55, .042, .038), (-.42, .027, .026), (0, .0235, .023), (.5, .028, .027), (.80, .040, .038), (1.10, .046, .042)], 'osso_claro', n=9)] + [dome((sg * .035, -.60, 0), (sg * .5, -1, 0), .038, .04, 'osso_claro', seg=7) for sg in (1, -1)]
+    q = box((0, .92, 0), I, (.46, .25, .24), 'lapide', bevel=.022, flat=True, uv=1.2); q.v[:, 1] += .02 * np.sign(q.v[:, 0]); P.append(q)
+    for x in (-.13, 0, .13): e = np.array([(x, .92 + a * .137, b * .132) for a, b in ((1, 1), (-1, 1), (-1, -1), (1, -1))]); P.append(strap(e, unit((e - [x, .92, 0])), .034, .010, 'ferro_velho', closed=True, uv=.8, line=.6))
+    for sg in (1, -1):
+        for y in (.86, .98): P.append(nail((sg * .225, y, 0), (sg, 0, 0), .11, .022))
+    return P + wound(np.linspace(-.13, .13, 9), .0262, 'couro_escuro') + wound(np.linspace(.40, .52, 6), .0275)
+
+
+def ratchet(r, teeth, thick, mat='osso_claro', hole=.80):
+    from contados import gear
+    return gear(np.zeros(3), np.eye(3), r, teeth, thick, mat, hole=hole)
+
+
+def tally_staff():
+    """Cajado da Sóror: fêmures emendados e, no alto, a roda que marca cada conta."""
+    P = []; j = (-1.0, -.42, .16, .74)
+    for a, b in zip(j, j[1:]): P.append(tube([(a - .02, .020, .019), (a + .03, .025, .023), (a + .11, .0165, .016), ((a + b) / 2, .0155, .015), (b - .11, .0165, .016), (b - .03, .025, .023), (b + .02, .020, .019)], 'osso_claro', n=7))
+    for y in j[1:]: P += wound(np.linspace(y - .05, y + .05, 5), .0265)
+    P += [q.move(t=(0, 1.00, 0)) for q in ratchet(.205, 12, .016)]
+    for sg in (1, -1): h = extrude([(0, -.02), (.10, .0), (.225, .10), (.265, .26), (.215, .15), (.10, .05), (0, .03)], .026, .008, 'osso_roupa', uv=1.0); h.v = h.v @ np.diag([sg, 1, sg]) + [0, .74, 0]; P.append(fix(h))
+    g = tube([(-.05, .010, .010), (0, .040, .040), (.05, .010, .010)], 'gema', n=6).move(t=(0, 1.0, 0)); g.flat = True; P.append(g)
+    return P + [token((x, .79 - abs(x) * .2, .02), .07 + .03 * (i % 2), .034) for i, x in enumerate((-.19, -.10, .10, .19))]
+
+
+def bone_wheel():
+    """Roda de ossos: gira em volta da Sóror e é jogada no chão. O centro acende."""
+    P = ratchet(.40, 16, .035, hole=.84); g = tube([(-.07, .012, .012), (0, .085, .085), (.07, .012, .012)], 'gema', n=8).move(np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]])); g.flat = True; P.append(g)
+    for i in range(8): a = i * np.pi / 4; c = np.array([np.cos(a), np.sin(a), 0]) * .335; P.append(dome(c + [0, 0, .030], (0, 0, 1), .034, .030, 'osso_roupa', seg=7)); P.append(dome(c - [0, 0, .030], (0, 0, -1), .034, .030, 'osso_roupa', seg=7))
+    return P
+
+
+def ledger():
+    """Livro da contagem: capa grossa, folhas inchadas e ferragem de osso. A mão segura pela lombada."""
+    P = [box((-.012, .02, 0), I, (.034, .33, .085), 'couro_escuro', bevel=.010, uv=1.0)]
+    for z in (.040, -.040): P.append(box((.11, .02, z), I, (.235, .33, .013), 'couro_vigia', bevel=.004, uv=1.1, flat=True))
+    P.append(box((.108, .02, 0), I, (.215, .305, .066), 'papel', bevel=.004, uv=1.0))
+    for z in (.048, -.048):
+        for x, y in ((.215, .172), (.215, -.132), (.02, .172), (.02, -.132)): P.append(box((x, y, z), I, (.040, .040, .010), 'osso_roupa', bevel=.003, uv=.8))
+        P.append(dome((.115, .02, z), (0, 0, np.sign(z)), .040, .016, 'osso_claro', seg=8))
+    for y in (.10, -.06): P.append(box((.225, y, 0), I, (.016, .030, .105), 'couro', bevel=.003))
+    return P
+
+
+def rosary_staff():
+    """Cajado do Rosário: freixo escuro em gancho e um rosário de contas de osso enrolado nele."""
+    P = [tube([(-.90, .015, .015), (-.5, .018, .018), (0, .0165, .0165), (.5, .018, .018), (.74, .021, .021)], 'bainha')]; a = np.linspace(-np.pi * .5, np.pi * 1.15, 15); path = np.stack([.110 * np.cos(a) - .0, .85 + .115 * np.sin(a), 0 * a], 1); path = np.concatenate([[[0, .70, 0]], path]); rr = []
+    for i, p in enumerate(path): d = path[min(len(path) - 1, i + 1)] - path[max(0, i - 1)]; s, u, _ = frame(d, (0, 0, 1)); r = .021 * (1 - .045 * i); rr.append(ellipse(p, s, u, r, r, 7))
+    P.append(fix(loft(rr, 'bainha', uv=.9)))
+    for i in range(30): t = i / 29; w = t * 8.5 * np.pi; y = .16 + .52 * t; P.append(dome((np.cos(w) * .026, y, np.sin(w) * .026), (np.cos(w), 0, np.sin(w)), .0125, .017, 'osso_roupa', seg=5))
+    for i in range(7): P.append(tube([(-.012, .005, .005), (0, .0135, .0135), (.012, .005, .005)], 'osso_roupa', n=6).move(t=(.012 * np.sin(i), .925 - i * .026, .024)))
+    g = tube([(-.050, .006, .006), (0, .040, .040), (.050, .006, .006)], 'mana', n=6).move(t=(0, .855, 0)); g.flat = True; P.append(g); return P + [token((.012, .752, .026), .06)] + wound(np.linspace(-.08, .08, 8), .0185, 'couro_escuro')
+
+
+def bone_scythe():
+    """Foice de Costela: a lâmina é uma costela só, afiada por dentro."""
+    P = [tube([(-.82, .017, .017), (-.4, .0195, .019), (0, .0170, .0165), (.5, .0195, .019), (1.0, .023, .022)], 'bainha')]; h = np.array([0, .93, 0]); a = np.linspace(0, 1, 11); outer = [(.74 * t - .03, .09 + .14 * np.sin(t * 2.3) - .50 * t ** 2.2) for t in a]; inner = [(.74 * t - .01, .09 + .14 * np.sin(t * 2.3) - .50 * t ** 2.2 - .085 * (1 - t) ** .6 - .010) for t in a[:-1]]
+    q = extrude([(-.07, .0), (-.07, .07)] + outer + inner[::-1], .034, [.008] * 2 + [.011] * 11 + [.026 * (1 - .6 * t) for t in a[:-1]][::-1], 'osso_roupa', uv=1.3); q.v[:, 2] *= np.interp(q.v[:, 0], [0, .7], [1.1, .45]); q.v = q.v @ np.diag([-1.0, 1.0, -1.0]) + h; P.append(fix(q))
+    for i in range(5): x = -.12 - i * .10; y = .93 + np.interp(-x, [p[0] for p in outer], [p[1] for p in outer]); s = extrude([(-.014, -.01), (.014, -.01), (.010, .05)], .014, .004, 'osso_claro', uv=.8); s.v = s.v + [x, y, 0]; P.append(fix(s))
+    return P + wound(np.linspace(.88, 1.0, 7), .0250) + wound(np.linspace(-.08, .08, 9), .0190, 'couro_escuro') + [dome((0, 1.0, 0), (0, 1, 0), .030, .04, 'osso_claro'), dome((0, -.82, 0), (0, -1, 0), .026, .05, 'osso_claro'), token((.02, .84, .026), .07)]
+
+
+def build2(finish, out):
+    pintura.BRASAS.clear()
+    for name, parts in (('arma_osso', bone_sword()), ('arma_lanca', spear()), ('arma_femur', femur()), ('arma_conta', tally_staff()), ('arma_roda', bone_wheel()), ('arma_livro', ledger()), ('arma_rosario', rosary_staff()), ('arma_costela', bone_scythe())): finish(parts, name, out, size=512, rigid=True, ao_dist=.06)
+
+
 def build(finish, out):
     pintura.BRASAS.clear(); finish(sword(True), 'arma_simples', out, size=512, rigid=True, ao_dist=.05); finish(sword(), 'arma_recruta', out, size=512, rigid=True, ao_dist=.05); finish(axe(), 'arma_cravo', out, size=512, rigid=True, ao_dist=.08)
     pintura.BRASAS.clear()

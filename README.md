@@ -2,7 +2,7 @@
 
 Soulslike 3D para navegador, em português, com história de isekai e visual de manhwa. Roda no computador (teclado e mouse ou gamepad) e no celular (toque).
 
-Esta versão vai do prólogo ao primeiro chefe: Poço dos Descartados, Cravo e o refúgio do Patamar. São seis classes, 19 Dons e sorteio só com itens do jogo.
+Esta versão vai do prólogo à segunda chefe: Poço dos Descartados, Cravo, o refúgio do Patamar, o Ossuário dos Contados e Sóror Catraca. As classes evoluem na Roca. São seis classes, 19 Dons e sorteio só com itens do jogo.
 
 ![Luta contra Cravo](docs/img/cravo.jpg)
 
@@ -64,7 +64,7 @@ python3 art/construir.py            # ou só um: python3 art/construir.py cravo
 python3 art/cenario.py              # Poço: paredes, pisos e objetos; não precisa do MakeHuman
 python3 art/patamar.py              # Patamar
 npm run art                         # malha leve, compressão e public/assets
-npm run art -- cenario patamar      # só os cenários
+npm run art -- cenario patamar ossos # só os cenários; armas2 são as armas de osso
 ```
 
 Origem, medidas e orçamento estão em [docs/arte.md](docs/arte.md). O **Estúdio de arte**, na tela inicial, mostra o modelo novo e o antigo lado a lado.

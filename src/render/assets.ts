@@ -14,8 +14,8 @@ declare global { interface Window { __ASSETS?: Record<string, string> } }
 
 export type Model = 'knight' | 'barbarian' | 'mage' | 'rogue' | 'rogue_hooded' | 'skeleton_minion' | 'skeleton_rogue' | Sculpted;
 /** Personagens modelados para o jogo (pasta art/), de proporção adulta. */
-export type Sculpted = 'descartado' | 'guarda' | 'espadachim' | 'mago2' | 'assassino2' | 'guardiao2' | 'lamina2' | 'ceifador2' | 'mago3' | 'assassino3' | 'guardiao3' | 'lamina3' | 'ceifador3' | 'cinzas' | 'costelas' | 'treino' | 'cravo' | 'esquecido' | 'bento' | 'zita' | 'tome' | 'colono' | 'besteiro';
-const SCULPTED: Sculpted[] = ['descartado', 'guarda', 'espadachim', 'mago2', 'assassino2', 'guardiao2', 'lamina2', 'ceifador2', 'mago3', 'assassino3', 'guardiao3', 'lamina3', 'ceifador3', 'cinzas', 'costelas', 'treino', 'cravo', 'esquecido', 'bento', 'zita', 'tome', 'colono', 'besteiro'];
+export type Sculpted = 'descartado' | 'guarda' | 'espadachim' | 'mago2' | 'assassino2' | 'guardiao2' | 'lamina2' | 'ceifador2' | 'mago3' | 'assassino3' | 'guardiao3' | 'lamina3' | 'ceifador3' | 'cinzas' | 'costelas' | 'treino' | 'cravo' | 'esquecido' | 'bento' | 'zita' | 'tome' | 'colono' | 'besteiro' | 'ossario' | 'lanceiro' | 'acolita' | 'portaosso' | 'catraca';
+const SCULPTED: Sculpted[] = ['descartado', 'guarda', 'espadachim', 'mago2', 'assassino2', 'guardiao2', 'lamina2', 'ceifador2', 'mago3', 'assassino3', 'guardiao3', 'lamina3', 'ceifador3', 'cinzas', 'costelas', 'treino', 'cravo', 'esquecido', 'bento', 'zita', 'tome', 'colono', 'besteiro', 'ossario', 'lanceiro', 'acolita', 'portaosso', 'catraca'];
 export const isSculpted = (m: Model): m is Sculpted => (SCULPTED as Model[]).includes(m);
 const MODELS: Model[] = ['knight', 'barbarian', 'mage', 'rogue', 'rogue_hooded', 'skeleton_minion', 'skeleton_rogue'];
 export interface Palette { skin?: string; hair?: string; cloth?: string }
@@ -44,6 +44,33 @@ export async function loadTownKit(): Promise<boolean> {
   if (townKit) return false;
   await (townComing ??= load('patamar.glb').then((g) => { townKit = { ...readKit(g, true), town: true }; }).catch(() => { townComing = null; }));
   return !!townKit;
+}
+/** Crânios, fichas, velas e móveis do Ossuário: vêm numa malha só, lado a lado, nesta ordem (art/ossario_cena.py). */
+const BONES = ['cranio', 'femur', 'ficha', 'vela', 'chama', 'nicho', 'placa', 'lustre', 'balcao', 'prego', 'caveira', 'mural'], BONE_STEP = 20;
+export type BonePiece = 'cranio' | 'femur' | 'ficha' | 'vela' | 'chama' | 'nicho' | 'placa' | 'lustre' | 'balcao' | 'prego' | 'caveira' | 'mural';
+let boneKit: Kit | null = null, bonesComing: Promise<void> | null = null;
+export const ossuaryKit = () => boneKit;
+/** Diz se as peças acabaram de chegar. */
+export async function loadBoneKit(): Promise<boolean> {
+  if (boneKit) return false;
+  await (bonesComing ??= load('ossos.glb').then((g) => {
+    const all = bake(g.scene), pos = all.getAttribute('position'), uv = all.getAttribute('uv'), nor = all.getAttribute('normal'), ix = all.index!, pieces = new Map<string, BufferGeometry>();
+    const cuts: number[][] = BONES.map(() => []);
+    for (let i = 0; i < ix.count; i += 3) { const at = Math.round((pos.getX(ix.getX(i)) + pos.getX(ix.getX(i + 1)) + pos.getX(ix.getX(i + 2))) / 3 / BONE_STEP); cuts[at]?.push(ix.getX(i), ix.getX(i + 1), ix.getX(i + 2)); }
+    cuts.forEach((list, k) => {
+      const seen = new Map<number, number>(), p: number[] = [], n: number[] = [], t: number[] = [], index = list.map((v) => {
+        let at = seen.get(v);
+        if (at === undefined) { seen.set(v, (at = seen.size)); p.push(pos.getX(v) - k * BONE_STEP, pos.getY(v), pos.getZ(v)); n.push(nor.getX(v), nor.getY(v), nor.getZ(v)); t.push(uv.getX(v), uv.getY(v)); }
+        return at;
+      });
+      const piece = new BufferGeometry().setIndex(index);
+      piece.setAttribute('position', new BufferAttribute(new Float32Array(p), 3)); piece.setAttribute('normal', new BufferAttribute(new Float32Array(n), 3)); piece.setAttribute('uv', new BufferAttribute(new Float32Array(t), 2));
+      piece.setAttribute('aAO', new BufferAttribute(new Float32Array(seen.size).fill(1), 1));
+      pieces.set(BONES[k]!, piece);
+    });
+    boneKit = { pieces, map: crisp(firstMap(g.scene)), fresh: true };
+  }).catch(() => { bonesComing = null; }));
+  return !!boneKit;
 }
 export const weapons = new Map<string, { geo: BufferGeometry; map: Texture; art?: boolean }>();
 
@@ -75,14 +102,22 @@ export async function loadAssets(onProgress: (done: number, total: number) => vo
   newKit = readKit(scenery!, true);
   if (settings.value.visual === 'antigo') await loadOldKit();
   for (const node of arms!.scene.children) weapons.set(node.name, { geo: smoothNormals(bake(node)), map: crisp(firstMap(node)) });
-  for (const node of newArms!.scene.children) {
+  readArms(newArms!.scene);
+}
+function readArms(from: Group) {
+  for (const node of from.children) {
     const m = node as Mesh, geo = m.geometry;
     geo.setAttribute('aSmooth', geo.getAttribute('_traco'));
     weapons.set(node.name, { geo, map: crisp(firstMap(node)), art: true });
   }
 }
+let boneArms: Promise<void> | null = null;
+/** As armas do Ossuário também ficam fora do primeiro download; até lá, a família usa a arma comum. */
+export function loadBoneArms(): Promise<void> {
+  return (boneArms ??= load('armas2.glb').then((g) => { readArms(g.scene); arrived.value++; }).catch(() => { boneArms = null; }));
+}
 /** Fora do primeiro download: roupas e pessoas chegam em segundo plano. Até lá vale a roupa anterior ou o modelo antigo. */
-const LATE: Sculpted[] = ['guarda', 'espadachim', 'mago2', 'assassino2', 'guardiao2', 'lamina2', 'ceifador2', 'mago3', 'assassino3', 'guardiao3', 'lamina3', 'ceifador3', 'cinzas', 'costelas', 'treino', 'esquecido', 'bento', 'zita', 'tome', 'colono', 'besteiro'];
+const LATE: Sculpted[] = ['guarda', 'espadachim', 'mago2', 'assassino2', 'guardiao2', 'lamina2', 'ceifador2', 'mago3', 'assassino3', 'guardiao3', 'lamina3', 'ceifador3', 'cinzas', 'costelas', 'treino', 'esquecido', 'bento', 'zita', 'tome', 'colono', 'besteiro', 'ossario', 'lanceiro', 'acolita', 'portaosso', 'catraca'];
 export const isLoaded = (m: Model) => !isSculpted(m) || sculpted.has(m);
 const coming = new Map<Model, Promise<void>>();
 /** Sobe a cada roupa que chega, para as telas abertas se redesenharem. */
@@ -329,7 +364,8 @@ function carryFor(model: Model, name: string): Carry | undefined {
   // O besteiro anda e espera com a besta no ombro.
   if (model === 'besteiro') { const clip = /^(Idle|Walking|Running)/.test(name) && clips.get('2H_Ranged_Aiming'); return clip ? { clip, l: 1, r: 1 } : undefined; }
   if (!/^(Walking|Running)/.test(name)) return undefined;
-  const boss = model === 'cravo', clip = clips.get(boss ? '2H_Melee_Idle' : 'Idle');
+  // Marreta e lança também vão nas duas mãos.
+  const boss = model === 'cravo' || model === 'portaosso' || model === 'lanceiro', clip = clips.get(boss ? '2H_Melee_Idle' : 'Idle');
   return clip && { clip, l: boss ? 0.92 : 0, r: boss ? 0.92 : 0.6 };
 }
 export const SWORD_GUARD = 'Guarda';

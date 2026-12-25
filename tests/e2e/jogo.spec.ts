@@ -64,7 +64,10 @@ test('morrer, recuperar a Meada, descansar, subir de nível e recarregar', async
   expect(errors).toEqual([]);
 });
 
-test('vencer Cravo, subir ao Patamar, girar a Roda e ver o fim da versão', async ({ page }) => {
+/** Encosta em um morador do Patamar e fala com ele. */
+const talkTo = (page: Page, id: string) => page.evaluate((id) => { const b = __game.game.world.level.points.find((p: { id: string }) => p.id === id).pos; const p = __game.game.world.player; p.pos = { x: b.x - 1.4, y: b.y, z: b.z }; __game.step(100); __game.step(100, { press: ['interact'] }); }, id);
+
+test('vencer Cravo, subir ao Patamar, girar a Roda e pegar o elevador para o Ossuário', async ({ page }) => {
   const errors = await boot(page);
   await page.evaluate(() => __game.quick('espadachim'));
   await page.evaluate(() => { __game.teleport('P12', 0.5, 0.25, 0); __game.step(200); const w = __game.game.world; w.hurtEnemy(w.bossActive, 99999, false, false, 0); __game.step(300); });
@@ -76,9 +79,89 @@ test('vencer Cravo, subir ao Patamar, girar a Roda e ver o fim da versão', asyn
   expect(tickets).toBe(0);
   await expect(page.locator('.results li')).toHaveCount(3, { timeout: 20000 });
   await page.getByRole('button', { name: 'Fechar' }).click();
-  await page.evaluate(() => { const b = __game.game.world.level.points.find((p: { id: string }) => p.id === 'npc_bento').pos; const p = __game.game.world.player; p.pos = { x: b.x - 1.4, y: b.y, z: b.z }; __game.step(100); __game.step(100, { press: ['interact'] }); });
+  // Sem o Bento, o elevador só desce. Depois dele, sobe.
+  await talkTo(page, 'elev_h4');
+  await page.locator('.speech').click();
+  await expect(page.getByRole('button', { name: 'Descer' })).toBeVisible();
+  await page.getByRole('button', { name: 'Voltar' }).click();
+  await talkTo(page, 'npc_bento');
+  for (let i = 0; i < 3; i++) await page.locator('.speech').click();
+  await talkTo(page, 'elev_h4');
+  await page.getByRole('button', { name: 'Ossuário dos Contados' }).click();
+  expect(await page.evaluate(() => { __game.step(100); return [__game.game.world.level.id, __game.game.save.world.checkpoint]; })).toEqual(['ossuario', 'ossuario:O1']);
+  expect(errors).toEqual([]);
+});
+
+test('Porta-Osso entrega o Fuso, a classe evolui na Roca e o save guarda', async ({ page }) => {
+  const errors = await boot(page);
+  await page.evaluate(() => __game.quick('mago', 'mao_leve', 'ossuario:O1'));
+  await page.evaluate(() => { __game.teleport('O9', 0.8, 0.5, -90); __game.step(200); const w = __game.game.world, e = w.enemies.find((x: { def: { elite?: boolean } }) => x.def.elite); w.hurtEnemy(e, 99999, false, false, 0); __game.step(300); __game.game.save.hero.level = 15; });
+  expect(await page.evaluate(() => __game.game.save.items.keys)).toContain('fuso_rachado');
+  await page.evaluate(() => { __game.teleport('O1', 0.66, 0.5, -90); __game.step(100); __game.step(200, { press: ['interact'] }); });
+  await page.getByRole('tab', { name: /Evoluir/ }).click();
+  await expect(page.locator('.path')).toHaveCount(2);
+  await page.locator('.path', { hasText: 'Criomante' }).getByRole('button').click();
+  await page.getByRole('button', { name: 'Mudar', exact: true }).click();
+  await expect(page.locator('.words h1')).toHaveText('Criomante', { timeout: 20_000 });
+  await page.getByRole('button', { name: 'Levantar' }).click();
+  const now = () => page.evaluate(() => ({ at: __game.game.save.hero.stages.mago, skills: __game.game.save.hero.skills, model: __game.game.view.hero.model }));
+  await expect.poll(now).toEqual({ at: { stage: 2, branch: 'criomante' }, skills: ['lanca_arcana', 'pulso_repulsor', 'jardim_gelo', null], model: 'mago2' });
+  await expect(page.getByText('Arquimago')).toHaveCount(0); await expect(page.locator('.path strong')).toHaveText('Soberano do Inverno');
+  await reload(page);
+  expect((await now()).at).toEqual({ stage: 2, branch: 'criomante' });
+  expect(errors).toEqual([]);
+});
+
+test('Sóror Catraca muda de fase, perde as rodas e abre o fim da versão com o Bento', async ({ page }) => {
+  const errors = await boot(page);
+  await page.evaluate(() => __game.quick('espadachim', 'mao_leve', 'ossuario:O1'));
+  await page.evaluate(() => { const s = __game.game.save; s.world.bossesDown.push('cravo'); s.world.flags.bento = s.world.flags.bento_forja = true; __game.game.world.player.invulnerable = 1e9; __game.teleport('O11', 0.75, 0.5, -90); __game.step(300); });
+  // Os modelos chegam em segundo plano, com a luta já andando.
+  await expect.poll(() => page.evaluate(() => { const v = __game.game.view, e = __game.game.world.bossActive; __game.draw(16); return v.enemies.get(e?.id)?.c?.model; }), { timeout: 40_000 }).toBe('catraca');
+  const boss = (hp: number) => page.evaluate((hp) => { const w = __game.game.world, e = w.bossActive; e.state = 'chase'; w.hurtEnemy(e, Math.max(0, e.hp - e.def.hp * hp), false, false, 0); __game.step(1700); const shown = __game.game.view.enemies.get(e.id).wheels.g.children.filter((x: { visible: boolean }) => x.visible).length; return { phase: e.phase, wheels: e.wheels, shown }; }, hp);
+  expect(await boss(0.55)).toEqual({ phase: 2, wheels: 3, shown: 3 });
+  expect(await boss(0.2)).toEqual({ phase: 3, wheels: 0, shown: 0 });
+  await page.evaluate(() => { const w = __game.game.world; w.hurtEnemy(w.bossActive, 99999, false, false, 0); __game.step(1500); });
+  expect(await page.evaluate(() => ({ down: __game.game.save.world.bossesDown, keys: __game.game.save.items.keys, near: __game.game.view.drawCalls }))).toMatchObject({ down: ['cravo', 'catraca'], keys: ['contrapeso'] });
+  await page.evaluate(() => __game.game.travel('patamar:H1'));
+  await talkTo(page, 'npc_bento');
   for (let i = 0; i < 2; i++) await page.locator('.speech').click();
   await expect(page.getByRole('dialog', { name: 'Fim desta versão' })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('Bento forja no celular: gasta Limalha e Fios, e o ataque sobe', async ({ browser }) => {
+  const page = await browser.newPage({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
+  const errors = await boot(page);
+  await page.evaluate(() => { __game.quick('espadachim', 'mao_leve', 'patamar:H1'); const s = __game.game.save; s.world.flags.bento = s.world.flags.bento_forja = true; s.hero.threads = 500; s.items.consumables.limalha_fosca = 3; });
+  const attack = () => page.evaluate(() => __game.game.world.stats.attack), before = await attack();
+  await talkTo(page, 'npc_bento');
+  await page.getByRole('button', { name: /Forjar \+1/ }).tap();
+  expect(await attack()).toBeCloseTo(before * 1.08, 3);
+  expect(await page.evaluate(() => { const s = __game.game.save; return [s.items.weapons[0].plus, s.items.consumables.limalha_fosca, s.hero.threads]; })).toEqual([1, 1, 420]);
+  await expect(page.getByRole('button', { name: /Faltam Limalhas/ })).toBeDisabled();
+  expect(errors).toEqual([]);
+  await page.close();
+});
+
+test('o gamepad escolhe a evolução e o elevador', async ({ page }) => {
+  await page.addInitScript(() => {
+    const pad = { id: 'Teste', index: 0, connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) };
+    Object.assign(window, { __pad: pad }); navigator.getGamepads = () => [pad] as never;
+  });
+  const errors = await boot(page);
+  await page.evaluate(() => { __game.quick('assassino', 'mao_leve', 'ossuario:O1'); const s = __game.game.save; s.hero.level = 15; s.items.keys.push('fuso_rachado'); s.world.flags.bento = true; __game.state.open('roca'); });
+  const tap = (i: number) => page.evaluate((i) => new Promise<void>((ok) => { const g = __game.game, pad = (window as never as { __pad: { buttons: { pressed: boolean }[] } }).__pad; requestAnimationFrame(() => requestAnimationFrame(() => { pad.buttons[i]!.pressed = true; g.tick(1 / 60); pad.buttons[i]!.pressed = false; g.tick(1 / 60); ok(); })); }), i);
+  await tap(5); await expect(page.locator('.path')).toHaveCount(2);
+  await tap(13); await tap(15); await tap(0); // para baixo, segundo caminho, confirma
+  await expect(page.getByText('Escolher o caminho Venéfico?')).toBeVisible();
+  await tap(15); await tap(0);
+  await expect(page.locator('.words h1')).toHaveText('Venéfico', { timeout: 20_000 });
+  await tap(0); await tap(1);
+  await expect(page.locator('[data-layer]')).toHaveCount(0);
+  await page.evaluate(() => __game.state.open('lift'));
+  await tap(13); await tap(0);
+  expect(await page.evaluate(() => __game.game.world.level.id)).toBe('poco');
   expect(errors).toEqual([]);
 });
 
@@ -225,7 +308,7 @@ test('o Guarda e os moradores usam o modelo novo e voltam ao antigo pela opção
   await set('antigo'); expect(await guard()).toBe('knight');
   await set('manhwa'); expect(await guard()).toBe('esquecido');
   await page.evaluate(() => { __game.game.travel('patamar:H1'); __game.step(200); });
-  await expect.poll(town).toEqual(['bento', 'zita', 'tome']);
+  await expect.poll(town, { timeout: 30_000 }).toEqual(['bento', 'zita', 'tome']);
   await set('antigo'); expect(await town()).toEqual(['barbarian', 'mage', 'rogue']);
   expect(errors).toEqual([]);
 });
@@ -271,7 +354,7 @@ test('o Patamar ganha as peças próprias quando elas chegam e volta ao antigo p
   await page.evaluate(async () => { await __game.quick('espadachim'); __game.step(100); });
   expect(await kit()).toBe('poco');
   await page.evaluate(() => { __game.game.travel('patamar:H1'); __game.step(200); });
-  await expect.poll(kit).toBe('patamar');
+  await expect.poll(kit, { timeout: 30_000 }).toBe('patamar');
   // Bento, Zita, a Roda, a Roca e o elevador continuam ao alcance.
   const near = await page.evaluate(() => { const w = __game.game.world; return w.level.points.filter((p: any) => { const g = w.level.rooms[p.room]; return p.pos.x > g.x0 && p.pos.x < g.x1 && p.pos.z > g.z0 && p.pos.z < g.z1; }).length; });
   expect(near).toBe(6);

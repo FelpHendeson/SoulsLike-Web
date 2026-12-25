@@ -94,14 +94,15 @@ export function dungeonMaterial(map: Texture, tint: string) {
 
 /**
  * Cenário novo: além da luz assada, cada vértice traz a oclusão da peça e da sala.
+ * Com `lit`, a parte da pintura com alfa baixo (chama, gema) brilha sozinha.
  * A luz cai em degraus macios e a sombra puxa para o violeta, como nos personagens.
  */
-export function sceneryMaterial(map: Texture, tint: string) {
+export function sceneryMaterial(map: Texture, tint: string, lit = false) {
   const m = new MeshLambertMaterial({ map, color: tint });
   m.onBeforeCompile = (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aBaked; attribute float aAO; varying vec4 vBaked;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBaked = vec4(aBaked, aAO);');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vBaked;')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vBaked.rgb;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vBaked.rgb;' + (lit ? ' if (diffuseColor.a < 0.5) totalEmissiveRadiance += diffuseColor.rgb * 2.2;' : ''))
       .replace('#include <opaque_fragment>', `
         outgoingLight *= mix(0.16, 1.0, vBaked.a);
         float body = max(0.02, dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))), lit = dot(outgoingLight, vec3(0.3, 0.6, 0.1)) / body;
@@ -113,7 +114,7 @@ export function sceneryMaterial(map: Texture, tint: string) {
         outgoingLight = mix(outgoingLight, outgoingLight * vec3(0.88, 0.86, 1.24) + diffuseColor.rgb * vec3(0.020, 0.018, 0.050), shade);
         #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => 'cenario';
+  m.customProgramCacheKey = () => (lit ? 'cenario-aceso' : 'cenario');
   return m;
 }
 export type SceneryMaterial = ReturnType<typeof dungeonMaterial>;
@@ -194,10 +195,18 @@ export function slashMaterial() {
 export function dangerMaterial() {
   return new ShaderMaterial({
     transparent: true, depthWrite: false, side: DoubleSide,
-    uniforms: { color: { value: new Color('#FF3B4E') }, fill: { value: 0 }, alpha: { value: 1 } },
+    uniforms: { color: { value: new Color('#FF3B4E') }, fill: { value: 0 }, alpha: { value: 1 }, round: { value: 0 } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `varying vec2 vUv; uniform vec3 color; uniform float fill, alpha;
+    fragmentShader: `varying vec2 vUv; uniform vec3 color; uniform float fill, alpha, round;
       void main(){
+        if (round > 0.5) {
+          // Área redonda: enche do centro para fora.
+          float r = length(vUv - 0.5) * 2.0;
+          if (r > 1.0) discard;
+          float edge = smoothstep(0.955, 0.975, r), rays = step(0.5, fract(atan(vUv.y - 0.5, vUv.x - 0.5) * 3.82));
+          gl_FragColor = vec4(color, max(edge * 0.8, r < fill ? 0.26 + rays * 0.1 : 0.07) * alpha);
+          return;
+        }
         vec2 d = min(vUv, 1.0 - vUv);
         float border = 1.0 - smoothstep(0.02, 0.05, min(d.x, d.y * 0.4));
         float hatch = step(0.5, fract((vUv.x * 2.0 + vUv.y * 9.0)));

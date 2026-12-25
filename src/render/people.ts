@@ -1,23 +1,33 @@
 import { settings } from '../platform/settings';
-import { isLoaded, loadLate, type Sculpted } from './assets';
+import { isLoaded, loadBoneArms, loadLate, type Sculpted, weapons } from './assets';
 import { Character } from './character';
+import type { Load } from './retarget';
 
-/** Quem tem modelo próprio fora do herói e de Cravo: os inimigos do Poço e os moradores do Patamar. */
-export type Folk = 'colono' | 'besteiro' | 'guarda' | 'npc_bento' | 'npc_zita' | 'npc_tome';
-const MODEL: Record<Folk, Sculpted> = { colono: 'colono', besteiro: 'besteiro', guarda: 'esquecido', npc_bento: 'bento', npc_zita: 'zita', npc_tome: 'tome' };
+/** Quem tem modelo próprio fora do herói e de Cravo: os inimigos de cada zona e os moradores do Patamar. */
+export type Folk = 'colono' | 'besteiro' | 'guarda' | 'ossario' | 'lanceiro' | 'acolita' | 'porta-osso' | 'catraca' | 'npc_bento' | 'npc_zita' | 'npc_tome';
+const MODEL: Record<Folk, Sculpted> = { colono: 'colono', besteiro: 'besteiro', guarda: 'esquecido', ossario: 'ossario', lanceiro: 'lanceiro', acolita: 'acolita', 'porta-osso': 'portaosso', catraca: 'catraca', npc_bento: 'bento', npc_zita: 'zita', npc_tome: 'tome' };
 /** Na ordem em que aparecem na primeira zona. */
 export const PIT: Folk[] = ['colono', 'besteiro', 'guarda'];
+/** Os do Ossuário, com as armas de osso deles. */
+export const CRYPT: Folk[] = ['ossario', 'lanceiro', 'acolita', 'porta-osso', 'catraca'];
 export const isFolk = (id: string): id is Folk => id in MODEL;
 export const TOWN: Folk[] = ['npc_bento', 'npc_zita', 'npc_tome'];
 
 /** Baixa os modelos que faltam; estes arquivos ficam fora do primeiro download. */
-export const loadFolk = (list: Folk[]) => Promise.all(list.map((f) => loadLate(MODEL[f]))).then(() => {});
+export const loadFolk = (list: Folk[]) => Promise.all([...list.map((f) => loadLate(MODEL[f])), ...(list.some((f) => CRYPT.includes(f)) ? [loadBoneArms()] : [])]).then(() => {});
+const ARM: Partial<Record<Folk, { r: string; glow: string; two?: boolean; load?: Load }>> = {
+  ossario: { r: 'arma_osso', glow: '#9dffc0' }, lanceiro: { r: 'arma_lanca', glow: '#9dffc0', two: true }, acolita: { r: 'arma_livro', glow: '#ffcf7a' },
+  'porta-osso': { r: 'arma_femur', glow: '#ff9a4a', two: true }, catraca: { r: 'arma_conta', glow: '#9dffc0', load: 'cajado' },
+};
+const ready = (who: Folk) => isLoaded(MODEL[who]) && (!ARM[who] || weapons.has(ARM[who]!.r));
 /** Verdadeiro se quem está em cena ainda usa o modelo antigo e o novo já chegou. */
-export const outdated = (who: Folk, c: Character) => settings.value.visual !== 'antigo' && c.model !== MODEL[who] && isLoaded(MODEL[who]);
+export const outdated = (who: Folk, c: Character) => settings.value.visual !== 'antigo' && c.model !== MODEL[who] && ready(who);
 
 /** O modelo novo, se já chegou; até lá, ou no visual antigo, o da KayKit. */
 export function makeFolk(who: Folk, scale = 1, old = settings.value.visual === 'antigo'): Character {
-  if (!old && isLoaded(MODEL[who])) {
+  const arm = ARM[who];
+  if (!old && ready(who)) {
+    if (arm) { const c = new Character(MODEL[who], scale); c.hold('r', arm.r); if (arm.two || arm.load) c.carry(!!arm.two, arm.load); c.setGlow(arm.glow); return c; }
     if (who === 'colono') { const c = new Character('colono', scale); c.setGlow('#ffb347'); return c; }
     if (who === 'besteiro') { const c = new Character('besteiro', scale); c.hold('r', 'arma_besta'); c.carry(false, 'besta'); c.setGlow('#ff5a3c'); return c; }
     if (who === 'guarda') {
@@ -31,6 +41,13 @@ export function makeFolk(who: Folk, scale = 1, old = settings.value.visual === '
   }
   if (who === 'colono') { const c = new Character('skeleton_minion', scale); c.materials[0]!.u.glow.value.set('#ffb347'); c.materials[0]!.u.tint.value.set('#d9e2cf'); return c; }
   if (who === 'besteiro') { const c = new Character('skeleton_rogue', scale); c.hold('r', 'Skeleton_Crossbow', 1.15); c.materials[0]!.u.glow.value.set('#ff5a3c'); return c; }
+  if (arm) {
+    // No visual antigo, os esqueletos da KayKit fazem o papel, cada um com a cor e a arma mais próxima.
+    const c = new Character(who === 'ossario' || who === 'porta-osso' ? 'skeleton_minion' : 'skeleton_rogue', scale);
+    c.hold('r', who === 'ossario' ? 'sword_1handed' : who === 'porta-osso' ? 'axe_2handed' : 'staff', 1.1);
+    c.materials[0]!.u.glow.value.set(arm.glow); c.materials[0]!.u.tint.value.set(who === 'acolita' || who === 'catraca' ? '#a8c4b0' : '#efe6cf');
+    return c;
+  }
   if (who === 'guarda') {
     const c = new Character('knight', scale);
     c.hold('r', 'sword_1handed', 1.15); c.hold('l', 'shield_square', 1.1);

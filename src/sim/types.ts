@@ -1,5 +1,5 @@
 import type { Grant } from '../data/placements';
-import type { Attack, EnemyDef, EnemyMove, ProjectileLook, StatusId } from '../data/types';
+import type { Attack, Effect, EnemyDef, EnemyMove, ProjectileLook, StatusId } from '../data/types';
 import type { V3 } from './math';
 import type { Collider } from './physics';
 import type { Room } from './level';
@@ -62,7 +62,19 @@ export interface Player extends ActorBase {
   coldBlood: boolean; spellReady: boolean;
   cooldowns: Record<string, number>;
   buffs: Record<string, number>;
-  counter: { ms: number; stored: number; cap: number } | null;
+  counter: { ms: number; stored: number; cap: number; reply?: { motion: number; posture: number } } | null;
+  /** Sombras que repetem os golpes. */
+  clones: { ms: number; count: number; share: number } | null;
+  /** Vida que volta aos poucos. */
+  mending: { left: number; perMs: number } | null;
+  /** Armadura de runas: o que ainda absorve e como explode. */
+  shell: { hp: number; ms: number; motion: number; posture: number; radius: number } | null;
+  /** Dano bloqueado que o próximo pesado devolve, de 0 a 0,6. */
+  stored: number;
+  /** O próximo golpe sai mais forte por ter esperado. */
+  ambush: boolean;
+  /** Quanto do dano passa entre alvos costurados. */
+  link: number;
   rune: V3 | null;
   secondChance: boolean;
   speed: number;
@@ -70,7 +82,7 @@ export interface Player extends ActorBase {
   lock: Id | null; lockBlind: number;
 }
 
-export type EnemyState = 'asleep' | 'idle' | 'notice' | 'chase' | 'attack' | 'stagger' | 'broken' | 'stuck' | 'return' | 'phase' | 'dead';
+export type EnemyState = 'asleep' | 'idle' | 'notice' | 'chase' | 'attack' | 'stagger' | 'broken' | 'stuck' | 'return' | 'phase' | 'bones' | 'dead';
 export interface Enemy extends ActorBase {
   kind: 'enemy';
   def: EnemyDef;
@@ -84,7 +96,17 @@ export interface Enemy extends ActorBase {
   status: Partial<Record<StatusId, Status>>;
   slow: { ms: number; amount: number };
   lift: number;
-  aware: boolean; phase: 1 | 2;
+  aware: boolean; phase: number;
+  /** Erguido pela chefe: não dá Fios e cai com ela. */
+  raised: boolean;
+  /** Já se remontou uma vez. */
+  mended: boolean;
+  blessed: { ms: number; amount: number };
+  /** Milissegundos de costura com outros alvos. */
+  linked: number;
+  wheels: number;
+  /** Distância em que acorda, para quem dorme. */
+  wake: number;
   speed: number; blind: number;
   lastMove: string | null;
 }
@@ -92,8 +114,11 @@ export interface Enemy extends ActorBase {
 export interface Projectile {
   id: Id; owner: 'player' | 'enemy'; from: Id; look: ProjectileLook;
   pos: V3; prev: V3; vel: V3; radius: number; left: number;
-  atk: Attack; pierce: boolean; spell: boolean; hitIds: Set<Id>;
+  atk: Attack; pierce: boolean; spell: boolean; hitIds: Set<Id>; homing: number;
 }
+export type ZoneSpec = Extract<Effect, { type: 'zone' }>;
+export interface Zone { id: Id; spec: ZoneSpec; skill: string; pos: V3; prev: V3; yaw: number; ms: number; next: number }
+export interface Trap { id: string; room: string; pos: V3; half: number; offset: number; hit: boolean }
 export interface Wolf { id: Id; pos: V3; prev: V3; yaw: number; ms: number; bite: number; every: number; motion: number }
 
 export type SimEvent =
@@ -116,6 +141,9 @@ export type SimEvent =
   | { t: 'talk'; npc: string }
   | { t: 'wheel' }
   | { t: 'elevator'; id: string }
-  | { t: 'boss'; id: string; phase: 'intro' | 'two' | 'down' }
+  | { t: 'boss'; id: string; phase: 'intro' | 'two' | 'three' | 'down' }
+  | { t: 'wheelLost' | 'rise' | 'bones' | 'bless' | 'elite'; id: Id; pos: V3 }
+  | { t: 'zoneHit'; look: ZoneSpec['look']; pos: V3; radius: number; last: boolean }
+  | { t: 'trap'; id: string; pos: V3 }
   | { t: 'playerDead'; boss: string | null }
   | { t: 'save'; reason: string };

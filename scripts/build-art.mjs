@@ -42,7 +42,9 @@ const LIMIT = { descartado: 16000, guarda: 16000, espadachim: 16000, mago2: 1600
   // Armaduras do Ossuário, com as peças do estágio I de todas as classes e os dois caminhos do Espadachim.
   cinzas: 15800, costelas: 15800, treino: 15800, cravo: 22000,
   // Inimigos comuns ficam em até 8 mil, porque vêm em grupo; morador aparece de perto e sozinho.
-  esquecido: 8000, bento: 11000, zita: 11000, tome: 11000, colono: 8000, besteiro: 8000 };
+  esquecido: 8000, bento: 11000, zita: 11000, tome: 11000, colono: 8000, besteiro: 8000,
+  // O Ossuário: comuns em até 8 mil, o Porta-Osso anda sozinho e a Sóror é chefe.
+  ossario: 7000, lanceiro: 8000, acolita: 8000, portaosso: 11000, catraca: 16000 };
 // Grupos que o jogo liga e desliga; a ordem é a de art/acabamento.py. Abaixo, tudo o que pode aparecer junto.
 const GROUPS = ['corpo', 'franja', 'mascara', 'cinto', 'faixa', 'bainha1', 'bainha2', 'aura', 'vento', 'mao', 'punho', 'capuz', 'lenco', 'bainhas', 'ombreira', 'runas', 'fusos', 'luvamao', 'luvapunho',
   'cano', 'nuca', 'cabelo', 'topete', 'colete', 'bracal', 'piro', 'crio', 'sombra', 'touca', 'veneno', 'filtro', 'bastiao', 'elmo', 'paladino', 'runico', 'colhedor',
@@ -89,15 +91,28 @@ for (const name of Object.keys(LIMIT).filter(wanted)) {
   await texture(doc, 1024);
   await write(doc, `${name}.glb`);
 }
-if (wanted('armas')) {
-  const doc = await io.read(join(from, 'arma_recruta.glb')), others = ['arma_simples', 'arma_cravo', 'arma_cajado', 'arma_adaga', 'arma_machado', 'arma_escudo', 'arma_vidro', 'arma_foice', 'arma_guarda', 'arma_torre', 'arma_martelo', 'arma_besta'].map((n) => `${n}.glb`);
-  for (const f of others) { const next = await io.read(join(from, f)); next.getRoot().listTextures().forEach((t) => t.setName(f)); mergeDocuments(doc, next); }
+const ARMS = {
+  armas: ['arma_recruta', 'arma_simples', 'arma_cravo', 'arma_cajado', 'arma_adaga', 'arma_machado', 'arma_escudo', 'arma_vidro', 'arma_foice', 'arma_guarda', 'arma_torre', 'arma_martelo', 'arma_besta'],
+  // As do Ossuário ficam em outro arquivo, fora do primeiro download.
+  armas2: ['arma_osso', 'arma_lanca', 'arma_femur', 'arma_conta', 'arma_roda', 'arma_livro', 'arma_rosario', 'arma_costela'],
+};
+for (const [set, [first, ...others]] of Object.entries(ARMS).filter(([n]) => wanted(n))) {
+  const doc = await io.read(join(from, `${first}.glb`));
+  for (const f of others.map((n) => `${n}.glb`)) { const next = await io.read(join(from, f)); next.getRoot().listTextures().forEach((t) => t.setName(f)); mergeDocuments(doc, next); }
   const [scene, ...extra] = doc.getRoot().listScenes();
   for (const x of extra) { x.listChildren().forEach((n) => scene.addChild(n)); x.dispose(); }
   for (const m of doc.getRoot().listMeshes()) for (const p of m.listPrimitives()) pack(p);
   // Estas armas ocupam pouco da tela: metade do tamanho basta.
-  await texture(doc, 512, /cajado|adaga|machado|vidro|foice|guarda|martelo|besta/);
-  await write(doc, 'armas.glb');
+  await texture(doc, 512, /cajado|adaga|machado|vidro|foice|guarda|martelo|besta|osso|lanca|livro|rosario|costela/);
+  await write(doc, `${set}.glb`);
+}
+// Crânios, fichas e velas do Ossuário: um arquivo com as peças lado a lado.
+if (wanted('ossos')) {
+  const doc = await io.read(join(from, 'ossos.glb'));
+  for (const m of doc.getRoot().listMeshes()) for (const p of m.listPrimitives()) { for (const k of ['_TRACO', '_MASCARA', 'JOINTS_0', 'WEIGHTS_0']) p.setAttribute(k, null); pack(p); }
+  await doc.transform(prune({ keepAttributes: true }), quantize({ pattern: /^POSITION$/, quantizePosition: 16 }));
+  await texture(doc, 1024);
+  await write(doc, 'ossos.glb');
 }
 for (const set of ['cenario', 'patamar'].filter(wanted)) {
   const doc = await io.read(join(from, `${set}.glb`));

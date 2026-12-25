@@ -86,6 +86,8 @@ class GameAudio {
   snap() { if (this.ctx) { this.metal(320, 0.8, 0.3); this.burst({ f: 3000, dur: 0.12, gain: 0.8 }); } }
   cry() { if (this.ctx) for (let i = 0; i < 3; i++) this.tone({ f: 520, to: 430, type: 'sawtooth', dur: 0.4, gain: 0.05, at: i * 0.55, attack: 0.08 }); }
 
+  /** Zona atual: muda as notas de base da música. */
+  zone = '';
   handle(e: SimEvent, w: World, camYaw: number) {
     if (!this.ctx || this.ctx.state !== 'running') return;
     const p = w.player;
@@ -136,6 +138,19 @@ class GameAudio {
       case 'break': this.burst({ f: 500, to: 160, type: 'lowpass', dur: 0.3, gain: 0.9 }); this.burst({ f: 1900, dur: 0.12, gain: 0.4 }); break;
       case 'opened': for (let i = 0; i < 6; i++) this.burst({ f: 700, q: 3, dur: 0.1, gain: 0.4, at: i * 0.13 }); this.metal(180, 0.9, 0.2); break;
       case 'wake': { const { pan, k } = place(e.pos); for (let i = 0; i < 7; i++) this.burst({ f: 1300 + Math.random() * 900, q: 5, dur: 0.05, gain: 0.35 * k, pan, at: i * 0.09 }); this.say('[ossos se mexendo]'); break; }
+      case 'bones': { const { pan, k } = place(e.pos); for (let i = 0; i < 9; i++) this.burst({ f: 900 + Math.random() * 1400, q: 6, dur: 0.05, gain: 0.45 * k, pan, at: i * 0.045 }); break; }
+      case 'rise': { const { pan, k } = place(e.pos); for (let i = 0; i < 8; i++) this.burst({ f: 1200 + i * 130, q: 6, dur: 0.05, gain: 0.35 * k, pan, at: i * 0.07 }); this.tone({ f: 146, to: 220, dur: 0.6, gain: 0.12 * k, type: 'triangle', pan }); this.say('[ossos se juntando]'); break; }
+      case 'bless': this.tone({ f: 587, dur: 0.8, gain: 0.07, type: 'triangle', fixed: true }); this.tone({ f: 880, dur: 0.9, gain: 0.05, type: 'triangle', at: 0.1, fixed: true }); break;
+      case 'wheelLost': this.metal(300, 1.2, 0.35); for (let i = 0; i < 10; i++) this.burst({ f: 1000 + Math.random() * 1500, q: 5, dur: 0.06, gain: 0.5, at: 0.1 + i * 0.05 }); this.say('[uma roda se parte]'); break;
+      case 'elite': this.reveal(2); break;
+      case 'trap': { const { pan, k } = place(e.pos); this.metal(900, 0.25, 0.14 * k, pan); this.burst({ f: 3200, dur: 0.06, gain: 0.35 * k, pan }); break; }
+      case 'zoneHit': {
+        const { pan, k } = place(e.pos);
+        if (e.look === 'jardim') { this.tone({ f: 1760, to: 1180, dur: 0.3, gain: 0.07 * k, type: 'triangle', pan }); break; }
+        if (e.look === 'nevoa') { this.burst({ f: 900, to: 500, dur: 0.5, gain: 0.12 * k, pan }); break; }
+        if (e.look === 'espadas') { this.metal(1100, 0.3, 0.16 * k, pan); this.burst({ f: 2600, dur: 0.08, gain: 0.4 * k, pan }); break; }
+        this.tone({ f: e.last ? 90 : 140, to: 34, dur: e.last ? 0.8 : 0.35, gain: (e.last ? 0.9 : 0.4) * k, pan }); this.burst({ f: e.last ? 600 : 900, to: 120, type: 'lowpass', dur: e.last ? 0.7 : 0.3, gain: 0.7 * k, pan }); break;
+      }
       case 'status': this.burst({ f: 1200, to: 3000, dur: 0.5, gain: 0.35 }); break;
       case 'secondChance': this.reveal(4); break;
       case 'rest': [440, 523.25, 659.25, 587.33].forEach((f, i) => this.tone({ f: f / 2, dur: 1.6, gain: 0.14, type: 'triangle', at: i * 0.22, attack: 0.04, fixed: true })); break;
@@ -163,7 +178,7 @@ class GameAudio {
   }
   private note(at: number, b: number, len: number) {
     const L = this.layers!, bar = Math.floor(b / 16), s = b % 16;
-    const roots = this.mood === 'refuge' ? [110, 130.8, 146.8, 98] : [110, 110, 87.3, 98], root = roots[Math.floor(bar / 1) % 4]!;
+    const roots = this.mood === 'refuge' ? [110, 130.8, 146.8, 98] : this.zone === 'ossuario' ? [98, 98, 103.8, 73.4] : [110, 110, 87.3, 98], root = roots[Math.floor(bar / 1) % 4]!;
     if (s === 0) for (const [m, g] of [[1, 0.13], [1.5, 0.08], [this.mood === 'refuge' ? 2.52 : 2.378, 0.05]] as const) for (const d of [-7, 6]) this.tone({ f: root * m, dur: len * 17, gain: g, type: 'sawtooth', attack: len * 5, detune: d, out: this.lowpass(L.pad), at, fixed: true });
     const fight = this.mood === 'boss' || this.mood === 'combat';
     if (fight ? [0, 3, 6, 8, 11, 14].includes(s) : s === 0 || s === 10) this.tone({ f: root / 2 * (s === 14 ? 1.189 : 1), dur: len * (fight ? 1.6 : 6), gain: 0.32, type: fight ? 'sawtooth' : 'sine', out: this.lowpass(L.bass), at, fixed: true });

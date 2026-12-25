@@ -427,3 +427,31 @@ def bone_token(x):
     p = x['part']; c = worn_bone(x); P = x['P']; o = p.v.mean(0); y = P[:, 1] - o[1]; s = np.hypot(P[:, 0] - o[0], P[:, 2] - o[2]); return mix(c, lay(len(c), hx('#3a2a30')), np.maximum(band(s, .0042 * (1 - np.abs(y) / .016), .0013), band(s, 0, .0010)) * (np.abs(y) < .014) * .9)
 def straw(x): P = x['P']; n = len(P); u = P[:, 2] * 150; return light(lay(n, hx('#a48a55')) * (.62 + .30 * np.abs(np.sin(u)) + .18 * noise(P * [60, 60, 200], 1, 4))[:, None], x, edge=.5)
 PAINT.update(manto_cinza=ash_cloth, osso_roupa=worn_bone, ficha_osso=bone_token, tira_crua=leather('#7a5a3c', stitch=False, edge='#b8905c'), colete_osso=tinted(vest, [.52, .47, .52]), calca_treino=dyed(.86, amt=.34, seed=6, wear=.5), faixa_treino=cloth('#3b4660', amt=.30, wear=.7, hemc='#8b97b0', hemw=.004, seed=99), palha=straw, corda_treino=leather('#4a3a34', stitch=False, edge='#8a7058'))
+
+# --- Os contados do Ossuário ---
+def counted_skull(x):
+    """Caveira limpa com a conta riscada na testa: quatro traços e um atravessado."""
+    c = tinted(skull_bone, [1.14, 1.12, 1.10])(x).clip(0, 1); F = FACE; h = F['h'] / .235; P = x['P']; u, v = P[:, 0] / h, (P[:, 1] - F['eye'][1]) / h - .062; g = np.zeros(len(P))
+    for k in range(4): g = np.maximum(g, band(u - (k - 1.5) * .0125, .0015 * np.sin(v * 200 + k), .0032) * (np.abs(v) < .019))
+    g = np.maximum(g, band(v - u * .55, 0, .0032) * (np.abs(u) < .029)); return mix(c, lay(len(c), hx('#4a1f22')), g * (P[:, 2] > F['eye'][2] - .05) * .92)
+def counted_plate(x):
+    """Rosto da Sóror: osso polido, dividido em casas, cada casa com a sua conta."""
+    c = worn_bone(x) * 1.10; F = FACE; h = F['h'] / .235; P = x['P']; u, v = P[:, 0] / h, (P[:, 1] - F['eye'][1]) / h; g = np.zeros(len(P)); side = np.abs(u)
+    for j in range(5):
+        y = .058 - j * .026
+        for k in range(4): g = np.maximum(g, band(side - (.024 + k * .0085), 0, .0019) * (np.abs(v - y) < .0085))
+        g = np.maximum(g, band((v - y) - (side - .037) * .5, 0, .0018) * (np.abs(side - .037) < .018))
+    c = mix(c, lay(len(c), hx('#3a2a30')), g * (P[:, 2] > F['eye'][2] - .03) * .85); return mix(c, c * [.60, .52, .56], smooth(-.03, -.09, v) * .4)
+def tallied(x):
+    """Escapulário: linho com a contagem bordada em colunas."""
+    c = robe('#b8ab8c', '#4d3d30', amt=.26, seed=102, w=.0050, wear=1)(x)[0]; P = x['P']; n = len(P); c = mix(c, c * [.52, .50, .46], smooth(.75, .12, P[:, 1] + (fbm(P, 12, 103) - .5) * .3) * .8)
+    if x['part'].tag != 'conta': return c
+    r = P[:, 1] / .058; row = np.floor(r); y = r - row; g = np.zeros(n)
+    for k in range(4): g = np.maximum(g, band(P[:, 0] - (k - 1.5) * .0145, 0, .0032) * (y > .18) * (y < .82))
+    g = np.maximum(g, band((y - .5) * .058 - P[:, 0] * .55, 0, .0030) * (np.abs(P[:, 0]) < .030)); return mix(c, lay(n, hx('#4a2226')), g * (noise(np.stack([row] * 3, 1), 1, 7) > .18) * .85)
+def sackcloth(x): P = x['P']; c = cloth('#8a7654', amt=.26, wear=.4, seed=105)(x); c = c * (.86 + .22 * (np.sin(P[:, 0] * 900) * np.sin(P[:, 1] * 900) > 0))[:, None]; return mix(c, c * [.45, .38, .38], smooth(.46, .70, fbm(P, 14, 106)) * .75)
+def drawer(x): P = x['P']; n = len(P); c = lay(n, hx('#4e3a30')) * (.62 + .60 * noise(P * [9, 110, 40], 1, 3))[:, None]; return light(mix(c, c * [.6, .7, .55], smooth(.55, .7, fbm(P, 8, 107)) * .7), x, edge=.8)
+def wax(x): n = len(x['P']); return light(lay(n, hx('#d9cfae')) * (.82 + .25 * noise(x['P'] * [1, .3, 1], 90, 3))[:, None], x, top=.4)
+PAINT.update(osso_claro=tinted(pit_bone, [1.14, 1.12, 1.10]), cranio_contado=counted_skull, placa_conta=counted_plate, escapulario=tallied, saco=sackcloth, gaveta=drawer, cera=wax,
+             habito=robe('#2b3a33', '#9c9168', amt=.38, seed=108, w=.0045, wear=1), habito_soror=robe('#18231f', '#cbbf98', amt=.44, seed=109, w=.0060, wear=.9), veu=robe('#1c2824', '#8a8260', amt=.40, seed=110, w=.0050, wear=1), veu_soror=robe('#121b18', '#cbbf98', amt=.44, seed=111, w=.0065, wear=.4), pele_cinza=lambda x: (tinted(cloth('#8f8a86', amt=.08, wear=0, seed=112), [1, .96, .94])(x)))
+PAINT.update(camisa_carga=rotten('#6a5b52', 115), lapide=lambda x: light(mix(lay(len(x['P']), hx('#6f7268')) * (.70 + .5 * fbm(x['P'], 14, 113))[:, None], lay(len(x['P']), hx('#4c5a3c')), smooth(.52, .68, fbm(x['P'], 7, 114)) * .7), x, edge=1.0))

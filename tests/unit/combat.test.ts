@@ -1,9 +1,11 @@
 import { beforeAll, describe, expect, it } from 'vitest';
+import { CLASSES } from '../../src/data/classes';
 import { ENEMIES } from '../../src/data/enemies';
 import type { ClassId, Family } from '../../src/data/types';
 import { FAMILIES } from '../../src/data/weapons';
 import { SKILLS } from '../../src/data/skills';
 import { initPhysics } from '../../src/sim/physics';
+import type { Save } from '../../src/sim/save';
 import { STEP, World } from '../../src/sim/world';
 import { arena, Bot, intent, levels, run, saveWith, teleport } from './helpers';
 
@@ -237,30 +239,38 @@ describe('mundo', () => {
   });
 });
 
-describe('equilíbrio contra Cravo', () => {
-  const classes: ClassId[] = ['espadachim', 'mago', 'assassino', 'guardiao', 'lamina', 'ceifador'];
-  it('jogador mediano: duração e vitória por classe', () => {
-    const report: string[] = [], rates: number[] = [];
-    const N = Number(process.env.FIGHTS ?? 20);
-    for (const cls of classes) {
-      let wins = 0, time = 0, seen = 0;
-      for (let i = 0; i < N; i++) {
-        const s = saveWith(cls, 'mao_leve', 7);
-        s.hero.attrs.vigor += 3; s.hero.attrs[cls === 'mago' || cls === 'lamina' ? 'arcano' : cls === 'guardiao' ? 'forca' : 'destreza'] += 3;
-        s.items.flaskMax = 4;
-        const w = new World(levels.poco, s, i + 1), bot = new Bot(w, i + 100);
-        w.enemies = w.enemies.filter((e) => e.def.boss);
-        teleport(w, 'P12', 0.5, 0.2);
-        for (let t = 0; t < 240000 && w.player.hp > 0 && w.enemies[0]!.hp > 0; t += STEP) { w.step(bot.think()); w.events.length = 0; time += STEP; }
-        if (w.player.hp > 0) wins++;
-        seen += 1 - Math.max(0, w.enemies[0]!.hp) / ENEMIES.cravo!.hp;
-        w.free();
-      }
-      report.push(`${cls}: vitórias ${wins}/${N}, vida tirada ${Math.round((seen / N) * 100)}%, tempo ${(time / N / 1000).toFixed(0)} s`);
-      rates.push(seen / N);
-      expect(wins, `${cls} nunca vence`).toBeGreaterThan(0);
+/** Vários combates com o jogador mediano; devolve a fração de vida tirada de cada chefe por classe. */
+function fights(boss: string, ready: (cls: ClassId, s: Save) => void) {
+  const report: string[] = [], rates: Partial<Record<ClassId, { taken: number; wins: number }>> = {};
+  const N = Number(process.env.FIGHTS ?? 20), level = Object.values(levels).find((l) => l.boss && l.rooms[l.boss]!.enemies[0] === `CHEFE ${boss}`)!, full = ENEMIES[boss]!.hp;
+  for (const cls of Object.keys(CLASSES) as ClassId[]) {
+    let wins = 0, time = 0, seen = 0;
+    for (let i = 0; i < N; i++) {
+      const s = saveWith(cls, 'mao_leve', 7);
+      ready(cls, s);
+      const w = new World(level, s, i + 1), bot = new Bot(w, i + 100);
+      const foe = w.enemies.find((e) => e.def.boss)!;
+      w.enemies = [foe];
+      teleport(w, level.boss!, 0.5, 0.2);
+      for (let t = 0; t < 300000 && w.player.hp > 0 && foe.hp > 0; t += STEP) { w.step(bot.think()); w.events.length = 0; time += STEP; }
+      if (w.player.hp > 0) wins++;
+      seen += 1 - Math.max(0, foe.hp) / full;
+      w.free();
     }
-    console.log(report.join('\n'));
-    classes.forEach((c, i) => expect(rates[i], c).toBeGreaterThan(0.5));
+    report.push(`${cls}: vitórias ${wins}/${N}, vida tirada ${Math.round((seen / N) * 100)}%, tempo ${(time / N / 1000).toFixed(0)} s`);
+    rates[cls] = { taken: seen / N, wins };
+  }
+  console.log(`${boss}\n${report.join('\n')}`);
+  return rates as Record<ClassId, { taken: number; wins: number }>;
+}
+const MAIN: Record<ClassId, 'arcano' | 'forca' | 'destreza'> = { espadachim: 'destreza', mago: 'arcano', assassino: 'destreza', guardiao: 'forca', lamina: 'arcano', ceifador: 'destreza' };
+describe('equilíbrio', () => {
+  it('Cravo: jogador mediano vence com qualquer classe', () => {
+    const r = fights('cravo', (cls, s) => { s.hero.attrs.vigor += 3; s.hero.attrs[MAIN[cls]] += 3; s.items.flaskMax = 4; });
+    for (const c in r) { expect(r[c as ClassId].wins, `${c} nunca vence`).toBeGreaterThan(0); expect(r[c as ClassId].taken, c).toBeGreaterThan(0.5); }
+  });
+  it('Catraca: jogador mediano vence com qualquer classe, no estágio I e com a arma em +3', () => {
+    const r = fights('catraca', (cls, s) => { s.hero.level = 14; s.hero.attrs.vigor += 6; s.hero.attrs.folego += 2; s.hero.attrs[MAIN[cls]] += 5; s.items.flaskMax = 6; s.items.armors.push('arm_guarda'); s.equipped.armor = 'arm_guarda'; s.items.weapons[0]!.plus = 3; });
+    for (const c in r) { expect(r[c as ClassId].wins, `${c} nunca vence`).toBeGreaterThan(0); expect(r[c as ClassId].taken, c).toBeGreaterThan(0.5); }
   });
 });
