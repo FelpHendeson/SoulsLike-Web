@@ -345,7 +345,7 @@ export class GameView {
     const g = new Mesh(new RingGeometry(bad ? 0.2 : 0, bad ? 0.34 : 0.17, 4), new MeshBasicMaterial({ color: bad ? '#FF3B4E' : '#ffffff', transparent: true, depthTest: false, fog: false }));
     g.renderOrder = 9;
     v.mark.add(g);
-    const s = glow(bad ? '#FF3B4E' : kind === 'heavy' ? '#ffb27a' : '#ffffff', bad ? 2 : 1.1);
+    const s = glow(bad ? '#FF3B4E' : kind === 'heavy' ? '#ffb27a' : '#ffffff', bad ? 2 : 0.9, bad ? 1 : 0.6);
     (s.material as SpriteMaterial).depthTest = false;
     v.mark.add(s);
     v.mark.userData = { t: 0, ms: bad ? ms : 260 };
