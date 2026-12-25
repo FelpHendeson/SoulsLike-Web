@@ -1,7 +1,8 @@
-import { AnimationAction, AnimationMixer, Color, Group, LoopOnce, LoopRepeat, Mesh, type Object3D } from 'three';
+import { AnimationAction, AnimationMixer, Color, Group, LoopOnce, LoopRepeat, Mesh, type Object3D, Quaternion } from 'three';
 import { CLOTHS, HAIRS, SKINS } from '../data/look';
 import { clipFor, isSculpted, makeRig, type Model, type Palette, type Rig, weapons } from './assets';
 import { characterMaterial, type CharacterMaterial, inkMaterial, outlineMaterial, sculptedMaterial } from './materials';
+import { Life } from './life';
 import { STRIDE } from './retarget';
 import { settings } from '../platform/settings';
 import { makeScythe } from './procedural';
@@ -24,10 +25,12 @@ export class Character {
   private currentName = '';
   readonly held: { mesh: Mesh; mat: CharacterMaterial }[] = [];
   readonly materials: CharacterMaterial[];
-  flash = 0;
+  flash = 0; private lastFlash = 0;
 
   /** Quanto a passada é maior que a do pacote original: a velocidade do clipe divide por isso. */
   readonly stride: number;
+  /** Só nos modelos novos: respiração, olhar, pano e sobra de movimento. */
+  readonly life: Life | null = null;
   private light = false; private masked = true;
 
   constructor(readonly model: Model, readonly scale = 1, palette: Palette = {}, hide?: RegExp, slim = true) {
@@ -39,6 +42,9 @@ export class Character {
     // Os modelos novos já nascem adultos; só os da KayKit passam pelo ajuste.
     this.stride = isSculpted(model) ? STRIDE / 1.28 : 1;
     if (slim && !isSculpted(model)) this.proportion();
+    // Cravo luta no escuro: roupa e machado ganham luz própria para a silhueta não sumir na arena.
+    if (model === 'cravo') this.rig.mat.u.tint.value.setScalar(1.32);
+    if (isSculpted(model)) this.life = new Life(this.root, this.rig.root, this.rig.bones, idlePose(model), scale, model === 'cravo');
     this.play('Idle', 0);
   }
   /** Cabeça menor e pernas mais longas, para sair do infantil. As animações não mexem em escala. */
@@ -61,7 +67,7 @@ export class Character {
     if (!geo.getAttribute('aGlow')) fillWeapon(geo);
     const art = !!w?.art, mat = art ? sculptedMaterial(w!.map) : characterMaterial(made ? made.map : w!.map);
     if (isSculpted(this.model) && !art) scale *= 0.82;
-    if (tint) mat.u.tint.value.set(tint);
+    if (tint) mat.u.tint.value.set(tint); else if (this.model === 'cravo') mat.u.tint.value.setScalar(1.6);
     const mesh = new Mesh(geo, mat), line = new Mesh(geo, art ? inkMaterial : outlineMaterial);
     mesh.castShadow = true;
     mesh.add(line);
@@ -83,6 +89,8 @@ export class Character {
   }
   /** Troca de clipe com transição curta. */
   play(name: string, fade = 0.15, speed = 1, loop = true, restart = false) {
+    // Corpo adulto troca de gesto mais devagar; os golpes entram com o tempo que a regra pede.
+    if (this.life && loop) fade *= 1.6;
     const a = this.action(name);
     a.timeScale = speed;
     if (this.currentName === name && !restart) return;
@@ -94,21 +102,30 @@ export class Character {
     this.current = a; this.currentName = name;
   }
   /** A regra manda no tempo: o clipe é posicionado pela fase do golpe. */
-  pose(name: string, fraction: number, key = name, fade = 0.07) {
-    if (this.poseKey !== key || this.currentName !== name) { this.play(name, fade, 0, false, true); this.poseKey = key; }
+  pose(name: string, fraction: number, key = name, fade = 0.07, strain = 0) {
+    if (this.life) this.life.strain = strain;
+    if (this.poseKey !== key || this.currentName !== name) { this.play(name, fade, 0, false, true); this.poseKey = key; if (/^(Dodge|Hit)/.test(name)) this.life?.punch(name[0] === 'D' ? 0.055 : -0.075); if (/^Death/.test(name)) this.life?.punch(-0.05); }
     this.current!.time = Math.min(0.999, Math.max(0, fraction)) * this.current!.getClip().duration;
   }
   private poseKey = '';
-  clearPose() { this.poseKey = ''; }
+  clearPose() { this.poseKey = ''; if (this.life) { this.life.strain = 0; this.life.dead = false; } }
   attack(name: string, t: number, windup: number, active: number, recovery: number, key: string) {
     const [a, b] = IMPACT[name] ?? [0.35, 0.5];
     // Antecipação: chega depressa à pose armada, segura e solta.
     const k = Math.min(1, t / windup), wind = k < 0.55 ? (k / 0.55) ** 0.7 * 0.8 : 0.8 + ((k - 0.55) / 0.45) ** 3 * 0.2;
-    const f = t < windup ? a * wind : t < windup + active ? a + (b - a) * ((t - windup) / active) : b + (0.97 - b) * Math.min(1, (t - windup - active) / recovery);
-    this.pose(name, f, key);
+    const f = t < windup ? a * wind : t < windup + active ? a + (b - a) * ((t - windup) / active) : b + (0.97 - b) * (1 - (1 - Math.min(1, (t - windup - active) / recovery)) ** 1.6);
+    let strain = 0;
+    if (this.life) {
+      const old = this.life.strain; strain = t < windup ? -Math.min(1, k * 1.8) : t < windup + active ? 1 : Math.max(0, 1 - (t - windup - active) / (recovery * 0.6));
+      if (old <= 0 && strain > 0.9) this.life.punch(0.07);
+    }
+    this.pose(name, f, key, 0.07, strain);
   }
   update(dt: number) {
+    this.life?.restore();
     this.mixer.update(dt);
+    if (this.life) { this.life.dead = /^Death/.test(this.currentName); if (this.flash === 1 && this.lastFlash < 1) this.life.punch(-0.05); this.life.update(dt, /^(Running|Walking)/.test(this.currentName)); }
+    this.lastFlash = this.flash;
     this.flash = Math.max(0, this.flash - dt / 0.09);
     for (const m of this.materials) m.u.flash.value = this.flash > 0.35 ? 0.85 : this.flash * 0.8;
   }
@@ -116,6 +133,17 @@ export class Character {
   set fade(v: number) { for (const m of this.materials) m.u.fade.value = v; this.rig.outline.visible = v <= 0; for (const h of this.held) h.mesh.children[0]!.visible = v <= 0; }
   bone(name: string) { return this.rig.bones[name]!; }
   dispose() { this.mixer.stopAllAction(); this.materials.forEach((m) => m.dispose()); this.root.removeFromParent(); }
+}
+/** Rotação dos ossos do tronco no primeiro quadro parado: a referência do exagero. */
+const idles = new Map<Model, Record<string, Quaternion>>();
+function idlePose(model: Model): Record<string, Quaternion> {
+  let p = idles.get(model);
+  if (!p) {
+    p = {};
+    for (const t of clipFor(model, model === 'cravo' ? '2H_Melee_Idle' : 'Idle')?.tracks ?? []) { const [bone, prop] = t.name.split('.'); if (prop === 'quaternion') p[bone!] = new Quaternion().fromArray(t.values, 0); }
+    idles.set(model, p);
+  }
+  return p;
 }
 import { BufferAttribute, type BufferGeometry } from 'three';
 function fillWeapon(geo: BufferGeometry) {

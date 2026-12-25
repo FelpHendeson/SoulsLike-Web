@@ -104,7 +104,9 @@ def hair(B, rng, style='curto', cap_gap=.010, n_scale=1.0):
     for az, ln, wd, bx in ((-54, .098, .030, -.5), (-38, .084, .034, -.35), (-22, .066, .034, .25), (-6, .058, .034, .45), (9, .082, .034, .50), (24, .070, .034, .15), (40, .086, .034, .35), (55, .100, .030, .5)):
         p = at(math.radians(az), math.radians(47)); q, nn, _, _ = scalp.near(p); d = np.array([bx * .6, -.55, 1.0]); d = d - nn * (d @ nn)
         out.append(lock(scalp, q, d, ln * h * (1.0 if not long else .95 if abs(az) > 30 else .62), wd * h, 'cabelo', gap=.014 * h, drop=.75, flick=.13, bend=np.array([(bx if not long else math.copysign(.9, az)) * .55, 0, 0]), uv=1.0))
-    for p in out[1:]: p.W = np.zeros((len(p.v), len(BONES))); p.W[:, BI['head']] = 1
+    for p in out[1:]:
+        q = p.v[:4].mean(0) - C; g = abs(math.degrees(math.atan2(q[0], q[2]))); b = 'mechaf' if g < 50 else 'mechat' if g > 125 else 'mechal' if q[0] > 0 else 'mechar'
+        p.W = np.zeros((len(p.v), len(BONES))); p.W[:, BI[b]] = .9 * p.a ** 1.2; p.W[:, BI['head']] = 1 - p.W[:, BI[b]]
     cap.W[:] = 0; cap.W[:, BI['head']] = 1
     if long:  # o que ficaria por cima da máscara só aparece sem ela
         for p in out[1:]:
@@ -158,7 +160,11 @@ def cloth_weights(B, hip_y, stiff=.35):
     """Abas: presas no quadril em cima e acompanhando a coxa do lado delas embaixo."""
     zc = B.J['hips'][2]
     def W(p, u, v):
-        w = np.zeros(len(BONES)); k = smooth(.05, .75, v) * (1 - stiff) * (1.0 if p[2] > zc else .85); l = smooth(-.13, .13, p[0]); w[BI['hips']] = 1 - k; w[BI['upperleg.l']] = k * l; w[BI['upperleg.r']] = k * (1 - l); return w
+        w = np.zeros(len(BONES)); k = smooth(.05, .75, v) * (1 - stiff) * (1.0 if p[2] > zc else .85); l = smooth(-.13, .13, p[0]); w[BI['hips']] = 1 - k; w[BI['upperleg.l']] = k * l; w[BI['upperleg.r']] = k * (1 - l)
+        # O balanço cresce para a barra e se reparte entre as duas abas vizinhas.
+        s = .8 * smooth(.08, .8, v); low = smooth(.45, 1, v); w *= 1 - s; g = math.degrees(math.atan2(p[0], p[2] - zc)); d = np.maximum(0, 1 - np.abs((np.array(base.SETORES) - g + 180) % 360 - 180) / 60)
+        for i, x in enumerate(d / d.sum()): w[BI[f'aba{i}a']] += s * x * (1 - low); w[BI[f'aba{i}b']] += s * x * low
+        return w
     return W
 
 
@@ -192,7 +198,10 @@ def limb_folds(B, s, bones, spots, amp):
 
 
 def build(outfit, rng):
-    B = base.Body(TARGETS, 1.80, curl_r=1.0, curl_l=.5); scale_head(B, 1.05); B.make_joints(); J = B.J; esp = outfit == 'espadachim'
+    B = base.Body(TARGETS, 1.80); scale_head(B, 1.05); esp = outfit == 'espadachim'; B.relax('.L')
+    if esp: B.grip('.R', .0168)
+    else: B.relax('.R')
+    B.make_joints(); J = B.J
     F = dict(iris=.0068, irisc='#4d5f86', look=0, irisy=-.0005, b0=.011, b1=.050, brow_up=.0215, arch=.0055, tilt=.0065, browt=.0036, browc=pintura.hx('#1c1720'), hollow=.45); face_landmarks(B, F)
     if True: pintura.FACE['mark'] = [(J['hand.l'] + np.array([0.02, .035, .02]), .013)]
     P = []; X = np.array; full = Skin.of(body_part(B, 'body', 'pele')); neck = J['head']; w_y = J['spine'][1] + .005
@@ -275,8 +284,8 @@ def build(outfit, rng):
     # --- Grilhão aberto no pulso esquerdo ---
     cw = J['wrist.l'] - lod['.l'] * .032; pth, o = ring_on(full, cw, lod['.l'], 12, far=.10); r = np.linalg.norm(pth - pth.mean(0), axis=1).mean() + .009; a, b, d = frame(lod['.l']); m = pth.mean(0)
     P.append(loft([ellipse(m + d * z, a, b, r + g, r + g, 14) for z, g in ((-.017, -.004), (-.017, .004), (-.012, .007), (.012, .007), (.017, .004), (.017, -.004))], 'ferro', caps=(False, False), uv=1.1, flat=True).rigid('lowerarm.l'))
-    low = min((m + a * r * math.cos(x) + b * r * math.sin(x) for x in np.linspace(0, 6.28, 24)), key=lambda q: q[1] - q[2] * .2); P.append(chain([low, low + [.004, -.055, .004], low + [.010, -.115, .0]], 'ferro', R=.0125, r=.0048, long=.007).rigid('lowerarm.l'))
-    P += hair(B, rng)
+    low = min((m + a * r * math.cos(x) + b * r * math.sin(x) for x in np.linspace(0, 6.28, 24)), key=lambda q: q[1] - q[2] * .2); P.append(chain([low, low + [.004, -.055, .004], low + [.010, -.115, .0]], 'ferro', R=.0125, r=.0048, long=.007).rigid('pingol')); J['pingol'] = low
+    P += hair(B, rng); B.blink(P)
     return B, P
 
 

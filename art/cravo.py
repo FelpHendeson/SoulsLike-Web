@@ -10,17 +10,18 @@ from heroi import ARM, LEG, belt, body_part, boots, buckle, clean, eyes, face_la
 TARGETS = {
     'macrodetails/caucasian-male-young': .55, 'macrodetails/caucasian-male-old': .45, 'macrodetails/universal-male-young-maxmuscle-averageweight': .7, 'macrodetails/universal-male-young-maxmuscle-maxweight': .3,
     'torso/torso-scale-horiz-incr': .8, 'torso/torso-vshape-incr': .5, 'torso/torso-muscle-pectoral-incr': .5, 'torso/torso-muscle-dorsi-incr': .7, 'armslegs/{s}-upperarm-shoulder-muscle-incr': .8, 'armslegs/{s}-upperarm-muscle-incr': .8, 'armslegs/{s}-lowerarm-muscle-incr': .8,
-    'armslegs/{s}-upperarm-scale-horiz-incr': .4, 'armslegs/{s}-upperarm-scale-depth-incr': .4, 'armslegs/{s}-lowerarm-scale-horiz-incr': .4, 'armslegs/{s}-lowerarm-scale-depth-incr': .4, 'armslegs/{s}-hand-scale-incr': .5,
+    'armslegs/{s}-upperarm-scale-horiz-incr': .4, 'armslegs/{s}-upperarm-scale-depth-incr': .4, 'armslegs/{s}-lowerarm-scale-horiz-incr': .4, 'armslegs/{s}-lowerarm-scale-depth-incr': .4, 'armslegs/{s}-hand-scale-incr': 1.0,
     'neck/neck-scale-horiz-incr': .8, 'neck/neck-scale-depth-incr': .5, 'chin/chin-width-incr': .5, 'chin/chin-prominent-incr': .5, 'chin/chin-bones-incr': .5, 'nose/nose-hump-incr': .4, 'nose/nose-width2-incr': .3, 'cheek/{s}-cheek-volume-decr': .6, 'cheek/{s}-cheek-bones-incr': .5,
     'eyes/{s}-eye-height2-incr': .35, 'eyes/{s}-eye-scale-incr': .35, 'forehead/forehead-nubian-incr': .2,
 }
 
 
 def build(rng):
-    B = base.Body(TARGETS, 1.84, curl_r=1.0, curl_l=.7); scale_head(B, .96)
+    B = base.Body(TARGETS, 1.84); scale_head(B, .96)
     B.v[:, [0, 2]] *= 1 + .13 * (1 - B.W[:, [BI['head']]] * .75)  # corpo mais largo que o de uma pessoa comum
     # Costas curvas: cabeça à frente e ombros pesados.
     B.v = B.v + np.array([0, -.012, .032]) * smooth(1.36, 1.56, B.v[:, 1])[:, None] * (1 - np.clip(B.W[:, [BI['lowerarm.l'], BI['lowerarm.r'], BI['hand.l'], BI['hand.r']]].sum(1), 0, 1))[:, None]
+    for S in ('.R', '.L'): B.grip(S, .029)  # o cabo mais a luva
     B.make_joints(); J = B.J; X = np.array; P = []; full = Skin.of(body_part(B, 'body', 'pele'))
     face_landmarks(B, dict(iris=.0062, irisc='#6b5a45', look=0, irisy=-.0008, b0=.010, b1=.050, brow_up=.0165, arch=.002, tilt=.0075, browt=.0050, browc=pintura.hx('#241c22'), hollow=.95, stubble=.55, scars=[(-.045, .030, -.020, -.040, .0022), (.030, -.030, .055, -.052, .0020), (-.005, .055, .022, .032, .0018), (-.012, -.012, .014, -.020, .0016)]))
     el = {s: J['lowerarm' + s] for s in ('.l', '.r')}; ud = {s: unit(J['lowerarm' + s] - J['upperarm' + s]) for s in el}; ld = {s: unit(J['wrist' + s] - J['lowerarm' + s]) for s in el}; ll = np.linalg.norm(J['wrist.l'] - el['.l']); ul = np.linalg.norm(el['.l'] - J['upperarm.l']); neck = J['head']; wy = J['spine'][1] - .005
@@ -67,7 +68,7 @@ def build(rng):
     # Argola de chaves no quadril direito.
     k = int(np.argmin(np.linalg.norm(bp2 - (c0 + X([-.13, -.09, .2])), axis=1))); kc = bp2[k] + bo2[k] * .060 + X([0, -.070, 0]); o = unit(bo2[k] * [1, 0, 1]); R = np.stack([np.cross((0, 1, 0), o), X([0, 1., 0]), o], 1); ks = [link(.050, .0065, 0, 'latao', 14, 5)]
     for a, L in ((-.22, .135), (.0, .160), (.24, .125)): ks.append(key(L).move(axis_z(a), (math.sin(a) * .050, -.050 * math.cos(a), .004 + a * .03)))
-    ks = merge(ks, line=.5, uv=1.0); ks.v = ks.v @ R.T + kc; P.append(ks.rigid('hips'))
+    ks = merge(ks, line=.5, uv=1.0); ks.v = ks.v @ R.T + kc; P.append(ks.rigid('chaves')); J['chaves'] = kc + X([0, .055, 0])
     # Correias cruzadas e ombreiras em placas.
     ch = Skin.of(jer, bib)
     for sg in (1, -1):
@@ -93,8 +94,8 @@ def build(rng):
         back = unit(np.cross(ld[s], np.cross((0, 1, 0), ld[s]))); pl = curved_plate([(-.040, -.065), (-.046, 0), (-.036, .070), (0, .086), (.036, .070), (.046, 0), (.040, -.065), (0, -.078)], .010, .30, 'ferro_cravo'); pl.v = pl.v @ np.stack([np.cross(ld[s], back), ld[s], back], 1).T + el[s] + ld[s] * ll * .72 + back * (pr[2][1] + .018); P.append(fix(pl).rigid('lowerarm' + s))
         if s == '.r':
             th = np.linspace(0, 2 * np.pi * 3.3, 90); tt = np.linspace(.02, .46, 90) + .02 * np.sin(th * 1.3); r = np.interp(tt, [q[0] for q in pr], [q[1] for q in pr]) + .026 + .008 * np.sin(th * .8 + 1); path = X([el[s] + ld[s] * ll * t + (a * math.cos(x) + b * math.sin(x)) * q for t, x, q in zip(tt, th, r)]); ups = None
-            P.append(chain(path, 'ferro_cravo', R=.0185, r=.0072, long=.012, seg=6, sec=3).rigid('lowerarm' + s)); e = path[0]; P.append(chain([e, e + X([-.012, -.07, .01]), e + X([-.008, -.15, 0])], 'ferro_cravo', R=.0185, r=.0072, long=.012, seg=6, sec=3).rigid('lowerarm' + s))
-    P += hair(B, rng, 'longo', n_scale=.85)
+            P.append(chain(path, 'ferro_cravo', R=.0185, r=.0072, long=.012, seg=6, sec=3).rigid('lowerarm' + s)); e = path[0]; P.append(chain([e, e + X([-.012, -.07, .01]), e + X([-.008, -.15, 0])], 'ferro_cravo', R=.0185, r=.0072, long=.012, seg=6, sec=3).rigid('pingor')); J['pingor'] = e
+    P += hair(B, rng, 'longo', n_scale=.85); B.blink(P)
     P += mask(B)
     return B, P
 

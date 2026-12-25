@@ -58,12 +58,18 @@ def weight_map(name):
 
 
 BONES = ['root', 'hips', 'spine', 'chest', 'head'] + [b + s for s in ('.l', '.r') for b in ('upperarm', 'lowerarm', 'wrist', 'hand', 'handslot', 'upperleg', 'lowerleg', 'foot', 'toes')]
+# Ângulo de cada aba em volta da cintura: 0 é a frente, positivo é a esquerda da pessoa.
+SETORES = [30, 90, 150, -150, -90, -30]
+EXTRA = {'palpebral': 'head', 'palpebrar': 'head', 'mechaf': 'head', 'mechat': 'head', 'mechal': 'head', 'mechar': 'head', 'chaves': 'hips', 'pingol': 'lowerarm.l', 'pingor': 'lowerarm.r',
+         **{f'aba{i}a': 'hips' for i in range(6)}, **{f'aba{i}b': f'aba{i}a' for i in range(6)}}
+CORE = BONES
+BONES = CORE + list(EXTRA)
 BI = {b: i for i, b in enumerate(BONES)}
-PARENT = {b: KAY[b]['parent'] for b in BONES}
+PARENT = {**{b: KAY[b]['parent'] for b in CORE}, **EXTRA}
 
 
 class Body:
-    def __init__(self, targets, height, curl_r=1.0, curl_l=0.55):
+    def __init__(self, targets, height):
         v, faces, groups, cur = [], [], [], ''
         with open(os.path.join(DATA, '3dobjs', 'base.obj')) as f:
             for line in f:
@@ -96,7 +102,9 @@ class Body:
         # Auxiliares (olhos, cílios) não têm peso no arquivo: são da cabeça.
         W[W.sum(1) < 1e-6, BI['head']] = 1
         self.W = W / W.sum(1, keepdims=True)
-        self.curl('.R', curl_r); self.curl('.L', curl_l)
+        self.lid = np.zeros(len(v))
+        for S in ('.L', '.R'): i, w = self.mhw['orbicularis03' + S]; self.lid[i] = w
+        self.grips = {}
         self.make_joints()
 
     def vert_ids(self, group):
@@ -105,32 +113,74 @@ class Body:
     def head_of(self, bone): return self.v[self.mhj[self.mhb[bone]['head']]].mean(0)
     def tail_of(self, bone): return self.v[self.mhj[self.mhb[bone]['tail']]].mean(0)
 
-    def curl(self, S, k):
-        """Fecha os dedos em volta do cabo. Os ossos do jogo não têm dedos, então a pegada é da malha."""
-        kids = {}
-        for b, d in self.mhb.items(): kids.setdefault(d['parent'], []).append(b)
-        def below(b): return [b] + [x for c in kids.get(b, []) for x in below(c)]
-        wrist, mid = self.head_of('wrist' + S), self.head_of('finger3-1' + S)
-        across = self.head_of('finger2-1' + S) - self.head_of('finger5-1' + S)
-        fwd = mid - wrist
-        for f in range(1, 6):
-            for j, ang in enumerate([62, 82, 50] if f > 1 else [18, 30, 40], 1):
-                b = f'finger{f}-{j}{S}'
-                pivot = self.head_of(b)
-                ax = across
-                # O sentido certo é o que leva a ponta para a palma (para baixo e para dentro do corpo).
-                palm = np.cross(across, fwd) * (-1 if S == '.L' else 1)
-                if f == 1: palm = palm * .6 - across * 1.0
-                d = self.tail_of(b) - pivot
-                R = axis_angle(ax, np.radians(ang * k))
-                if (R @ d - d) @ palm < 0: R = R.T
-                if f == 1: R = axis_angle(np.cross(d, palm), np.radians(ang * k))
-                acc = np.zeros(len(self.v))
-                for c in below(b):
-                    if c in self.mhw: i, w = self.mhw[c]; acc[i] += w
-                    for e in ('head', 'tail'): acc[self.mhj[self.mhb[c][e]]] = 1
-                acc[self.mhj[self.mhb[b]['head']]] = 0
-                self.v = self.v + acc[:, None].clip(0, 1) * ((self.v - pivot) @ R.T + pivot - self.v)
+    def finger(self, S, f):
+        """Ossos do dedo, com os vértices de cada falange e os que vêm depois dela."""
+        out = []
+        for j in (1, 2, 3):
+            b = f'finger{f}-{j}{S}'; acc = np.zeros(len(self.v))
+            for m in range(j, 4):
+                c = f'finger{f}-{m}{S}'; ix, w = self.mhw[c]; acc[ix] += w
+                for e in ('head', 'tail'): acc[self.mhj[self.mhb[c][e]]] = 1
+            acc[self.mhj[self.mhb[b]['head']]] = 0; ix, w = self.mhw[b]; out.append((b, acc.clip(0, 1), ix[w > .55]))
+        return out
+
+    def turn(self, b, acc, R): p = self.head_of(b); self.v = self.v + acc[:, None] * ((self.v - p) @ R.T + p - self.v)
+
+    def hand(self, S):
+        """Eixos da mão aberta: para os dedos, do mindinho ao indicador, e para fora da palma."""
+        w, k = self.head_of('wrist' + S), self.head_of('finger3-1' + S); f = (k - w) / np.linalg.norm(k - w)
+        a = self.head_of('finger2-1' + S) - self.head_of('finger5-1' + S); a = a - f * (a @ f); a /= np.linalg.norm(a)
+        return f, a, np.cross(a, f) * (-1 if S == '.L' else 1), k
+
+    def relax(self, S, k=1.0):
+        """Mão solta: os dedos fecham um pouco mais a cada um, do indicador ao mindinho."""
+        f, a, n, _ = self.hand(S); ax = np.cross(f, n)
+        for i, more in ((2, .75), (3, .95), (4, 1.12), (5, 1.3)):
+            for (b, acc, _v), ang in zip(self.finger(S, i), (24, 34, 20)): self.turn(b, acc, axis_angle(ax, np.radians(ang * k * more)))
+        for (b, acc, _v), ang in zip(self.finger(S, 1), (10, 12, 14)): d = self.tail_of(b) - self.head_of(b); self.turn(b, acc, axis_angle(np.cross(d, n - a * .5), np.radians(ang * k)))
+
+    def grip(self, S, r):
+        """Fecha a mão em volta de um cabo de raio r. O jogo não tem ossos de dedo, então a pegada fica na malha.
+
+        O cabo encosta na palma, cada falange gira até tocar nele e o polegar fecha por cima dos dedos.
+        """
+        from scipy.optimize import minimize
+        from scipy.spatial import cKDTree
+        f, a, n, k = self.hand(S); ax = np.cross(f, n)
+        far = lambda p, c: np.linalg.norm((p - c) - np.outer((p - c) @ a, a), axis=-1)
+        palm = np.unique(np.concatenate([ix[w > .5] for b, (ix, w) in self.mhw.items() if b.endswith(S) and b.startswith(('metacarpal', 'wrist'))])); P = self.v[palm]
+        across = (P - k) @ a; P = P[np.abs(across + .02) < .05]
+        c = k - f * (r * .55 + .004) - n * .02 - a * .022
+        while far(P, c).min() < r or ((P - c) @ n).max() > 0 and far(P, c).min() < r + .0002 or (np.sum((P - c) @ n > r * .5) > 0 and np.median((P[np.abs((P - c) @ f) < r] - c) @ n) > -r): c = c + n * .0006
+        prev = None
+        for i in (2, 3, 4, 5):
+            # Os dedos se juntam antes de fechar.
+            b, acc, _o = self.finger(S, i)[0]; d = self.tail_of(b) - self.head_of(b); d /= np.linalg.norm(d); self.turn(b, acc, axis_angle(n, (np.arctan2(d @ a, d @ f) - (.05, .02, -.02, -.05)[i - 2]) * (-1 if np.cross(f, a) @ n > 0 else 1)))
+            F = self.finger(S, i); save = self.v
+            def close(x):
+                self.v = save
+                for (b, acc, _o), u in zip(F, x): self.turn(b, acc, axis_angle(ax, u))
+            def miss(x):
+                close(x); e = 0
+                for j, (b, _a, own) in enumerate(F):
+                    h, t = self.head_of(b), self.tail_of(b); L = np.linalg.norm(t - h); q = self.v[own]; m = (q - h) @ (t - h) / L
+                    e += (abs(np.percentile(far(q[m > (.45 if j == 0 else .2) * L], c), 5) - r + .0008) * 100) ** 2
+                e += (6 * max(0, .5 - (self.tail_of(F[2][0]) - c) @ n / r)) ** 2  # a ponta passa por fora do cabo
+                return e + 2 * np.clip(np.array([.2, .35, .25]) - x, 0, None).sum() + 4 * np.clip(x - np.array([1.65, 1.95, 1.35]), 0, None).sum() + (0 if prev is None else .6 * ((x - prev) ** 2).sum())
+            best = min((minimize(miss, x0, method='Nelder-Mead', options=dict(maxiter=160)) for x0 in ([.75, .6, 1.1], [.5, .9, .9], [.9, .3, .9])), key=lambda z: z.fun); close(best.x); prev = best.x
+            if os.environ.get('DEDOS'): print('  dedo', i, np.degrees(best.x).round(), round(best.fun, 3))
+        # Polegar: a ponta procura o lado de fora do cabo, por cima do indicador e do médio.
+        T = self.finger(S, 1); fingers = np.concatenate([self.v[ix] for i in (2, 3) for _b, _a, ix in self.finger(S, i)]); tree = cKDTree(fingers); save = self.v; goal = c + a * .026 + (n * .86 - f * .5) * (r + .0125)
+        tip = T[2][2]
+        def pose(x):
+            self.v = save
+            for (b, acc, _o), (u, v) in zip(T, ((x[0], x[1]), (x[2], 0), (x[3], 0))):
+                d = self.tail_of(b) - self.head_of(b); d /= np.linalg.norm(d); e = np.cross(d, a); e /= np.linalg.norm(e); self.turn(b, acc, axis_angle(e, u) @ axis_angle(np.cross(e, d), v))
+        def cost(x):
+            pose(x); own = np.concatenate([o for _b, _a, o in T[1:]]); q = self.v[own]; dist, near = tree.query(q); pen = np.clip(r - far(q, c), 0, None).sum() * 40 + np.clip(.0035 - dist, 0, None).sum() * 40
+            return np.linalg.norm(self.v[tip].mean(0) - goal) * 30 + pen + .12 * (x ** 2).sum() + 2 * np.clip(np.abs(x) - np.array([.9, .9, .9, 1.2]), 0, None).sum()
+        best = min((minimize(cost, x0, method='Nelder-Mead', options=dict(maxiter=260)) for x0 in ([0, 0, 0, 0], [.4, .4, .3, .4], [-.4, .4, -.3, -.4], [.4, -.4, .3, .4], [-.4, -.4, -.3, -.4])), key=lambda z: z.fun); pose(best.x)
+        self.grips[S] = c; print('pegada', S, 'custo', round(best.fun, 3), 'polegar a', round(float(np.linalg.norm(self.v[tip].mean(0) - goal)) * 1000, 1), 'mm')
 
     def make_joints(self):
         J = {'root': np.zeros(3)}
@@ -145,12 +195,12 @@ class Body:
             w = self.head_of('wrist' + S); J['wrist' + s] = w
             k = self.head_of('finger3-1' + S); J['hand' + s] = w + (k - w) * .15
             tips = [self.tail_of(f'finger{f}-3{S}') for f in (2, 3, 4)] + [self.head_of(f'finger{f}-1{S}') for f in (2, 3, 4)] + [self.head_of(f'finger{f}-3{S}') for f in (2, 3, 4)]
-            J['handslot' + s] = np.mean(tips, 0)
+            J['handslot' + s] = self.grips.get(S, np.mean(tips, 0))
             J['upperleg' + s] = self.head_of('upperleg01' + S); J['lowerleg' + s] = self.head_of('lowerleg01' + S)
             J['foot' + s] = self.head_of('foot' + S); J['toes' + s] = self.head_of('toe2-1' + S)
         self.J = J
         # Matriz de amarração: rotação de repouso do pacote, girada até a direção do membro nesta malha.
-        R = {b: quat_matrix(KAY[b]['world']) for b in BONES}
+        R = {b: quat_matrix(KAY[b]['world']) for b in CORE}
         for s in ('.l', '.r'):
             for b, c in (('upperarm', 'lowerarm'), ('lowerarm', 'wrist'), ('hand', None), ('upperleg', 'lowerleg'), ('lowerleg', 'foot')):
                 kb = np.array(KAY[b + s]['pos'])
@@ -161,6 +211,18 @@ class Body:
                 R[b + s] = M @ R[b + s]
                 if b == 'hand':
                     R['wrist' + s] = M @ R['wrist' + s]; R['handslot' + s] = M @ R['handslot' + s]
+        for S, s in (('.L', '.l'), ('.R', '.r')):
+            # O cabo atravessa a palma na linha dos nós dos dedos.
+            f, a, _n, _k = self.hand(S); y = R['handslot' + s][:, 1]; y = y - f * (y @ f); T = axis_angle(f, -np.arctan2(np.cross(a, y) @ f, a @ y))
+            for b in ('wrist', 'hand', 'handslot'): R[b + s] = T @ R[b + s]
+        # Ossos de balanço: não têm animação, o jogo move por física.
+        e = self.v[self.vert_ids('helper-l-eye')]; e = (e.min(0) + e.max(0)) / 2; hy, hz = e[1] + .05, e[2] - .075
+        J['palpebral'] = e; J['palpebrar'] = e * [-1, 1, 1]
+        J['mechaf'] = np.array([0, hy + .03, hz + .07]); J['mechat'] = np.array([0, hy, hz - .08]); J['mechal'] = np.array([.075, hy, hz]); J['mechar'] = np.array([-.075, hy, hz])
+        for i, g in enumerate(SETORES):
+            x = np.radians(g); J[f'aba{i}a'] = np.array([np.sin(x) * .13, hip[1] + .10, z0 + np.cos(x) * .11]); J[f'aba{i}b'] = J[f'aba{i}a'] + np.array([np.sin(x) * .06, -.26, np.cos(x) * .06])
+        J['chaves'] = J['hips'].copy(); J['pingol'] = J['wrist.l'].copy(); J['pingor'] = J['wrist.r'].copy()
+        for b in EXTRA: R[b] = np.eye(3)
         self.R = R
 
     def nodes(self):
@@ -170,3 +232,15 @@ class Body:
             if p not in BI: out.append((b, None, self.J[b], self.R[b])); continue
             out.append((b, p, self.R[p].T @ (self.J[b] - self.J[p]), self.R[p].T @ self.R[b]))
         return out
+
+    def blink(self, parts):
+        """Passa a pálpebra de cima e os cílios para o osso que pisca."""
+        from scipy.spatial import cKDTree
+        ids = self.vert_ids('body'); ids = ids[self.W[ids, BI['head']] > .5]; tree = cKDTree(self.v[ids]); lid = self.lid[ids]
+        for p in parts:
+            if p.mat not in ('pele', 'cilio'): continue
+            d, k = tree.query(p.v, k=3); w = 1 / (d + 1e-5); w = (lid[k] * w).sum(1) / w.sum(1)
+            if p.mat == 'cilio': w = np.ones(len(p.v))
+            else: w = np.where(d[:, 0] < .01, w, 0) * (p.W[:, BI['head']] > .5)
+            for b, side in (('palpebral', p.v[:, 0] > 0), ('palpebrar', p.v[:, 0] <= 0)): p.W[:, BI[b]] = w * side
+            p.W[:, BI['head']] = np.maximum(0, p.W[:, BI['head']] - w)

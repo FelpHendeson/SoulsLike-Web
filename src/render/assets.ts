@@ -6,7 +6,7 @@ import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { characterMaterial, inkMaterial, outlineMaterial, sculptedMaterial, type CharacterMaterial } from './materials';
-import { readSkeleton, retarget, type Skeletal } from './retarget';
+import { type Carry, readSkeleton, retarget, type Skeletal } from './retarget';
 
 declare global { interface Window { __ASSETS?: Record<string, string> } }
 
@@ -287,13 +287,19 @@ export function looseMask(model: Sculpted): { geo: BufferGeometry; map: Texture;
   geo.setIndex(s.index.mascara);
   return { geo, map: s.map, head: s.inverses[s.names.indexOf('head')]! };
 }
+/** Andando, Cravo leva o machado nas duas mãos e o herói mantém a espada firme ao lado do corpo. */
+function carryFor(model: Model, name: string): Carry | undefined {
+  if (!/^(Walking|Running)/.test(name)) return undefined;
+  const boss = model === 'cravo', clip = clips.get(boss ? '2H_Melee_Idle' : 'Idle');
+  return clip && { clip, l: boss ? 0.92 : 0, r: boss ? 0.92 : 0.6 };
+}
 /** Clipe para o corpo do modelo: o original na KayKit, adaptado uma vez nos novos. */
 export function clipFor(model: Model, name: string): AnimationClip | undefined {
   const clip = clips.get(name);
   if (!clip || !isSculpted(model)) return clip;
   const s = sculpted.get(model)!;
   let made = s.clips.get(name);
-  if (!made) s.clips.set(name, (made = retarget(clip, source, s.skeleton)));
+  if (!made) s.clips.set(name, (made = retarget(clip, source, s.skeleton, carryFor(model, name))));
   return made;
 }
 

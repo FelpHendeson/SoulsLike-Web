@@ -9,6 +9,9 @@ const FPS = 30, SIDES = ['l', 'r'] as const;
 /** Passada horizontal em relação ao clipe original. Perna adulta daria 2,3; assim o passo fica natural na velocidade do jogo. */
 export const STRIDE = 1.7;
 
+/** Ossos sem animação própria: pálpebras, cabelo, abas, chaves e correntes. Quem move é `life.ts`. */
+export const SWAY = /^(palpebra|mecha|aba|chaves|pingo)/;
+
 interface Bone { name: string; parent: number; pos: Vector3; rot: Quaternion }
 export interface Skeletal { bones: Bone[]; at: Record<string, number>; rest: Vector3[] }
 
@@ -17,7 +20,7 @@ export function readSkeleton(root: Object3D, names: string[]): Skeletal {
   root.updateMatrixWorld(true);
   const walk = (o: Object3D, parent: number) => {
     let me = parent;
-    if (names.includes(o.name)) { me = at[o.name] = bones.length; bones.push({ name: o.name, parent, pos: o.position.clone(), rot: o.quaternion.clone() }); }
+    if (names.includes(o.name) && !SWAY.test(o.name)) { me = at[o.name] = bones.length; bones.push({ name: o.name, parent, pos: o.position.clone(), rot: o.quaternion.clone() }); }
     for (const c of o.children) walk(c, me);
   };
   walk(root, -1);
@@ -58,7 +61,27 @@ function aim(t: Pose, i: number, child: number, to: Vector3) {
   t.setWorld(i, new Quaternion().setFromUnitVectors(v3, want).multiply(t.q[i]!));
 }
 
-export function retarget(clip: AnimationClip, src: Skeletal, dst: Skeletal): AnimationClip {
+/**
+ * O pulso adulto não dobra tanto quanto o do boneco: passando do natural, a dobra é amortecida. E o giro da mão
+ * é dividido com o antebraço, como num braço de verdade, para a pele não torcer num ponto só.
+ */
+function wrist(t: Pose, side: string, swing = true) {
+  const e = t.s.at[`lowerarm${side}`]!, w = t.s.at[`wrist${side}`]!, axis = t.s.bones[w]!.pos.clone().normalize(), hand = t.lq[w]!, EASY = 0.45;
+  const delta = hand.clone().multiply(t.s.bones[w]!.rot.clone().invert());
+  if (delta.w < 0) delta.set(-delta.x, -delta.y, -delta.z, -delta.w);
+  const along = delta.x * axis.x + delta.y * axis.y + delta.z * axis.z, twist = new Quaternion(axis.x * along, axis.y * along, axis.z * along, delta.w).normalize(), bent = delta.clone().multiply(twist.clone().invert());
+  const a = 2 * Math.acos(Math.min(1, Math.abs(bent.w)));
+  if (swing && a > EASY) bent.copy(new Quaternion().slerp(bent, (EASY + (a - EASY) * 0.35) / a));
+  const half = new Quaternion().slerp(twist, 0.55);
+  hand.copy(half.clone().invert().multiply(bent).multiply(twist).multiply(t.s.bones[w]!.rot));
+  t.lq[e]!.multiply(half);
+  t.solve(e);
+}
+
+/** Braços de quem anda armado: `clip` é a pose de porte e `l`/`r` dizem quanto cada braço fica nela em vez de balançar solto. */
+export interface Carry { clip: AnimationClip; l: number; r: number }
+
+export function retarget(clip: AnimationClip, src: Skeletal, dst: Skeletal, carry?: Carry): AnimationClip {
   const S = new Pose(src), T = new Pose(dst), n = Math.max(2, Math.round(clip.duration * FPS) + 1);
   const rot = src.bones.map(() => null as null | { evaluate(t: number): ArrayLike<number> }), mov = src.bones.map(() => null as null | { evaluate(t: number): ArrayLike<number> });
   for (const k of clip.tracks as (KeyframeTrack & { createInterpolant(): { evaluate(t: number): ArrayLike<number> } })[]) {
@@ -76,7 +99,13 @@ export function retarget(clip: AnimationClip, src: Skeletal, dst: Skeletal): Ani
   // Perto de em pé a descida é menor, para a base não virar agachamento.
   const height = (y: number, low: number) => (y >= restS.y ? restT.y + lift((y - restS.y) * k) : restT.y - (restT.y - low) * Math.min(1, (restS.y - y) / (restS.y - LOW)) ** 1.6);
   const calm = /^(Idle|Walking|Running|Interact|Use_Item)/.test(clip.name), shR = dst.at.handslotr!;
-  const twoHands = clip.name.startsWith('2H_Melee');
+  // Andando, o boneco marcha de joelho alto; o adulto só tira o pé do chão.
+  const step = clip.name.startsWith('Walking') ? 0.62 : 1;
+  const twoHands = clip.name.startsWith('2H_Melee') || !!carry && carry.l > 0.5;
+  const arms = SIDES.flatMap((s) => ['upperarm', 'lowerarm', 'wrist', 'hand', 'handslot'].flatMap((b) => {
+    const i = src.at[b + s], k = carry?.clip.tracks.find((x) => x.name === `${b}${s}.quaternion`);
+    return i !== undefined && k ? [{ i, q: new Quaternion().fromArray(k.values, 0), w: carry![s] }] : [];
+  }));
   for (let f = 0; f < n; f++) {
     const t = (times[f] = Math.min(clip.duration, f / FPS));
     for (let i = 0; i < src.bones.length; i++) {
@@ -84,6 +113,7 @@ export function retarget(clip: AnimationClip, src: Skeletal, dst: Skeletal): Ani
       if (r) S.lq[i]!.set(r[0]!, r[1]!, r[2]!, r[3]!).normalize();
       if (m) S.lp[i]!.set(m[0]!, m[1]!, m[2]!);
     }
+    for (const b of arms) S.lq[b.i]!.slerp(b.q, b.w);
     S.solve();
     dst.bones.forEach((b, i) => T.lq[i]!.copy(S.lq[src.at[b.name]!]!));
     const H = S.p[sh]!, up = Math.max(0, (H.y - restS.y) * k), extra = up - lift(up);
@@ -107,16 +137,17 @@ export function retarget(clip: AnimationClip, src: Skeletal, dst: Skeletal): Ani
       lf.x *= 1 - 0.6 * w;
       T.setWorld(e, new Quaternion().setFromUnitVectors(fore, lf.normalize().applyQuaternion(chest)).multiply(T.q[e]!));
     }
-    if (calm) {
+    if (calm && !twoHands) {
       // Fora do golpe, a ponta da arma desce.
       const wr = dst.at.wristr!, tip = new Vector3(0, 1, 0).applyQuaternion(T.q[shR]!), down = tip.clone().lerp(new Vector3(0, -1, 0), 0.28).normalize();
       T.setWorld(wr, new Quaternion().setFromUnitVectors(tip, down).multiply(T.q[wr]!));
     }
+    wrist(T, 'r'); if (!twoHands) wrist(T, 'l');
     for (const s of SIDES) {
       const [sa, sb, sc] = [src.at[`upperleg${s}`]!, src.at[`lowerleg${s}`]!, src.at[`foot${s}`]!], [ta, tb, tc] = [dst.at[`upperleg${s}`]!, dst.at[`lowerleg${s}`]!, dst.at[`foot${s}`]!];
       const foot = S.p[sc]!, A = S.p[sa]!;
       const goal = new Vector3((foot.x - A.x) * STRIDE + T.p[ta]!.x, 0, (foot.z - A.z) * STRIDE + T.p[ta]!.z);
-      goal.y = Math.max(ankT * 0.9, ankT + (foot.y - ankS) * k - extra);
+      goal.y = Math.max(ankT * 0.9, ankT + (foot.y - ankS) * k * step - extra);
       // Joelho: para onde ele aponta no original; com a perna reta, para a frente do pé.
       const line = new Vector3().subVectors(foot, A).normalize(), knee = new Vector3().subVectors(S.p[sb]!, A);
       knee.addScaledVector(line, -knee.dot(line));
@@ -129,13 +160,23 @@ export function retarget(clip: AnimationClip, src: Skeletal, dst: Skeletal): Ani
       const rel = v2.subVectors(S.p[sl]!, S.p[sr]!).applyQuaternion(q1.copy(S.q[sr]!).invert()).clone(), off = Math.hypot(rel.x, rel.z), w = 1 - Math.min(1, Math.max(0, (off - 0.16) / 0.2));
       if (w > 0) {
         const want = new Vector3(0, Math.sign(rel.y || 1) * Math.min(0.46, Math.max(0.2, Math.abs(rel.y) * 1.3)), 0).applyQuaternion(T.q[tr]!).add(T.p[tr]!);
-        const goal = T.p[tl]!.clone().lerp(want, w).sub(T.p[tl]!).add(T.p[dst.at.wristl!]!);
+        const wl = dst.at.wristl!, slot = q1.copy(T.q[wl]!).invert().clone().multiply(T.q[tl]!), arm = T.p[tl]!.clone().sub(T.p[wl]!).applyQuaternion(q1), at = T.p[tl]!.clone().lerp(want, w);
         const line = new Vector3().subVectors(S.p[src.at.wristl!]!, S.p[src.at.upperarml!]!).normalize(), elbow = new Vector3().subVectors(S.p[src.at.lowerarml!]!, S.p[src.at.upperarml!]!);
         elbow.addScaledVector(line, -elbow.dot(line)); if (elbow.lengthSq() < 1e-6) elbow.set(0.4, -1, -0.3);
-        const hand = T.q[dst.at.wristl!]!.clone();
-        bend(T, dst.at.upperarml!, dst.at.lowerarml!, dst.at.wristl!, goal, elbow);
-        T.setWorld(dst.at.wristl!, hand);
+        // A palma encosta no cabo: o eixo da mão acompanha o da arma e o pulso gira em volta dele até seguir o antebraço.
+        const axis = new Vector3(0, 1, 0).applyQuaternion(T.q[tr]!), y = new Vector3(0, 1, 0).applyQuaternion(T.q[tl]!);
+        if (y.dot(axis) < 0) axis.negate();
+        const hand = new Quaternion().slerp(new Quaternion().setFromUnitVectors(y, axis), w).multiply(T.q[wl]!);
+        for (let pass = 0; pass < 3; pass++) {
+          bend(T, dst.at.upperarml!, dst.at.lowerarml!, wl, at.clone().sub(arm.clone().applyQuaternion(hand)), elbow);
+          if (pass === 2) break;
+          const fore = new Vector3().subVectors(T.p[wl]!, T.p[dst.at.lowerarml!]!).projectOnPlane(axis), ahead = new Vector3(-1, 0, 0).applyQuaternion(slot).applyQuaternion(hand).projectOnPlane(axis);
+          const roll = Math.atan2(v3.crossVectors(ahead, fore).dot(axis), ahead.dot(fore));
+          hand.premultiply(new Quaternion().setFromAxisAngle(axis, roll * 0.8 * w));
+        }
+        T.setWorld(wl, hand);
       }
+      wrist(T, 'l', w <= 0);
     }
     T.lp[th]!.toArray(hips, f * 3);
     dst.bones.forEach((_, i) => {

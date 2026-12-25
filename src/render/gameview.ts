@@ -378,6 +378,9 @@ export class GameView {
     o.position.set(lerp(a.prev.x, a.pos.x, alpha), lerp(a.prev.y, a.pos.y, alpha), lerp(a.prev.z, a.pos.z, alpha));
     o.rotation.y = a.prevYaw + angleDiff(a.prevYaw, a.yaw) * alpha;
   }
+  private eyes = new Vector3(); private prey = new Vector3();
+  /** O rosto de outra personagem, para o olhar acompanhar. */
+  private gaze(c: Character | null | undefined, out: Vector3) { return c ? c.bone('head').getWorldPosition(out) : null; }
   private updateHero(dt: number, alpha: number) {
     const w = this.world!, p = w.player, c = this.hero!, act = p.act, idle = w.stats.fam.idle;
     this.locate(p, c.root, alpha);
@@ -406,6 +409,7 @@ export class GameView {
       } else if (p.speed < 2.6) c.play('Walking_A', 0.15, p.speed / (WALK * c.stride));
       else c.play(p.sprinting ? 'Running_B' : 'Running_A', 0.15, p.speed / (RUN * c.stride));
     }
+    if (c.life) c.life.look = this.gaze(p.lock !== null && w.alive(p.lock) ? this.enemies.get(p.lock)?.c : null, this.eyes);
     c.update(frozen ? 0.0001 : dt);
     const inv = act?.type === 'dodge' && act.t > 40 && act.t < w.stats.dodgeInvulnEnd;
     for (const m of c.materials) m.u.rimPower.value = inv ? 2.4 : p.counter ? 3 : 0.95;
@@ -449,6 +453,7 @@ export class GameView {
         c.clearPose();
         if (e.speed > 0.2) c.play(d.walk, 0.2, (e.speed / (WALK * c.stride)) * scale); else c.play(d.idle, 0.25, 0.9 + v.seed * 0.2);
     }
+    if (c.life) c.life.look = e.state === 'dead' || e.state === 'asleep' ? null : this.gaze(this.hero, this.prey);
     c.update(e.freeze > 0 ? 0.0001 : dt * (e.slow.ms > 0 ? 1 - e.slow.amount : 1));
     if (e.status.queimadura && e.status.queimadura.activeMs > 0 && Math.random() < 0.4) this.effects.rise(e.pos, '#FF7A2F', 1, e.radius);
     if (e.state === 'broken' && Math.random() < 0.3) this.effects.rise({ x: e.pos.x, y: e.pos.y + e.height * 0.7, z: e.pos.z }, '#FFC24A', 1, 0.3);

@@ -53,6 +53,7 @@ export function sculptedMaterial(map: Texture): CharacterMaterial {
         outgoingLight *= mix(1.34, 0.9, smoothstep(0.35, 1.0, dot(outgoingLight, vec3(0.3, 0.6, 0.1))));
         outgoingLight += diffuseColor.rgb * (vec3(0.120, 0.116, 0.138) + shade * vec3(0.21, 0.20, 0.25));
         float band = mix(smoothstep(0.74, 0.80, edge), smoothstep(0.55, 1.0, edge) * 0.7, finish);
+        band *= step(-0.05, dot(normalize(vNormal), normalize(vViewPosition))); // o avesso do pano não recebe recorte
         outgoingLight += rim * band * rimPower * 0.36 * (0.25 + 0.75 * max(0.0, normalize(vNormal).y));`);
   };
   m.customProgramCacheKey = () => 'esculpido';
@@ -72,7 +73,9 @@ outlineMaterial.onBeforeCompile = (s) => {
 export const inkMaterial = new MeshBasicMaterial({ color: INK, side: BackSide });
 inkMaterial.onBeforeCompile = (s) => {
   s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aSmooth;')
-    .replace('#include <begin_vertex>', 'float far = clamp(length((modelViewMatrix * vec4(position, 1.0)).xyz) / 5.0, 0.45, 2.2); vec3 transformed = position + aSmooth * 0.0075 * far;');
+    .replace('#include <begin_vertex>', 'float far = clamp(length((modelViewMatrix * vec4(position, 1.0)).xyz) / 5.0, 0.45, 2.2); vec3 transformed = position + aSmooth * 0.0075 * far;')
+    // O casco recua um pouco na linha do olhar: o contorno fica igual e as dobras da pele não viram risco preto.
+    .replace('#include <project_vertex>', '#include <project_vertex>\nmvPosition.xyz += normalize(mvPosition.xyz) * 0.014; gl_Position = projectionMatrix * mvPosition;');
 };
 inkMaterial.customProgramCacheKey = () => 'traco-fino';
 

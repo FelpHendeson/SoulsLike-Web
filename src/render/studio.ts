@@ -53,6 +53,7 @@ export class Studio {
     return c;
   }
   private build() {
+    if (this.setup.take !== 'andar' && this.setup.take !== 'correr') for (const a of this.actors) if (a.c.life) a.c.life.drift = 0;
     const s = this.setup, key = JSON.stringify([s.cast, s.compare, s.look]);
     setFinish(s.soft);
     if (key !== this.built) {
@@ -70,6 +71,8 @@ export class Studio {
     for (const a of this.actors) a.c.detail(s.light, s.masked);
   }
   private act(a: Actor, t: number) {
+    const foe = this.setup.cast === 'duelo' ? this.actors.find((o) => o.boss !== a.boss) : null;
+    if (a.c.life) a.c.life.look = foe ? foe.c.bone('head').getWorldPosition(foe.c.root.userData.eyes ??= new Vector3()) : null;
     const { c } = a; let take = this.setup.take;
     if (this.setup.cast === 'duelo') { if (a.boss) take = 'machadada'; else if (a.c.model === 'knight') take = 'parado'; else take = 'esquiva'; }
     const hit = (HITS as Record<string, readonly [string, number, number, number]>)[take], ms = t * 1000, idle = a.boss ? '2H_Melee_Idle' : 'Idle';
@@ -80,6 +83,7 @@ export class Studio {
     if (take === 'provoca') return once('Taunt', 1500);
     if (take === 'morte') return once(a.boss ? 'Death_B' : 'Death_A', 1100, 1400);
     c.clearPose();
+    if (c.life) c.life.drift = take === 'andar' ? 1.9 : take === 'correr' ? 4.6 : 0;
     if (take === 'aparo') c.play('Blocking', 0.1); else if (take === 'andar') c.play('Walking_A', 0.15, 1.9 / 1.9 / c.stride); else if (take === 'correr') c.play('Running_A', 0.15, 4.6 / 4.6 / c.stride); else c.play(idle, 0.2);
   }
   turn(a: number) { this.yaw += a; }
