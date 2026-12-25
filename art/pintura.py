@@ -131,6 +131,10 @@ def skin(x):
         d = np.hypot(P[:, 0] - .035, P[:, 1] - 1.375); s = np.maximum(band(d, .018, .003), band(P[:, 0] - .035 + (P[:, 1] - 1.375), 0, .003) * (d < .028)); c = mix(c, c * [.45, .38, .5], s * (P[:, 2] > 0) * .85)
     for (cen, r) in F.get('mark', ()):
         d = np.linalg.norm(P - cen, axis=1); c = mix(c, c * [.35, .30, .42], np.maximum(band(d, r, r * .16), band(d, r * .45, r * .14)) * .9)
+    if F.get('torso'):  # corpo à mostra: clavícula, peito, escápulas, sulco das costas e barriga, a pincel
+        ax, y, z = np.abs(P[:, 0]), P[:, 1], P[:, 2]; fr, bk = smooth(.0, .04, z), smooth(.01, -.03, z); on = (x['part'].W[:, 0].sum() == 0) * (y > .95)
+        k = fr * np.maximum(band(y, 1.462 + .10 * ax, .008, .95) * smooth(.02, .05, ax) * smooth(.17, .13, ax), band(ax, 0, .009, .9) * smooth(1.44, 1.38, y)); k = np.maximum(k, bk * np.maximum(band(ax, 0, .013, .9) * smooth(1.50, 1.44, y), band(ax, .075 + .35 * (1.47 - y), .010, .8) * smooth(1.33, 1.37, y) * smooth(1.47, 1.43, y))); k = np.maximum(k, fr * band(ax, .062, .009, .9) * smooth(1.20, 1.16, y) * .7); c = mix(c, c * [.84, .76, .77], k * on * .62)
+        arm = smooth(.17, .21, ax) * (y > 1.2); c = mix(c, c * [.84, .74, .76], arm * band(y, 1.375 - .12 * (ax - .2), .012, .9) * .7)
     for (p0, p1, w) in F.get('cuts', ()):
         t = np.clip(((P - p0) @ (p1 - p0)) / ((p1 - p0) @ (p1 - p0)), 0, 1); d = np.linalg.norm(P - p0 - t[:, None] * (p1 - p0), axis=1); c = mix(c, c * [.74, .52, .52], (d < w * (1 - (2 * t - 1) ** 4)) * .75)
     c = mix(c, c * 1.07, smooth(.10, .3, x['c']) * .5); return mix(c, c * [.60, .50, .56], smooth(.10, .35, -x['c']) * .45), tint
@@ -409,3 +413,17 @@ PAINT.update(colete_mago3=PAINT['colete_mago2'], colete_assassino3=tinted(vest, 
              pedra_viva=masonry, ferro_muralha=metal('#454a55', rust=.22, hi='#a4b0c2', rustc='#6a4028', edge=.5), pano_muralha=robe('#4a2f26', '#b88a3c', amt=.3, seed=79, w=.0050),
              pano_juiz=burnt_white, elmo_juiz=blank_helm, halo=halo, casaco_ceu=night_sky, cristal_ceu=crystal('#2a3da6', '#a4c6ff', .06), lamina_ceu=sky_blade,
              manto_fim=unravel, capuz_fim=robe('#191322', '#9a4cb4', amt=.44, seed=78, w=.0040, glow=.10))
+
+# --- Armaduras do Ossuário ---
+def ash_cloth(x):
+    """Manto de Cinzas: lã cinza com pó claro nas dobras de cima, e a barra comida pelo fogo, já fria."""
+    P = x['P']; n = len(P); c = cloth('#55525d', amt=.34, wear=.6, seed=95)(x); c = mix(c, lay(n, hx('#8f8a90')) * (.75 + .35 * x['ao'])[:, None], smooth(.1, .9, x['N'][:, 1]) * smooth(.40, .62, fbm(P, 12, 96)) * .45); c = mix(c, c * .55, band(x['e'], .017, .0035) * (np.sin((P[:, 0] + P[:, 1] + P[:, 2]) * 420) > -.2) * .8)
+    k = fbm(P, 17, 97); low = smooth(.66, .30, P[:, 1] + (k - .5) * .34); c = mix(c, c * [.50, .42, .42], low); burn = (1 - smooth(.008, .060, x['e'] + (k - .5) * .05)) * smooth(.60, .40, P[:, 1]); c = mix(c, lay(n, hx('#17131a')), burn * .92); return mix(c, lay(n, hx('#8c5a3c')), band(x['e'] + (k - .5) * .05, .066, .010) * smooth(.60, .40, P[:, 1]) * .55)
+def worn_bone(x):
+    """Osso limpo e amarrado: mais claro que o dos inimigos, com sujeira nos vãos e riscos finos."""
+    P = x['P']; n = len(P); c = lay(n, hx('#cfc3a6')) * (.80 + .28 * noise(P, 50, 2))[:, None]; c = mix(c, c * [.56, .45, .42], smooth(.52, .74, fbm(P, 30, 5)) * .6); c = mix(c, c * .5, band(fbm(P * [1, .5, 1], 34, 98), .5, .010) * .6); return light(c, x, top=.36, edge=.6, dark=.6)
+def bone_token(x):
+    """Ficha de osso: um fuso riscado e escurecido no meio."""
+    p = x['part']; c = worn_bone(x); P = x['P']; o = p.v.mean(0); y = P[:, 1] - o[1]; s = np.hypot(P[:, 0] - o[0], P[:, 2] - o[2]); return mix(c, lay(len(c), hx('#3a2a30')), np.maximum(band(s, .0042 * (1 - np.abs(y) / .016), .0013), band(s, 0, .0010)) * (np.abs(y) < .014) * .9)
+def straw(x): P = x['P']; n = len(P); u = P[:, 2] * 150; return light(lay(n, hx('#a48a55')) * (.62 + .30 * np.abs(np.sin(u)) + .18 * noise(P * [60, 60, 200], 1, 4))[:, None], x, edge=.5)
+PAINT.update(manto_cinza=ash_cloth, osso_roupa=worn_bone, ficha_osso=bone_token, tira_crua=leather('#7a5a3c', stitch=False, edge='#b8905c'), colete_osso=tinted(vest, [.52, .47, .52]), calca_treino=dyed(.86, amt=.34, seed=6, wear=.5), faixa_treino=cloth('#3b4660', amt=.30, wear=.7, hemc='#8b97b0', hemw=.004, seed=99), palha=straw, corda_treino=leather('#4a3a34', stitch=False, edge='#8a7058'))

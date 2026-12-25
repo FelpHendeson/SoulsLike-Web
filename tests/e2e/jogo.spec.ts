@@ -175,7 +175,7 @@ test('estúdio de arte mostra cada modelo e volta ao título', async ({ page }) 
   test.setTimeout(180_000); // abre quase todos os modelos, um por um
   const errors = await boot(page);
   await page.getByRole('button', { name: 'Estúdio de arte' }).click();
-  for (const who of ['Evolução', 'Classes II', 'Classes III', 'Cravo', 'Guarda', 'Colono', 'Besteiro', 'Moradores', 'Duelo', 'Herói', 'Couro de Guarda', 'III, traje completo', 'II, Piromante', 'II, Colhedor', 'III, Arquimago do Sol Morto', 'III, Fim da Linha']) { await page.getByRole('button', { name: who, exact: true }).click(); await expect(page.locator('.studio .small')).toContainText(/[1-9]\d* chamadas/); }
+  for (const who of ['Evolução', 'Classes II', 'Classes III', 'Armaduras', 'Cravo', 'Guarda', 'Colono', 'Besteiro', 'Moradores', 'Duelo', 'Herói', 'Couro de Guarda', 'III, traje completo', 'II, Piromante', 'II, Colhedor', 'III, Arquimago do Sol Morto', 'III, Fim da Linha', 'Manto de Cinzas', 'Treino, Assassino I']) { await page.getByRole('button', { name: who, exact: true }).click(); await expect(page.locator('.studio .small')).toContainText(/[1-9]\d* chamadas/); }
   await page.getByRole('button', { name: 'B: suave' }).click();
   await page.getByRole('button', { name: 'Voltar' }).click();
   await page.waitForSelector('.slotrow');

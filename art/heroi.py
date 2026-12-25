@@ -1,7 +1,9 @@
 """O herói: a mesma pessoa em cada roupa. As peças da classe vão no mesmo arquivo, em grupos que o jogo liga e desliga."""
 import math
+import sys
 import numpy as np
 import base
+import ossuario
 import pintura
 import segundo
 from base import BI, BONES
@@ -199,7 +201,7 @@ def limb_folds(B, s, bones, spots, amp):
 
 
 def build(outfit, rng):
-    B = base.Body(TARGETS, 1.80); scale_head(B, 1.05); esp = outfit == 'espadachim'; rags = outfit == 'descartado'; fist = None
+    B = base.Body(TARGETS, 1.80); scale_head(B, 1.05); esp = outfit == 'espadachim'; rags = outfit == 'descartado'; nu = outfit == 'treino'; fist = None
     if not esp: aberta = B.v; B.grip('.L', .0168); fist = B.v; B.v = aberta  # a mesma mão, fechada em um cabo
     B.relax('.L'); B.grip('.R', .0168)
     B.make_joints(); J = B.J
@@ -213,26 +215,30 @@ def build(outfit, rng):
     head = skin_part(B, lambda c, W: W[BI['head']] > .35 or (c[1] > 1.27 and abs(c[0]) < .10 and c[2] > .02) or (c[1] > neck[1] - .13 and abs(c[0]) < .10), 2650)
     fim = lambda c: fist is None or c[0] < 0 or (c - elbow['.l']) @ lod['.l'] < ll - .026  # o resto da mão esquerda vem à parte
     hands = skin_part(B, lambda c, W: fim(c) and (max((c - elbow[s]) @ lod[s] / ll if W[BI['lowerarm' + s]] + W[BI['hand' + s]] + W[BI['wrist' + s]] > .5 else 0 for s in elbow) > (.12 if rags else .22 if esp else .55) or (rags and c[0] < 0 and W[BI['upperarm.r']] + W[BI['lowerarm.r']] > .5 and (c - J['upperarm.r']) @ upd['.r'] > -ul * .08) or (rags and np.linalg.norm(c - J['upperarm.r']) < .15)), 1050 if rags else 800); hands.line = .5 * np.ones(len(hands.v))
+    if nu: F['torso'] = pintura.FACE['torso'] = True; head = skin_part(B, lambda c, W: W[BI['head']] > .35 or ossuario.bare_keep(B, w_y, fim)(c, W), 4300); hands = None
     if fist is not None:  # a mão esquerda tem duas formas; o grilhão cobre a emenda
         at = lambda c: (c - elbow['.l']) @ lod['.l'] - ll + .032; own = lambda c, W: W[BI['lowerarm.l']] + W[BI['hand.l']] + W[BI['wrist.l']] > .5
         solta = B.v
         for g, v in (('mao', solta), ('punho', fist)): B.v = v; q = skin_part(B, lambda c, W: own(c, W) and at(c) > -.010, 440); q.line = .5 * np.ones(len(q.v)); P += group(g, q)
         B.v = solta
-    head.tag = outfit; P += [head, hands] + eyes(B)
+    head.tag = outfit; P += [head] + ([] if nu else [hands]) + eyes(B)
     # --- Camisa de linho ---
     def vopen(p): return 1.0 if p[2] < neck[2] - .02 or p[1] < 1.29 else abs(p[0]) - (.048 * smooth(1.29, 1.48, p[1]) + .001)
     shirt = shell(B, lambda c, W: W[BI['head']] < .25 and (W[BI['chest']] + W[BI['spine']] + W[BI['hips']] > .5 and c[1] > w_y - .06 or arm_w(W, '.l') + arm_w(W, '.r') > .4), .010 if esp else .015, 'linho' if esp else 'linho_velho' if rags else 'camisa', relaxes=7, drop=vopen, target=950 if esp else 1500,
                   cuts=[(ARM('.l'), elbow['.l'] + lod['.l'] * ll * (.26 if esp or rags else .66), lod['.l']), (ARM('.r'), elbow['.r'] + lod['.r'] * ll * (.26 if esp else -.35 if rags else .66), lod['.r'] + (X([.35, 0, .3]) if rags else 0)), ((), X([0, neck[1] - .055, 0]), X([0, 1, -.35])), ((), X([0, w_y - .05, 0]), X([0, -1, 0]))],
                   disp=lambda p: sum(limb_folds(B, s, ('upperarm', 'lowerarm'), [(.9, .22, 1), (.45, .2, .5)], .0035 if esp else .0055)(p) for s in elbow if (p[0] > .2) == (s == '.l') and abs(p[0]) > .2) + (0 if esp else .0045 * math.sin(p[0] * 58 + math.sin(p[1] * 13) * 1.6 + (3 if p[2] < 0 else 0)) * (1 - smooth(1.16, 1.34, p[1])) * (abs(p[0]) < .2)))
+    if nu: shirt = ossuario.chest_wrap(B, sys.modules[__name__])
     P.append(shirt); inner = Skin.of(shirt)
     for s in elbow:  # punho enrolado
-        if s == '.r' and rags: continue
+        if nu or (s == '.r' and rags): continue
         c = elbow[s] + lod[s] * ll * (.20 if esp or rags else .62); pth, o = ring_on(inner, c, lod[s], 14, far=.14); r = np.linalg.norm(pth - pth.mean(0), axis=1).mean(); a, b, d = frame(lod[s]); m = pth.mean(0)
         rr = [ellipse(m + d * z, a, b, r + g, r + g, 14) for z, g in ((-.022, -.002), (-.026, .008), (-.010, .013), (.004, .009), (.016, .014), (.032, .012), (.036, .001), (.028, -.006))]; q = loft(rr, shirt.mat, caps=(False, False)); q.e[:] = .2; q.W = full.weights(q.v); P.append(q)
     # --- Calça ---
     boot_t = .40; folds = {s: limb_folds(B, s, ('upperleg', 'lowerleg'), [(.05, .10, .7), (1.0, .16, 1.1), (1.28, .10, 1.3)], .0065) for s in elbow}
     pants = shell(B, lambda c, W: c[1] < w_y + .05 and sum(W[BI[b]] for s in elbow for b in ('upperleg' + s, 'lowerleg' + s)) + W[BI['hips']] + W[BI['spine']] > .5, lambda p: .012 + .012 * smooth(J['lowerleg.l'][1] + .12, J['lowerleg.l'][1] - .12, p[1]) if False else .013 + .010 * smooth(.36, .42, p[1]) * (1 - smooth(J['lowerleg.l'][1] - .06, J['lowerleg.l'][1] + .14, p[1])) - .006 * (1 - smooth(.33, .38, p[1])), 'calca_trapo' if rags else 'calca', relaxes=8, target=950,
-                  cuts=[((), X([0, w_y + .015, 0]), X([0, 1, 0]))] + [(LEG(s), J['lowerleg' + s] + (J['foot' + s] - J['lowerleg' + s]) * (boot_t + .03), X([0, -1, 0])) for s in elbow], disp=lambda p: folds['.l' if p[0] > 0 else '.r'](p)); P.append(pants)
+                  cuts=[((), X([0, w_y + .015, 0]), X([0, 1, 0]))] + [(LEG(s), J['lowerleg' + s] + (J['foot' + s] - J['lowerleg' + s]) * (boot_t + .03), X([0, -1, 0])) for s in elbow], disp=lambda p: folds['.l' if p[0] > 0 else '.r'](p))
+    if nu: pants = ossuario.loose_pants(B, dict(w_y=w_y), LEG, sys.modules[__name__])
+    P.append(pants)
     legs = Skin.of(pants, body_part(B, 'body', 'pele')); torso = Skin.of(shirt, pants)
     if not esp: return plain(B, outfit, rng, P, dict(shirt=shirt, pants=pants, legs=legs, torso=torso, full=full, neck=neck, w_y=w_y, elbow=elbow, upd=upd, lod=lod, ll=ll, ul=ul), solta, fist)
     for s in elbow: P += boots(B, s, full, top_t=boot_t)
@@ -325,8 +331,9 @@ def foot_wraps(B, s, full):
 def plain(B, outfit, rng, P, k, solta, fist):
     """Trapos da Cerimônia e Couro de Guarda: roupa simples, com lugar para as peças da classe."""
     J = B.J; X = np.array; rags = outfit == 'descartado'; shirt, pants, legs, torso, full, neck, w_y, elbow, upd, lod, ll, ul = (k[n] for n in ('shirt', 'pants', 'legs', 'torso', 'full', 'neck', 'w_y', 'elbow', 'upd', 'lod', 'll', 'ul'))
-    c0 = X([0, w_y - .010, J['spine'][2] + .012])
-    if rags:
+    c0 = X([0, w_y - .010, J['spine'][2] + .012]); sleeves = []; H = sys.modules[__name__]
+    if outfit == 'treino': q, over, sleeves = ossuario.training(B, rng, P, dict(k, c0=c0), H); P += q
+    elif rags:
         for s in elbow: P += foot_wraps(B, s, full)
         # Barra da camisa solta sobre a calça.
         P.append(tail(B, torso, c0 + X([0, .012, 0]), (0, 1, 0), 92, 268, lambda u: .150 + .03 * math.sin(u * 5), rng, mat='linho_velho', legs=legs, nu=14, nv=4, folds=3.6, depth=.010, gap=.004, rag=.030, flare=.30)); P.append(tail(B, torso, c0 + X([0, .012, 0]), (0, 1, 0), 272, 448, lambda u: .165 - .03 * math.sin(u * 4), rng, mat='linho_velho', legs=legs, nu=14, nv=4, folds=3.6, depth=.010, gap=.004, rag=.034, flare=.30))
@@ -351,13 +358,18 @@ def plain(B, outfit, rng, P, k, solta, fist):
             for path in ((fwd, bck) if sg > 0 else (bck,)):
                 q = np.array(path) * [sg, 1, 1]; L = np.linspace(0, 5, 13); q = np.stack([np.interp(L, range(6), q[:, j]) for j in range(3)], 1); pp, oo = project(Skin.of(vest), q, .004 if sg > 0 else .009); pp[1:-1] = (pp[:-2] + pp[1:-1] * 2 + pp[2:]) / 4; oo = unit(np.array([oo[max(0, i - 2):i + 3].mean(0) for i in range(len(oo))])); st = strap(pp, oo, .034, .007, 'couro'); st.W = full.weights(st.v); aw = st.W[:, [BI['upperarm.r'], BI['upperarm.l']]].sum(1); st.W[:, BI['chest']] += aw; st.W[:, [BI['upperarm.r'], BI['upperarm.l']]] = 0; P.append(st)
                 if path is fwd: P.append(buckle(pp[6] + oo[6] * .010, oo[6], unit(pp[5] - pp[7]), .038, .038, mat='ferro').rigid('chest'))
-        if outfit in segundo.CLASSES: del P[n0:]  # no estágio II, o peito é da classe
+        if outfit in segundo.CLASSES or outfit in ossuario.OUTFITS: del P[n0:]  # no estágio II, o peito é da classe
         # Braçais de couro e bolsa no quadril direito.
         for s in elbow: P.append(bracer(B, full, s, elbow, lod, ll, 'couro', .013, .30, .86))
         x = unit(X([-.8, 0, -.6])); h = w1.ray(c0 + x * .5 + [0, -.070, 0], -x); R = np.stack([np.cross((0, 1, 0), x), X([0, 1., 0]), x], 1); P += [box(h + x * .018, R, (.074, .076, .038), 'couro', bevel=.009, uv=.9).rigid('hips'), box(h + x * .022 + [0, .020, 0], R, (.080, .040, .041), 'couro_escuro', bevel=.007, uv=.9).rigid('hips')]
         over = Skin.of(vest, shirt, pants, *[p for p in P if p.mat == 'colete'])
+        if outfit == 'costelas':
+            q = ossuario.ribs(B, P, k, vest, H); P += q; over = Skin.of(vest, shirt, pants, *[p for p in P if p.mat == 'colete'], *q)
+            for p in P: p.mat = 'colete_osso' if p.mat == 'colete' else p.mat
+        if outfit == 'cinzas':
+            P[:] = [p for p in P if p.mat != 'colete' and getattr(p, 'grupo', '') != 'cinto' and not (p.mat.startswith('couro') and p.W is not None and p.W[0, BI['hips']] == 1)]; q, over, sleeves = ossuario.ashes(B, rng, P, dict(k, over=over, c0=c0), H); P += q
     if outfit in segundo.CLASSES: P += segundo.dress(B, outfit, rng, P, dict(k, over=over, c0=c0, solta=solta, fist=fist)); return ending(B, P, rng, full, lod, True)
-    P += swordsman(B, rng, over, legs, c0, full, elbow, lod, ll) + mage(B, rng, over, full, c0, upd, ul) + assassin(B, rng, over, full, c0) + guardian(B, over) + arcane(B, [full, Skin.of(shirt)] + [Skin.of(p) for p in P if p.mat == 'couro' and p.W is not None and p.W[0, BI['lowerarm.r']] == 1], elbow, upd, lod, ll, ul) + reaper(B, over, solta, fist, elbow, lod, ll)
+    P += swordsman(B, rng, over, legs, c0, full, elbow, lod, ll) + mage(B, rng, over, full, c0, upd, ul) + assassin(B, rng, over, full, c0) + guardian(B, over) + arcane(B, [full, Skin.of(shirt)] + sleeves + [Skin.of(p) for p in P if p.mat == 'couro' and p.W is not None and p.W[0, BI['lowerarm.r']] == 1], elbow, upd, lod, ll, ul) + reaper(B, over, solta, fist, elbow, lod, ll)
     # Os trapos param no estágio I: as peças do II pedem ao menos o Couro de Guarda, e sem elas o arquivo baixa mais depressa.
     if rags: P = [p for p in P if getattr(p, 'grupo', '') not in ('bainha2', 'aura', 'vento')]
     return ending(B, P, rng, full, lod)

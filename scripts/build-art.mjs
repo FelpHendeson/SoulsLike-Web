@@ -38,7 +38,9 @@ async function write(doc, name) {
 // Teto de triângulos por personagem, da página 09A.
 const LIMIT = { descartado: 16000, guarda: 16000, espadachim: 16000, mago2: 16000, assassino2: 16000, guardiao2: 16000, lamina2: 16000, ceifador2: 16000, 
   // As peças miúdas do III não chegam ao corte pedido; a folga compensa, e o total fica em 16 mil.
-  mago3: 15900, assassino3: 15500, guardiao3: 15500, lamina3: 15800, ceifador3: 15000, cravo: 22000,
+  mago3: 15900, assassino3: 15500, guardiao3: 15500, lamina3: 15800, ceifador3: 15000,
+  // Armaduras do Ossuário, com as peças do estágio I de todas as classes e os dois caminhos do Espadachim.
+  cinzas: 15800, costelas: 15800, treino: 15800, cravo: 22000,
   // Inimigos comuns ficam em até 8 mil, porque vêm em grupo; morador aparece de perto e sozinho.
   esquecido: 8000, bento: 11000, zita: 11000, tome: 11000, colono: 8000, besteiro: 8000 };
 // Grupos que o jogo liga e desliga; a ordem é a de art/acabamento.py. Abaixo, tudo o que pode aparecer junto.

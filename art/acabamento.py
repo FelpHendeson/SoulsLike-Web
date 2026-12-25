@@ -143,7 +143,7 @@ def finish(parts, name, out, size=1024, samples=24, ao_dist=.16, nodes=None, rig
     return P, T, uv, png
 
 
-ZONE = {'pele': 'pele', 'cabelo': 'cabelo', 'sobrancelha': 'cabelo', 'pano': 'pano', 'pano_aba': 'pano', 'calca_trapo': 'pano', 'camisa': 'pano', 'capa': 'pano'}
+ZONE = {'pele': 'pele', 'cabelo': 'cabelo', 'sobrancelha': 'cabelo', 'pano': 'pano', 'pano_aba': 'pano', 'calca_trapo': 'pano', 'camisa': 'pano', 'capa': 'pano', 'calca_treino': 'pano'}
 
 
 def write_glb(path, name, attrs, index, png, nodes):

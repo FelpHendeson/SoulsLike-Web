@@ -1,11 +1,11 @@
 import type { ClassId } from './types';
 
 /** O que vestir: o modelo da roupa e quais grupos de peças dele aparecem (nomes em art/acabamento.py). */
-export interface Dress { model: 'descartado' | 'guarda' | 'espadachim' | 'mago2' | 'assassino2' | 'guardiao2' | 'lamina2' | 'ceifador2' | 'mago3' | 'assassino3' | 'guardiao3' | 'lamina3' | 'ceifador3'; pieces: string[]; /** Cor do que brilha na roupa e na arma, quando não é a da classe. */ glow?: string; /** Escudo próprio do traje. */ shield?: string }
+export interface Dress { model: 'descartado' | 'guarda' | 'espadachim' | 'mago2' | 'assassino2' | 'guardiao2' | 'lamina2' | 'ceifador2' | 'mago3' | 'assassino3' | 'guardiao3' | 'lamina3' | 'ceifador3' | 'cinzas' | 'costelas' | 'treino'; pieces: string[]; /** Cor do que brilha na roupa e na arma, quando não é a da classe. */ glow?: string; /** Escudo próprio do traje. */ shield?: string }
 export interface Worn { classId: ClassId | null; armor: string; stage?: number; branch?: string; weapon?: string; /** Melhoria da arma: a partir de +4 a lâmina ganha gravação acesa. */ plus?: number }
 
 /** A armadura veste o corpo inteiro. Sem modelo próprio, vale a roupa do começo. */
-const ARMOR_MODEL: Record<string, Dress['model']> = { arm_trapos: 'descartado', arm_guarda: 'guarda' };
+const ARMOR_MODEL: Record<string, Dress['model']> = { arm_trapos: 'descartado', arm_guarda: 'guarda', arm_cinzas: 'cinzas', arm_costelas: 'costelas', arm_treino: 'treino' };
 /** Peças do Espadachim por estágio e caminho. A faixa ocupa a cintura, então o cinto da armadura sai. */
 const SWORDSMAN: Record<string, string[]> = { '1': ['faixa', 'bainha1'], '2:aura': ['faixa', 'bainha2', 'aura'], '2:vento': ['faixa', 'bainha2', 'vento'] };
 
@@ -67,6 +67,14 @@ const FIRST_CLASSES: [ClassId, string][] = [['mago', 'Mago I'], ['assassino', 'A
 const SECOND_CLASSES: [ClassId, string, string][] = [['mago', 'piromante', 'II, Piromante'], ['mago', 'criomante', 'II, Criomante'], ['assassino', 'sombra', 'II, Sombra'], ['assassino', 'venefico', 'II, Venéfico'], ['guardiao', 'bastiao', 'II, Bastião'], ['guardiao', 'paladino', 'II, Paladino Quebrado'], ['lamina', 'runico', 'II, Cavaleiro Rúnico'], ['ceifador', 'colhedor', 'II, Colhedor']];
 const THIRD_NAMES = ['Arquimago do Sol Morto', 'Soberano do Inverno', 'Senhor da Penumbra', 'Rei das Mil Toxinas', 'Muralha Viva', 'Juiz sem Deus', 'Lâmina do Firmamento', 'Fim da Linha'];
 const THIRD_CLASSES: typeof SECOND_CLASSES = SECOND_CLASSES.map(([c, b], i) => [c, b, `III, ${THIRD_NAMES[i]}`]);
-export const WARDROBE: { name: string; worn: Worn }[] = [...PATH, ...FIRST_CLASSES.flatMap(([classId, name]) => [{ name, worn: { classId, armor: 'arm_trapos' } }, { name: `${name}, Couro`, worn: { classId, armor: 'arm_guarda' } }]), ...SECOND_CLASSES.map(([classId, branch, name]) => ({ name, worn: { classId, armor: 'arm_guarda', stage: 2, branch, plus: 4 } })), ...THIRD_CLASSES.map(([classId, branch, name]) => ({ name, worn: { classId, armor: 'arm_guarda', stage: 3, branch, plus: 7 } }))];
-/** Quem aparece em fila no estúdio: a evolução do Espadachim e as classes em cada estágio. */
-export const LINEUPS = { evolucao: PATH.map((_, i) => i), segundo: SECOND_CLASSES.map(([, , n]) => WARDROBE.findIndex((w) => w.name === n)), terceiro: THIRD_CLASSES.map(([, , n]) => WARDROBE.findIndex((w) => w.name === n)), classes: ['Espadachim I', ...FIRST_CLASSES.map(([, n]) => n)].map((n) => WARDROBE.findIndex((w) => w.name === n)) };
+/** Armaduras do Ossuário: sozinhas e com a peça das classes por cima, uma de cada para comparar. */
+const BONEYARD: { name: string; worn: Worn }[] = [
+  { name: 'Couro sem classe', worn: { classId: null, armor: 'arm_guarda' } },
+  { name: 'Manto de Cinzas', worn: { classId: null, armor: 'arm_cinzas' } }, { name: 'Colete de Costelas', worn: { classId: null, armor: 'arm_costelas' } }, { name: 'Faixas de Treino', worn: { classId: null, armor: 'arm_treino' } },
+  { name: 'Cinzas, Duelista do Vento', worn: { classId: 'espadachim', armor: 'arm_cinzas', stage: 2, branch: 'vento', plus: 4 } }, { name: 'Cinzas, Mago I', worn: { classId: 'mago', armor: 'arm_cinzas' } },
+  { name: 'Costelas, Lâmina de Aura', worn: { classId: 'espadachim', armor: 'arm_costelas', stage: 2, branch: 'aura', plus: 4 } }, { name: 'Costelas, Guardião I', worn: { classId: 'guardiao', armor: 'arm_costelas' } },
+  { name: 'Treino, Espadachim I', worn: { classId: 'espadachim', armor: 'arm_treino' } }, { name: 'Treino, Assassino I', worn: { classId: 'assassino', armor: 'arm_treino' } },
+];
+export const WARDROBE: { name: string; worn: Worn }[] = [...PATH, ...FIRST_CLASSES.flatMap(([classId, name]) => [{ name, worn: { classId, armor: 'arm_trapos' } }, { name: `${name}, Couro`, worn: { classId, armor: 'arm_guarda' } }]), ...SECOND_CLASSES.map(([classId, branch, name]) => ({ name, worn: { classId, armor: 'arm_guarda', stage: 2, branch, plus: 4 } })), ...THIRD_CLASSES.map(([classId, branch, name]) => ({ name, worn: { classId, armor: 'arm_guarda', stage: 3, branch, plus: 7 } })), ...BONEYARD];
+/** Quem aparece em fila no estúdio: a evolução do Espadachim, as classes em cada estágio e as armaduras sem classe. */
+export const LINEUPS = { evolucao: PATH.map((_, i) => i), armaduras: ['Trapos', 'Couro sem classe', 'Manto de Cinzas', 'Colete de Costelas', 'Faixas de Treino'].map((n) => WARDROBE.findIndex((w) => w.name === n)), segundo: SECOND_CLASSES.map(([, , n]) => WARDROBE.findIndex((w) => w.name === n)), terceiro: THIRD_CLASSES.map(([, , n]) => WARDROBE.findIndex((w) => w.name === n)), classes: ['Espadachim I', ...FIRST_CLASSES.map(([, n]) => n)].map((n) => WARDROBE.findIndex((w) => w.name === n)) };

@@ -23,6 +23,11 @@ describe('roupas', () => {
     for (const armor of ['arm_trapos', 'arm_guarda']) expect(new Set((['espadachim', 'mago', 'assassino', 'guardiao', 'lamina', 'ceifador'] as const).map((c) => String(of(c, armor).pieces))).size).toBe(6);
     for (const c of ['mago', 'ceifador'] as const) expect(of(c, 'arm_trapos', 2)).toEqual(of(c, 'arm_trapos')); expect(of('espadachim', 'arm_trapos', 2)).toEqual(of('espadachim', 'arm_trapos'));
   });
+  it('as armaduras do Ossuário trocam o corpo, e as peças das classes são as mesmas do Couro de Guarda', () => {
+    const classes = [null, 'espadachim', 'mago', 'assassino', 'guardiao', 'lamina', 'ceifador'] as const;
+    for (const [armor, model] of [['arm_cinzas', 'cinzas'], ['arm_costelas', 'costelas'], ['arm_treino', 'treino']] as const) for (const classId of classes) expect(dress({ classId, armor })).toEqual({ model, pieces: dress({ classId, armor: 'arm_guarda' }).pieces });
+    expect(LINEUPS.armaduras.map((i) => dress(WARDROBE[i]!.worn).model)).toEqual(['descartado', 'guarda', 'cinzas', 'costelas', 'treino']);
+  });
   it('no estágio II cada caminho tem o seu traje, e caminho desconhecido usa o primeiro', () => {
     const of = (classId: ClassId, branch?: string, stage = 2) => dress({ classId, armor: 'arm_guarda', stage, branch });
     const paths = [['mago', 'piromante'], ['mago', 'criomante'], ['assassino', 'sombra'], ['assassino', 'venefico'], ['guardiao', 'bastiao'], ['guardiao', 'paladino'], ['lamina', 'runico'], ['ceifador', 'colhedor']] as const;

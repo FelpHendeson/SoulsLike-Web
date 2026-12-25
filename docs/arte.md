@@ -1,12 +1,12 @@
 # Arte do jogo
 
-Etapa atual: as seis classes até o estágio III, Cravo, os três inimigos comuns do Poço, os três moradores do Patamar e o cenário.
+Etapa atual: as seis classes até o estágio III, Cravo, os três inimigos comuns do Poço, os três moradores do Patamar, o cenário e as três armaduras do Ossuário.
 
 ## Origem
 
 | Arquivo | Fonte | Licença |
 | --- | --- | --- |
-| `descartado.glb` (Trapos), `guarda.glb` (Couro de Guarda), `espadachim.glb` (traje do estágio III), `mago2.glb`, `assassino2.glb`, `guardiao2.glb`, `lamina2.glb`, `ceifador2.glb` (estágio II), `mago3.glb`, `assassino3.glb`, `guardiao3.glb`, `lamina3.glb`, `ceifador3.glb` (estágio III), `cravo.glb`, `esquecido.glb` (Guarda Esquecido), `bento.glb`, `zita.glb`, `tome.glb`, `colono.glb`, `besteiro.glb` | Roupa, cabelo, armadura e pintura feitos em `art/`, sobre a malha humana e as variações de corpo do MakeHuman (commit `a8bc2d54`) | CC0 |
+| `descartado.glb` (Trapos), `guarda.glb` (Couro de Guarda), `cinzas.glb`, `costelas.glb`, `treino.glb` (armaduras do Ossuário), `espadachim.glb` (traje do estágio III), `mago2.glb`, `assassino2.glb`, `guardiao2.glb`, `lamina2.glb`, `ceifador2.glb` (estágio II), `mago3.glb`, `assassino3.glb`, `guardiao3.glb`, `lamina3.glb`, `ceifador3.glb` (estágio III), `cravo.glb`, `esquecido.glb` (Guarda Esquecido), `bento.glb`, `zita.glb`, `tome.glb`, `colono.glb`, `besteiro.glb` | Roupa, cabelo, armadura e pintura feitos em `art/`, sobre a malha humana e as variações de corpo do MakeHuman (commit `a8bc2d54`) | CC0 |
 | `armas.glb` | Feitas em `art/armas.py` | Do projeto |
 | `cenario.glb` | Peças e pintura feitas em `art/cenario.py` | Do projeto |
 | `patamar.glb` | Peças e pintura feitas em `art/patamar.py` | Do projeto |
@@ -21,6 +21,7 @@ Nenhum serviço pago nem gerador de imagem entrou no processo.
 | --- | --- | --- | --- | --- |
 | Trapos da Cerimônia, com peças de classe | até 16.000 | cerca de 7.000 | 1 | 1,11 MB com as peças de classe |
 | Couro de Guarda, vestido no estágio II | 15.997 | cerca de 8.200 | 1 | 1,29 MB com as peças de classe, fora do primeiro download |
+| Manto de Cinzas, Colete de Costelas e Faixas de Treino, com as peças de classe | até 15.854 | | 1 cada | de 1,3 a 1,4 MB cada, em segundo plano |
 | Espadachim, estágio III | 15.999 | 9.200 | 1 | 0,88 MB, baixado só ao vestir |
 | Mago, Assassino, Guardião, Lâmina Arcana e Ceifador, estágio II | até 16.000 em cada caminho | | 1 cada | de 0,88 a 1,18 MB cada, em segundo plano |
 | As mesmas classes, estágio III | até 16.000 em cada caminho | | 1 cada | de 0,9 a 1,3 MB cada, em segundo plano |
@@ -116,6 +117,20 @@ O escudo da Muralha Viva é só imagem: a defesa e o alcance são os do escudo e
 Em 844×390, na sala P9, as medidas foram de 112 a 114 chamadas e de 202.253 a 209.477 triângulos.
 
 ![Estágio II ao lado do III](img/classes-estagio-3.jpg)
+
+## Armaduras do Ossuário
+
+`art/ossuario.py` faz as três. Cada arquivo traz também as peças do estágio I das seis classes e as dos dois caminhos do Espadachim, como o Couro de Guarda.
+
+- **Manto de Cinzas:** manto cinza até a canela, barra comida pelo fogo e fichas de osso penduradas na costura.
+- **Colete de Costelas:** costelas amarradas sobre o couro e uma coluna de osso que desce as costas e balança como cauda.
+- **Faixas de Treino:** peito e braços enfaixados, calça larga na cor escolhida pelo jogador, sandália de palha e faixa com nó nas costas.
+
+Elas só aparecem no Estúdio de arte, em "Armaduras" e em "Roupa e evolução", porque o Ossuário ainda não existe no jogo e os itens não foram criados. Do estágio II em diante, as outras cinco classes seguem com o traje da classe, que cobre a armadura.
+
+Em 844×390, com o Ceifador, a sala P9 teve 111 chamadas e até 205.535 triângulos.
+
+![Armaduras do Ossuário](img/armaduras-ossuario.jpg)
 
 ## Guarda e moradores
 
