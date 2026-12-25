@@ -7,6 +7,8 @@ import type { Family } from '../data/types';
 import { clamp } from '../sim/math';
 import { dungeonMap, loadLate, pieces } from './assets';
 import { Character, makeHero } from './character';
+import { type Folk, loadFolk, makeFolk, TOWN } from './people';
+import { ENEMIES } from '../data/enemies';
 import { dungeonMaterial, setFinish } from './materials';
 
 /** Golpes com os tempos reais da simulação: [clipe, preparo, ativo, recuperação]. */
@@ -20,14 +22,24 @@ function blow(family: Family, take: string): Hit | undefined {
   if (take === 'pesado') return [f.heavyClip, f.windup * HEAVY.windup, f.active, f.recovery * HEAVY.recovery];
   return i < 0 ? undefined : [f.clips[i]!, f.windup, f.active, f.recovery];
 }
-export type Take = 'parado' | 'andar' | 'correr' | 'esquiva' | 'aparo' | 'apanhar' | 'morte' | 'provoca' | 'corte' | 'volta' | 'cutelo' | 'pesado' | keyof typeof HITS;
-export const TAKES: Record<'heroi' | 'cravo', [Take, string][]> = {
+/** Os golpes do Guarda saem da ficha do inimigo. */
+function guardBlow(take: string): Hit | undefined {
+  const s = ENEMIES.guarda!.moves.flatMap((m) => m.steps)[['corte', 'volta', 'empurrao'].indexOf(take)];
+  return s && [s.clip, s.windup, s.active, s.recovery];
+}
+export type Take = 'parado' | 'andar' | 'correr' | 'esquiva' | 'aparo' | 'apanhar' | 'morte' | 'provoca' | 'corte' | 'volta' | 'cutelo' | 'pesado' | 'trabalho' | 'empurrao' | keyof typeof HITS;
+type Troupe = 'heroi' | 'cravo' | 'guarda' | 'moradores';
+/** De quem são os movimentos: as filas do herói usam os dele. */
+export const troupe = (c: Cast): Troupe => (c === 'cravo' || c === 'guarda' || c === 'moradores' ? c : 'heroi');
+export const TAKES: Record<Troupe, [Take, string][]> = {
   heroi: [['parado', 'Parado'], ['andar', 'Andar'], ['correr', 'Correr'], ['esquiva', 'Esquiva'], ['aparo', 'Aparo'], ['corte', 'Golpe 1'], ['volta', 'Golpe 2'], ['cutelo', 'Golpe 3'], ['pesado', 'Pesado'], ['apanhar', 'Apanhar'], ['morte', 'Morte']],
   cravo: [['parado', 'Parado'], ['andar', 'Andar'], ['machadada', 'Machadada'], ['varrida', 'Varrida'], ['corrente', 'Corrente'], ['provoca', 'Fase 2'], ['apanhar', 'Apanhar'], ['morte', 'Morte']],
+  guarda: [['parado', 'Em guarda'], ['andar', 'Andar'], ['corte', 'Corte'], ['volta', 'Contracorte'], ['empurrao', 'Empurrão'], ['apanhar', 'Apanhar'], ['morte', 'Morte']],
+  moradores: [['parado', 'Parado'], ['trabalho', 'Trabalhar'], ['andar', 'Andar']],
 };
-export type Cast = 'heroi' | keyof typeof LINEUPS | 'cravo' | 'duelo';
+export type Cast = 'heroi' | keyof typeof LINEUPS | 'cravo' | 'duelo' | 'guarda' | 'moradores';
 export interface Setup { cast: Cast; wear: number; take: Take; compare: boolean; soft: boolean; masked: boolean; camera: 'estudio' | 'jogo'; light: boolean; look: { skin: number; hair: number; cloth: number } }
-interface Actor { c: Character; boss: boolean; family: Family; color: string; x: number; z: number; yaw: number }
+interface Actor { c: Character; folk?: Folk; boss: boolean; family: Family; color: string; x: number; z: number; yaw: number }
 
 /** Estúdio de arte: os modelos novos e os antigos lado a lado, com a mesma câmera, a mesma luz e os mesmos golpes. */
 export class Studio {
@@ -55,6 +67,7 @@ export class Studio {
     for (const x of [-6, 6]) floor.add(this.piece('pillar', stone, x, -3.4));
     this.scene.add(floor);
     for (const m of ['guarda', 'espadachim'] as const) void loadLate(m).then(() => { this.built = ''; });
+    void loadFolk(['guarda', ...TOWN]).then(() => { this.built = ''; });
     this.raf = requestAnimationFrame(this.frame);
   }
   private piece(name: string, mat: ReturnType<typeof dungeonMaterial>, x: number, z: number) {
@@ -77,9 +90,14 @@ export class Studio {
       this.built = key;
       this.actors.forEach((a) => a.c.dispose()); this.actors = [];
       const add = (c: Character, boss: boolean, x: number, z = 0, yaw = 0, wear = s.wear) => { const kit = this.kit(wear); c.setRim(boss ? '#ff8f6b' : kit.color, 0.8); if (!boss && c.life) c.setGlow(kit.color); this.scene.add(c.root); this.actors.push({ c, boss, x, z, yaw, ...kit }); };
+      const folk = (who: Folk, x: number, z = 0, yaw = 0, old = false) => { const c = makeFolk(who, who === 'guarda' ? ENEMIES.guarda!.scale : 1, old); c.setRim(who === 'guarda' ? '#9fc7ff' : '#ffc890', 0.5); this.scene.add(c.root); this.actors.push({ c, folk: who, boss: false, x, z, yaw, ...this.kit(1) }); };
       if (s.cast === 'duelo') {
         add(this.hero(s.wear, false), false, 0, 1.7, Math.PI); add(this.boss(false, s.masked), true, 0, -1.7);
-        const g = new Character('knight', 1.1); g.hold('r', 'sword_1handed', 1.15); g.hold('l', 'shield_square', 1.1); for (const m of g.materials) { m.u.gray.value = 0.72; m.u.tint.value.set('#aebcd0'); } add(g, false, 2.6, -1.9, -0.5);
+        folk('guarda', 2.6, -1.9, -0.5);
+      } else if (s.cast === 'guarda') {
+        folk('guarda', s.compare ? -0.95 : 0); if (s.compare) folk('guarda', 0.95, 0, 0, true);
+      } else if (s.cast === 'moradores') {
+        TOWN.forEach((who, i) => { if (!s.compare) folk(who, (i - 1) * 1.35); else { folk(who, (i - 1) * 1.2 - 1.9); folk(who, (i - 1) * 1.2 + 1.9, 0, 0, true); } });
       } else if (s.cast === 'evolucao' || s.cast === 'classes') {
         const row = LINEUPS[s.cast], step = s.cast === 'classes' ? 1.25 : 1.12; row.forEach((wear, i) => add(this.hero(wear, false), false, (i - (row.length - 1) / 2) * step, 0, 0, wear));
       } else {
@@ -90,20 +108,20 @@ export class Studio {
     for (const a of this.actors) a.c.detail(s.light, s.masked);
   }
   private act(a: Actor, t: number) {
-    const foe = this.setup.cast === 'duelo' ? this.actors.find((o) => o.boss !== a.boss) : null;
+    const foe = this.setup.cast === 'duelo' ? this.actors.find((o) => o.boss !== a.boss && !o.folk) : null;
     if (a.c.life) a.c.life.look = foe ? foe.c.bone('head').getWorldPosition(foe.c.root.userData.eyes ??= new Vector3()) : null;
     const { c } = a; let take = this.setup.take;
-    if (this.setup.cast === 'duelo') { if (a.boss) take = 'machadada'; else if (a.c.model === 'knight') take = 'parado'; else take = 'esquiva'; }
-    const hit = a.boss ? (HITS as Record<string, Hit>)[take] : blow(a.family, take), ms = t * 1000, idle = a.boss ? '2H_Melee_Idle' : 'Idle';
+    if (this.setup.cast === 'duelo') { if (a.boss) take = 'machadada'; else if (a.folk) take = 'parado'; else take = 'esquiva'; }
+    const guard = a.folk === 'guarda', hit = a.boss ? (HITS as Record<string, Hit>)[take] : guard ? guardBlow(take) : a.folk ? undefined : blow(a.family, take), ms = t * 1000, idle = a.boss ? '2H_Melee_Idle' : guard ? ENEMIES.guarda!.idle : 'Idle';
     const once = (clip: string, dur: number, hold = 500) => { const k = ms % (dur + hold); if (k < dur) c.pose(clip, k / dur, `${clip}:${Math.floor(ms / (dur + hold))}`); else { c.clearPose(); c.play(idle, 0.2); } };
     if (hit) { const all = hit[1] + hit[2] + hit[3], k = ms % (all + 500); if (k > hit[1] && k < hit[1] + hit[2]) this.strike(a, `${take}:${Math.floor(ms / (all + 500))}`); if (k < all) c.attack(hit[0], k, hit[1], hit[2], hit[3], `${take}:${Math.floor(ms / (all + 500))}`); else { c.clearPose(); c.play(idle, 0.2); } return; }
     if (take === 'esquiva') return once('Dodge_Forward', 550);
     if (take === 'apanhar') return once('Hit_B', 700);
     if (take === 'provoca') return once('Taunt', 1500);
-    if (take === 'morte') return once(a.boss ? 'Death_B' : 'Death_A', 1100, 1400);
+    if (take === 'morte') return once(a.boss || guard ? 'Death_B' : 'Death_A', 1100, 1400);
     c.clearPose();
     if (c.life) c.life.drift = take === 'andar' ? 1.9 : take === 'correr' ? 4.6 : 0;
-    if (take === 'aparo') c.play('Blocking', 0.1); else if (take === 'andar') c.play('Walking_A', 0.15, 1.9 / 1.9 / c.stride); else if (take === 'correr') c.play('Running_A', 0.15, 4.6 / 4.6 / c.stride); else c.play(idle, 0.2);
+    if (take === 'trabalho') c.play('Interact', 0.2, 0.8); else if (take === 'aparo') c.play('Blocking', 0.1); else if (take === 'andar') c.play('Walking_A', 0.15, 1.9 / 1.9 / c.stride); else if (take === 'correr') c.play('Running_A', 0.15, 4.6 / 4.6 / c.stride); else c.play(idle, 0.2);
   }
   /** Os mesmos efeitos do jogo, no instante do impacto. */
   private strike(a: Actor, id: string) {
@@ -147,7 +165,7 @@ export class Studio {
       look.y = 1.75 + (boss ? 0.6 : 0); look.z = s.cast === 'duelo' ? 1.7 : 0;
       this.camera.position.set(look.x + Math.sin(a) * d * Math.cos(p), look.y + Math.sin(p) * d, look.z + Math.cos(a) * d * Math.cos(p));
     } else {
-      this.camera.fov = 32; const wide = s.cast === 'evolucao' ? 3.35 : s.cast === 'classes' ? 3.75 : s.compare || s.cast === 'duelo' ? (boss ? 3.3 : 1.75) : boss ? 1.9 : 0.95, tan = Math.tan((16 * Math.PI) / 180);
+      this.camera.fov = 32; const wide = s.cast === 'moradores' ? (s.compare ? 3.9 : 2.15) : s.cast === 'evolucao' ? 3.35 : s.cast === 'classes' ? 3.75 : s.compare || s.cast === 'duelo' ? (boss ? 3.3 : 1.75) : boss ? 1.9 : 0.95, tan = Math.tan((16 * Math.PI) / 180);
       const d = Math.max((boss ? 1.75 : 1.18) / (tan * freeH), wide / (tan * this.camera.aspect * free)) / this.zoom;
       if (this.zoom > 1) look.y += (boss ? 0.95 : 0.62) * clamp((this.zoom - 1) / 1.6, 0, 1);
       const a = s.cast === 'duelo' ? this.yaw : 0; this.camera.position.set(Math.sin(a) * d, look.y + 0.35, Math.cos(a) * d);

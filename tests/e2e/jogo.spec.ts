@@ -174,7 +174,7 @@ test.describe('celular', () => {
 test('estúdio de arte mostra cada modelo e volta ao título', async ({ page }) => {
   const errors = await boot(page);
   await page.getByRole('button', { name: 'Estúdio de arte' }).click();
-  for (const who of ['Evolução', 'Cravo', 'Duelo', 'Herói', 'Couro de Guarda', 'III, traje completo']) { await page.getByRole('button', { name: who, exact: true }).click(); await expect(page.locator('.studio .small')).toContainText(/[1-9]\d* chamadas/); }
+  for (const who of ['Evolução', 'Cravo', 'Guarda', 'Moradores', 'Duelo', 'Herói', 'Couro de Guarda', 'III, traje completo']) { await page.getByRole('button', { name: who, exact: true }).click(); await expect(page.locator('.studio .small')).toContainText(/[1-9]\d* chamadas/); }
   await page.getByRole('button', { name: 'B: suave' }).click();
   await page.getByRole('button', { name: 'Voltar' }).click();
   await page.waitForSelector('.slotrow');
@@ -196,6 +196,22 @@ test('a máscara de Cravo cai na fase 2 e o visual troca durante a luta', async 
   expect(seen.old).toMatchObject({ hero: 'rogue', boss: 'barbarian' });
   expect(seen.phase).toBe(2);
   expect(seen.after).toMatchObject({ boss: 'cravo', mask: false });
+  expect(errors).toEqual([]);
+});
+
+test('o Guarda e os moradores usam o modelo novo e voltam ao antigo pela opção', async ({ page }) => {
+  const errors = await boot(page);
+  const set = (visual: string) => page.evaluate((v) => { __game.settings.value = { ...__game.settings.value, visual: v }; __game.step(100); }, visual);
+  const guard = () => page.evaluate(() => { const v = __game.game.view, w = __game.game.world, e = w.enemies.find((x: any) => x.def.id === 'guarda'); return ([...v.enemies.values()] as any[]).find((x) => x.e === e)?.c.model; });
+  const town = () => page.evaluate(() => ['npc_bento', 'npc_zita', 'npc_tome'].map((id) => __game.game.view.npcs.get(id)?.c.model));
+  await page.evaluate(async () => { await __game.quick('espadachim'); __game.teleport('P5', 0.5, 0.5, 0); __game.step(200); });
+  // Os modelos chegam em segundo plano; até lá aparecem os antigos.
+  await expect.poll(guard).toBe('esquecido');
+  await set('antigo'); expect(await guard()).toBe('knight');
+  await set('manhwa'); expect(await guard()).toBe('esquecido');
+  await page.evaluate(() => { __game.game.travel('patamar:H1'); __game.step(200); });
+  await expect.poll(town).toEqual(['bento', 'zita', 'tome']);
+  await set('antigo'); expect(await town()).toEqual(['barbarian', 'mage', 'rogue']);
   expect(errors).toEqual([]);
 });
 

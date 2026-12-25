@@ -16,6 +16,7 @@ import { DODGE_MS } from '../sim/player';
 import { settings } from '../platform/settings';
 import { Character, makeHero, wornBy } from './character';
 import { isLoaded, loadLate, looseMask } from './assets';
+import { type Folk, loadFolk, makeFolk, outdated, TOWN } from './people';
 import { Effects } from './effects';
 import { inkMaterial, setFinish, sculptedMaterial } from './materials';
 import { LevelView, THEMES } from './levelview';
@@ -100,6 +101,7 @@ export class GameView {
     }
     this.hero?.detail(q === 0);
     for (const v of this.enemies.values()) v.c?.detail(q === 0);
+    for (const n of this.npcs.values()) n.c.detail(q === 0);
     this.resize();
   }
   /** Troca de visual nas opções: refaz só quem muda de modelo, sem tocar na partida. */
@@ -107,9 +109,10 @@ export class GameView {
     setFinish(v === 'suave');
     if (!this.world) return;
     this.rebuildHero();
-    for (const [id, x] of this.enemies) if (x.e.def.boss) { x.c?.dispose(); x.mark.removeFromParent(); this.enemies.delete(id); }
+    for (const [id, x] of this.enemies) if (x.e.def.boss || x.e.def.id === 'guarda') { x.c?.dispose(); x.mark.removeFromParent(); this.enemies.delete(id); }
     this.fallen?.g.removeFromParent(); this.fallen = null;
-    this.syncEnemies();
+    for (const [id, n] of this.npcs) { const o = n.c.root; n.c.dispose(); n.c = this.settle(id as Folk, o.position, o.rotation.y); }
+    this.syncEnemies(); this.bringFolk();
   }
   resize() {
     const w = innerWidth, h = innerHeight, cap = [1, 1.5, 2][this.quality]!;
@@ -146,16 +149,30 @@ export class GameView {
     this.rebuildHero();
     for (const p of world.level.points) {
       if (p.kind !== 'npc') continue;
-      const c = p.id === 'npc_bento' ? new Character('barbarian', 1.08, { cloth: '#5a3a2a', hair: '#8b8890' }, /Hat|Cape/) : p.id === 'npc_zita' ? new Character('mage', 0.9, { cloth: '#6b3f52', hair: '#d5d3dc' }) : new Character('rogue', 1, { cloth: '#8a6a3a', hair: '#1D1A24' });
-      if (p.id === 'npc_bento') c.hold('r', 'axe_1handed');
-      const yaw = ((p.yaw ?? 0) * Math.PI) / 180;
-      c.root.position.set(p.pos.x, p.pos.y, p.pos.z); c.root.rotation.y = yaw;
-      this.scene.add(c.root);
+      const yaw = ((p.yaw ?? 0) * Math.PI) / 180, c = this.settle(p.id as Folk, p.pos, yaw);
       this.npcs.set(p.id, { c, yaw, room: p.room });
     }
     this.syncEnemies();
+    this.bringFolk();
     this.yaw = world.player.yaw; this.pitch = 0.22;
     this.focus.set(world.player.pos.x, world.player.pos.y + 1.7, world.player.pos.z);
+  }
+  private settle(who: Folk, at: { x: number; y: number; z: number }, yaw: number) {
+    const c = makeFolk(who);
+    c.root.position.set(at.x, at.y, at.z); c.root.rotation.y = yaw; c.setRim('#ffc890', 0.5); c.detail(this.quality === 0);
+    this.scene.add(c.root);
+    return c;
+  }
+  /** Baixa quem falta. Quem é desta zona vem primeiro; os moradores vêm em seguida, antes de o jogador subir ao Patamar. */
+  private bringFolk() {
+    if (settings.value.visual === 'antigo') return;
+    const w = this.world;
+    void loadFolk(this.npcs.size ? TOWN : ['guarda']).then(() => { if (this.world === w) this.refreshFolk(); return loadFolk(TOWN); });
+  }
+  /** O modelo novo chegou depois da zona montada: troca quem ainda está com o antigo. */
+  private refreshFolk() {
+    for (const [id, n] of this.npcs) if (outdated(id as Folk, n.c)) { const o = n.c.root; n.c.dispose(); n.c = this.settle(id as Folk, o.position, o.rotation.y); }
+    for (const [id, v] of this.enemies) if (v.e.def.id === 'guarda' && v.dead === 0 && v.c && outdated('guarda', v.c)) { v.c.dispose(); v.mark.removeFromParent(); this.enemies.set(id, this.makeEnemy(v.e)); }
   }
   rebuildHero() {
     const w = this.world!, want = dress(wornBy(w.save)).model;
@@ -192,7 +209,7 @@ export class GameView {
     const s = e.def.scale;
     if (e.def.id === 'colono') { c = new Character('skeleton_minion', s); c.materials[0]!.u.glow.value.set('#ffb347'); c.materials[0]!.u.tint.value.set('#d9e2cf'); }
     else if (e.def.id === 'besteiro') { c = new Character('skeleton_rogue', s); c.hold('r', 'Skeleton_Crossbow', 1.15); c.materials[0]!.u.glow.value.set('#ff5a3c'); }
-    else if (e.def.id === 'guarda') { c = new Character('knight', s); c.hold('r', 'sword_1handed', 1.15); c.hold('l', 'shield_square', 1.1); for (const m of c.materials) { m.u.gray.value = 0.72; m.u.tint.value.set('#aebcd0'); } }
+    else if (e.def.id === 'guarda') { c = makeFolk('guarda', s); c.detail(this.quality === 0); }
     else if (e.def.id === 'cravo') {
       if (settings.value.visual === 'antigo') {
         c = new Character('barbarian', s, { cloth: '#4a2d35', skin: '#b9b3a6', hair: '#2b2630' }, /Hat/);
@@ -371,6 +388,7 @@ export class GameView {
       const near = dist2d(n.c.root.position, w.player.pos) < 5;
       const want = near ? yawTo(n.c.root.position, w.player.pos) : n.yaw;
       n.c.root.rotation.y += angleDiff(n.c.root.rotation.y, want) * Math.min(1, dt * 4);
+      if (n.c.life) n.c.life.look = near ? this.gaze(this.hero, this.prey) : null;
       n.c.play(id === 'npc_bento' && !near ? 'Interact' : 'Idle', 0.3, 0.8);
       n.c.root.visible = !!this.level?.visible.has(n.room);
       if (n.c.root.visible) n.c.update(dt);

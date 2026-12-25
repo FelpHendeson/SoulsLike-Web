@@ -133,7 +133,44 @@ def scythe():
     return P
 
 
+def guard_sword():
+    """Espada de Guarda: lâmina larga e curta, lascada, com guarda quadrada de ferro."""
+    P = []; rows = []; y0 = .110
+    for t, l, r, th in ((0, .037, .037, .0075), (.10, .036, .036, .0072), (.30, .034, .035, .0068), (.34, .028, .035, .0066), (.38, .034, .034, .0065), (.60, .032, .032, .0060), (.64, .032, .027, .0058), (.69, .031, .031, .0056), (.88, .028, .028, .0048), (1, .002, .002, .0010)):
+        y = y0 + .80 * t; rows.append(np.array([(r, y, 0), (r * .45, y, th), (-l * .45, y, th), (-l, y, 0), (-l * .45, y, -th), (r * .45, y, -th)]))
+    q = loft(rows, 'lamina_gasta', uv=1.5); q.flat = True; P.append(q); P.append(extrude([(-.105, -.016), (.105, -.016), (.112, .0), (.105, .016), (.040, .018), (0, .030), (-.040, .018), (-.105, .016), (-.112, .0)], .030, .006, 'ferro_guarda').move(t=(0, y0 - .012, 0)))
+    P.append(tube([(-.095, .0150, .0135), (0, .0180, .0160), (.095, .0165, .0145)], 'couro_escuro'))
+    for y in np.linspace(-.080, .080, 7): P.append(tube([(y - .005, .0165, .0145), (y, .0196, .0176), (y + .005, .0165, .0145)], 'couro', n=7, caps=(False, False)))
+    q = tube([(-.092, .012, .012), (-.098, .024, .020), (-.120, .026, .022), (-.128, .012, .010)], 'ouro_velho', n=6); q.flat = True; P.append(q); return P
+
+
+def tower_shield():
+    """Escudo de torre do Conclave: chapa curva, aro grosso e o selo raspado. A frente é +Z e a mão fica na origem."""
+    P = []; W, H, z0 = .235, .335, .105; u = np.linspace(-1, 1, 9); ys = [(-1.0, .80), (-.90, .95), (-.5, 1.0), (0, 1.0), (.5, 1.0), (.90, .98), (1.0, .90)]
+    f = lambda x, y, d=0: np.array([x * W, y * H + (.050 * (1 - abs(x)) if y > .99 else -.075 * (1 - abs(x)) if y < -.99 else 0), z0 - .075 * x * x + d]); g = np.array([[f(x * k, y) for x in u] for y, k in ys]); n = len(u); m = len(ys); v = np.concatenate([g.reshape(-1, 3), g.reshape(-1, 3) - [0, 0, .016]]); k = n * m; F = []
+    for j in range(m - 1):
+        for i in range(n - 1): q = [j * n + i, j * n + i + 1, (j + 1) * n + i + 1, (j + 1) * n + i]; F += [q, [a + k for a in q[::-1]]]
+    rim = list(range(n)) + [j * n + n - 1 for j in range(1, m)] + [(m - 1) * n + i for i in range(n - 2, -1, -1)] + [j * n for j in range(m - 2, 0, -1)]
+    for a, b in zip(rim, rim[1:] + rim[:1]): F.append([b, a, a + k, b + k])
+    P.append(fix(Part(v, F, 'escudo_selo', uv=1.5))); e = v[rim]; mid = np.array([0, 0, z0 - .03]); out = unit((e - mid) * [1, 1, 0]); st = strap(e + [0, 0, -.008], out, .040, .013, 'ferro_velho', closed=True, uv=.8); P.append(st)
+    P += [dome(e[i] * [.93, .945, 1] + [0, 0, .001], (e[i][0] * 1.2, 0, 1), .0125, .009, 'ferro_velho') for i in range(0, len(rim), 2)]
+    P.append(tube([(0, .062, .062), (.014, .058, .058), (.034, .040, .040), (.042, .014, .014)], 'ferro_velho', n=8, caps=(False, True)).move(np.array([[1, 0, 0], [0, 0, -1], [0, 1, 0]]), (0, .03, z0 - .002)))
+    for y in (-.62, .68): P.append(strap(np.array([f(x, y, .001) for x in u]), np.array([(x * .5, 0, 1) for x in u]), .030, .007, 'ferro_velho', uv=.8, line=.5))
+    P.append(tube([(-.120, .014, .013), (0, .0175, .0160), (.120, .014, .013)], 'couro_escuro'))
+    for y in (-.115, .115): P.append(box((0, y, .040), I, (.032, .022, .084), 'ferro', bevel=.003, flat=True, uv=.6))
+    return P
+
+
+def hammer():
+    """Martelo de forja: cabeça quadrada de um lado, cunha do outro. É ferramenta de quem bate o dia todo."""
+    P = [loft([ellipse((0, y, 0), (1, 0, 0), (0, 0, 1), rx, rz, 8, 2.4) for y, rx, rz in ((-.130, .022, .018), (-.110, .021, .017), (0, .0180, .0155), (.12, .0165, .0140), (.285, .0175, .0150))], 'cabo_claro', uv=.9)]; y = .262
+    sec = lambda x, h, d: np.array([(x, y + a * h, b * d) for a, b in ((1, .72), (.72, 1), (-.72, 1), (-1, .72), (-1, -.72), (-.72, -1), (.72, -1), (1, -.72))]); q = loft([sec(x, h, d) for x, h, d in ((-.092, .029, .029), (-.086, .034, .034), (-.058, .034, .034), (-.046, .027, .027), (-.028, .033, .030), (.028, .033, .030), (.050, .024, .027), (.096, .006, .028))], 'ferro_velho', uv=1.4); q.flat = True; P.append(q)
+    P.append(box((0, y + .036, 0), I, (.026, .010, .010), 'ferro', bevel=.002, flat=True, line=.3))
+    for i in range(6): z = -.070 + i * .016; P.append(tube([(z - .008, .0190, .0165), (z, .0222, .0195), (z + .008, .0190, .0165)], 'couro', caps=(False, False), uv=.7, line=.5))
+    return P
+
+
 def build(finish, out):
     pintura.BRASAS.clear(); finish(sword(True), 'arma_simples', out, size=512, rigid=True, ao_dist=.05); finish(sword(), 'arma_recruta', out, size=512, rigid=True, ao_dist=.05); finish(axe(), 'arma_cravo', out, size=512, rigid=True, ao_dist=.08)
     pintura.BRASAS.clear()
-    for name, parts in (('arma_cajado', staff()), ('arma_adaga', dagger()), ('arma_machado', hatchet()), ('arma_escudo', shield()), ('arma_vidro', glass_sword()), ('arma_foice', scythe())): finish(parts, name, out, size=512, rigid=True, ao_dist=.06)
+    for name, parts in (('arma_cajado', staff()), ('arma_adaga', dagger()), ('arma_machado', hatchet()), ('arma_escudo', shield()), ('arma_vidro', glass_sword()), ('arma_foice', scythe()), ('arma_guarda', guard_sword()), ('arma_torre', tower_shield()), ('arma_martelo', hammer())): finish(parts, name, out, size=512, rigid=True, ao_dist=.06)

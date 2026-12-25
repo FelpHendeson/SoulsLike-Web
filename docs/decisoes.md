@@ -22,12 +22,12 @@ As specs ficam no Notion do autor e não foram copiadas para cá, porque este re
 
 - A criação mostra a personagem de frente e deixa girar, a pedido de quem testou; a ideia original era nunca mostrar o rosto.
 - Os personagens KayKit são de cabeça grande. No carregamento, a cabeça cai para 64%, as pernas crescem e a capa fica mais estreita. Continuam estilizados, sem parecer infantis.
-- Descartado, Espadachim e Cravo têm modelo próprio, adulto. Os demais continuam KayKit até a direção ser aprovada. Em Opções dá para voltar ao visual antigo.
+- O herói, Cravo, o Guarda Esquecido e os moradores têm modelo próprio, adulto. Colonos e besteiros continuam KayKit por enquanto. Em Opções dá para voltar ao visual antigo.
 - Escala, alcance, colisão, tempos e saves não mudaram com os modelos novos. Os clipes são os mesmos: `src/render/retarget.ts` recalcula quadril, pernas e a mão esquerda no cabo para a perna mais longa.
 - Movimento busca sensação de vida, não realismo: sobreposição, exagero e pano com atraso vêm de uma camada por cima dos clipes (`src/render/life.ts`).
 - O nível de acabamento veio de referências em blocos trazidas por quem testou; delas ficaram silhueta, brilho, luz no chão e tamanho dos efeitos. O estilo continua manhwa.
 - Dois acabamentos no mesmo modelo: manhwa (sombra em planos, padrão) e suave (sombra contínua).
-- Todos os inimigos e classes sem modelo novo aparecem ao lado dos novos em proporção antiga. É esperado nesta etapa.
+- Os inimigos sem modelo novo aparecem ao lado dos novos em proporção antiga. É esperado nesta etapa.
 - O instante do impacto de cada animação foi medido pela velocidade da arma no clipe.
 - Cada sala desenha só o que tem linha livre até ela.
 

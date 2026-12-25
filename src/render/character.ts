@@ -23,7 +23,7 @@ export const IMPACT: Record<string, [number, number]> = {
 const EDGE: Record<string, [number, number, number, number, string]> = {
   arma_cravo: [0.1, 0.62, 0.36, 0.98, '#ff7a2f'], arma_simples: [0, 0.3, 0, 1.06, '#FFC24A'], arma_recruta: [0, 0.3, 0, 1.06, '#FFC24A'],
   arma_adaga: [0, 0.1, -0.05, 0.4, '#B06BFF'], arma_machado: [0.05, 0.42, 0.2, 0.6, '#FF9A4A'],
-  arma_vidro: [0, 0.3, 0, 1.06, '#7FE0FF'], arma_foice: [0.12, 1.0, 0.7, 0.66, '#D66BFF'],
+  arma_vidro: [0, 0.3, 0, 1.06, '#7FE0FF'], arma_foice: [0.12, 1.0, 0.7, 0.66, '#D66BFF'], arma_guarda: [0, 0.3, 0, 0.9, '#B9C8E6'],
 };
 /** Armas de um gume só, modeladas com ele em -X. Nos golpes a mão avança para +X, então elas entram viradas. */
 const ONE_EDGE = /^arma_(cravo|machado|foice)$/;
@@ -83,7 +83,7 @@ export class Character {
   hold(side: 'l' | 'r', name: string | null, scale = 1, tint?: string): Mesh | null {
     const slot: Object3D = this.rig.bones[`handslot${side}`]!;
     for (const c of slot.children.slice()) slot.remove(c);
-    if (side === 'l') this.shield = !!name && /shield|escudo/.test(name);
+    if (side === 'l') this.shield = !!name && /shield|escudo|torre/.test(name);
     this.trails[side]?.dispose(); delete this.trails[side];
     if (!name) return null;
     const made = name === 'foice' ? makeScythe() : null, w = made ? null : weapons.get(name)!;

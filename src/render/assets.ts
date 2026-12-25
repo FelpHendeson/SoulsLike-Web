@@ -13,8 +13,8 @@ declare global { interface Window { __ASSETS?: Record<string, string> } }
 
 export type Model = 'knight' | 'barbarian' | 'mage' | 'rogue' | 'rogue_hooded' | 'skeleton_minion' | 'skeleton_rogue' | Sculpted;
 /** Personagens modelados para o jogo (pasta art/), de proporção adulta. */
-export type Sculpted = 'descartado' | 'guarda' | 'espadachim' | 'cravo';
-const SCULPTED: Sculpted[] = ['descartado', 'guarda', 'espadachim', 'cravo'];
+export type Sculpted = 'descartado' | 'guarda' | 'espadachim' | 'cravo' | 'esquecido' | 'bento' | 'zita' | 'tome';
+const SCULPTED: Sculpted[] = ['descartado', 'guarda', 'espadachim', 'cravo', 'esquecido', 'bento', 'zita', 'tome'];
 export const isSculpted = (m: Model): m is Sculpted => (SCULPTED as Model[]).includes(m);
 const MODELS: Model[] = ['knight', 'barbarian', 'mage', 'rogue', 'rogue_hooded', 'skeleton_minion', 'skeleton_rogue'];
 export interface Palette { skin?: string; hair?: string; cloth?: string }
@@ -59,8 +59,8 @@ export async function loadAssets(onProgress: (done: number, total: number) => vo
     weapons.set(node.name, { geo, map: crisp(firstMap(node)), art: true });
   }
 }
-/** Roupas fora do primeiro download: chegam quando alguém as veste. Até lá vale a anterior. */
-const LATE: Sculpted[] = ['guarda', 'espadachim'];
+/** Fora do primeiro download: roupas e pessoas chegam em segundo plano. Até lá vale a roupa anterior ou o modelo antigo. */
+const LATE: Sculpted[] = ['guarda', 'espadachim', 'esquecido', 'bento', 'zita', 'tome'];
 export const isLoaded = (m: Model) => !isSculpted(m) || sculpted.has(m);
 const coming = new Map<Model, Promise<void>>();
 /** Sobe a cada roupa que chega, para as telas abertas se redesenharem. */

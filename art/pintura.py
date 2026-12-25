@@ -122,6 +122,11 @@ def skin(x):
         for (x0, y0, x1, y1, w) in F.get('scars', ()):
             A, Bq = np.array([x0, y0]), np.array([x1, y1]); q = np.stack([P[:, 0] / h, (Y - ey) / h], 1); t = np.clip(((q - A) @ (Bq - A)) / ((Bq - A) @ (Bq - A)), 0, 1); d = np.linalg.norm(q - A - t[:, None] * (Bq - A), axis=1); k = w * (1 - (2 * t - 1) ** 4 * .7)
             c = mix(c, c * [1.02, .80, .78], (d < k * 1.9) * head * .55); c = mix(c, c * [.70, .46, .46], (d < k * .7) * head * .75)
+    if 'eye' in F and F.get('lines'):  # rugas: riscos finos e espelhados
+        q = np.stack([X / h, (Y - ey) / h], 1)
+        for (x0, y0, x1, y1, w) in F['lines']:
+            A, Bq = np.array([x0, y0]), np.array([x1, y1]); t = np.clip(((q - A) @ (Bq - A)) / ((Bq - A) @ (Bq - A)), 0, 1); d = np.linalg.norm(q - A - t[:, None] * (Bq - A), axis=1); k = w * (1 - (2 * t - 1) ** 4 * .6); c = mix(c, c * [.66, .52, .56], (1 - smooth(k * .8, k * 2.2, d)) * head * .75)
+    for (p0, r) in F.get('soot', ()): d = np.linalg.norm(P - p0, axis=1); c = mix(c, c * .42 + .02, (1 - smooth(r * .35, r, d)) * smooth(.30, .62, fbm(P, 26, 17)) * .85)
     if x['part'].tag == 'descartado':  # selo de registro riscado no peito
         d = np.hypot(P[:, 0] - .035, P[:, 1] - 1.375); s = np.maximum(band(d, .018, .003), band(P[:, 0] - .035 + (P[:, 1] - 1.375), 0, .003) * (d < .028)); c = mix(c, c * [.45, .38, .5], s * (P[:, 2] > 0) * .85)
     for (cen, r) in F.get('mark', ()):
@@ -244,3 +249,45 @@ def spun(h, h2):
     def f(x): P = x['P']; n = len(P); u = (P @ np.array([.25, 1., .2])) / .0052; t = u - np.floor(u); return light(mix(lay(n, hx(h)), lay(n, hx(h2)), noise(np.stack([np.floor(u)] * 3, 1), 1, 6)) * (.58 + .55 * np.sin(t * np.pi))[:, None], x, edge=.3)
     return f
 PAINT.update(couro_runa=leather('#26364f', edge='#6f8fb3'), prata_runa=runed, vidro=glass, fio=spun('#5b2f74', '#8d55a8'), fio_claro=spun('#8f8373', '#bdb19b'), fio_escuro=spun('#2a1f33', '#493753'), luva=leather('#33252f', edge='#7a5a6e'), lamina_foice=metal('#5b5868', rust=.12, hi='#dcd6ec', rustc='#4a3040', edge=.7))
+# --- Guarda Esquecido ---
+def quilted(x):
+    """Gibão acolchoado: gomos na vertical, com a costura funda."""
+    P = x['P']; n = len(P); c = cloth('#3a3440', amt=.14, wear=.9, seed=31)(x); u = np.arctan2(P[:, 0], P[:, 2] + .02) * 5.2 if np.ptp(P[:, 0]) < .5 else np.where(np.abs(P[:, 0]) < .19, np.arctan2(P[:, 0], P[:, 2] + .02) * 5.2, np.arctan2(P[:, 2], P[:, 1] - 1.3) * 3 + P[:, 0] * 22); t = np.abs(u - np.round(u)); return mix(c * (.80 + .45 * smooth(.02, .4, t))[:, None], hx('#15121c') * np.ones((n, 1)), (1 - smooth(.03, .10, t)) * .8)
+def old_plate(x):
+    """Ferro do Conclave escurecido: borda batida, ferrugem nos cantos e riscos de faca."""
+    c = metal('#363a4a', rust=.20, hi='#8390ac', rustc='#5c382c', edge=.42)(x); P = x['P']; n = len(P); c = mix(c, lay(n, hx('#8e9ab6')), band(x['e'], .005, .004) * .5 * smooth(.3, .5, noise(P, 40, 2)))
+    if x['part'].tag == 'elmo':  # furos de respirar, só de um lado
+        F = FACE; h = F['h'] / .235; u, v = (np.arctan2(P[:, 0], P[:, 2] - F['eye'][2] + .066 * h) + 1.25) / .16, (P[:, 1] - F['eye'][1] + .118 * h) / (.021 * h); d = np.hypot((u - np.round(u)) * 1.0, v - np.round(v)); c = mix(c, lay(n, hx('#0d0b12')), (1 - smooth(.20, .30, d)) * (np.round(u) >= 0) * (np.round(u) <= 4) * (np.round(v) >= 0) * (np.round(v) <= 3))
+    return c
+def scratched(x, y, seed, k=3):
+    """Riscos de faca por cima de uma marca: `k` cortes tortos."""
+    g = np.zeros(len(x))
+    for i in range(k): a = (-.7, .55, -.25, .95, -1.1)[i]; d = x * np.sin(a) - y * np.cos(a) + (.012, -.02, .03, -.04, .05)[i]; g = np.maximum(g, band(d + .006 * np.sin(x * 40 + seed), 0, .0050) * (np.hypot(x, y) < .16 - .015 * i))
+    return g
+def conclave(x, y, R):
+    """O selo do Conclave: anel perfeito, anel menor e o fuso em pé."""
+    r = np.hypot(x, y); w = np.clip(R * .15 * (1 - np.abs(y) / (R * .82)), 0, 1); return np.maximum(np.maximum(band(r, R, R * .075), band(r, R * .74, R * .030)), np.maximum((np.abs(x) < w) * 1.0, band(r, R * .87, R * .05) * (np.abs(np.sin(np.arctan2(y, x) * 6)) > .93)))
+def tabard(x):
+    P = x['P']; n = len(P); c = cloth('#8e8a86', amt=.26, wear=1, seed=33)(x); c = mix(c, c * [.50, .42, .42], smooth(.10, .62, x['b']) * smooth(.25, .65, fbm(P, 13, 7)) * .9); c = c * (1 - .28 * smooth(.2, .6, x['b']))[:, None]; gold = band(x['e'], .014, .0045) * smooth(.26, .40, noise(P, 28, 8))
+    if x['part'].tag == 'marca': X, Y = P[:, 0], P[:, 1] - (P[:, 1].max() - .20); gold = np.maximum(gold, conclave(X, Y, .052) * smooth(.24, .36, noise(P, 50, 4))); c = mix(c, hx('#9a7a3a') * np.ones((n, 1)), gold * .9); return mix(c, lay(n, hx('#1e1820')), scratched(X * 1.4, Y * 1.4, 3))
+    return mix(c, lay(n, hx('#8a6c34')), gold * .85)
+def seal_shield(x):
+    """Escudo de torre: chapa escura com o selo dourado riscado à faca, muitas vezes."""
+    c = old_plate(x); P = x['P']; n = len(P); X, Y = P[:, 0], P[:, 1] - .03; g = conclave(X, Y, .135) * (P[:, 2] > .03) * smooth(.25, .36, fbm(P, 24, 6)); c = mix(c, hx('#b48d42') * (.65 + .5 * smooth(.2, .9, x['ao']))[:, None], g * .95); s = np.maximum(scratched(X * .62, Y * .62, 5, 5), scratched(-X * .8 + .03, Y * .8 - .05, 9, 3)) * (P[:, 2] > .03); return mix(mix(c, lay(n, hx('#16131c')), s * .9), lay(n, hx('#aab4c8')), band(s, .5, .22) * .5)
+def bone(x):
+    P = x['P']; n = len(P); c = lay(n, hx('#b3a68a')) * (.78 + .34 * noise(P, 60, 2))[:, None]; return light(mix(c, c * [.55, .44, .42], smooth(.45, .7, fbm(P, 34, 5)) * .7), x, top=.35)
+PAINT.update(acolchoado=quilted, ferro_guarda=old_plate, tabardo=tabard, escudo_selo=seal_shield, osso=bone, ferro_aro=metal('#4c515f', rust=.28, hi='#98a2b6', rustc='#5c382c', edge=.40), vazio=flat('#0b0910'), ouro_velho=metal('#7a6030', rust=.22, hi='#e0c47a', rustc='#3d3428', edge=.7))
+# --- Moradores do Patamar ---
+def forge_apron(x):
+    """Avental de couro: chamuscado embaixo, com furos de fagulha e a costura à vista."""
+    P = x['P']; n = len(P); c = leather('#6a4630', stitch=False)(x) * planes(x, f=(12, 2, 12), amt=.12, seed=4)[:, None]; c = mix(c, c * .30, smooth(.42, .72, fbm(P, 9, 27)) * .75); c = mix(c, c * .35, (1 - smooth(.62, .92, P[:, 1])) * smooth(.30, .62, fbm(P, 16, 28)) * .8); v = noise(P, 48, 29); c = mix(c, lay(n, hx('#120d10')), smooth(.86, .90, v)); c = mix(c, lay(n, hx('#b8743c')), band(v, .845, .018) * .6)
+    c = mix(c, lay(n, hx('#c09060')), band(x['e'], .005, .005) * .6 * smooth(.3, .5, noise(P, 50, 2))); return mix(c, lay(n, hx('#cbb083')), band(x['e'], .018, .0018) * (np.sin((P[:, 0] + P[:, 1]) * 460) > 0) * .8)
+def shawl(x):
+    """Xale de retalhos: faixas de lã, cerzidos em fio dourado e franja escura."""
+    P = x['P']; n = len(P); c = cloth('#7d7590', amt=.24, wear=.5, seed=36)(x); e = x['e']; c = mix(c, c * [.66, .56, .74], band(e, .050, .011) * .9); c = mix(c, lay(n, hx('#c3b8cc')) * (.7 + .4 * x['ao'])[:, None], np.maximum(band(e, .034, .0030), band(e, .066, .0030)) * .75); c = mix(c, hx('#3c3148') * np.ones((n, 1)), (1 - smooth(.010, .016, e)) * (.55 + .45 * (np.sin((P[:, 0] * 1.0 + P[:, 2] * .8) * 620) > 0)))
+    k = fbm(P, 11, 38); return mix(c, lay(n, hx('#d0a24a')), band(k, .62, .010) * (np.sin((P[:, 0] + P[:, 1] * 1.3) * 520) > -.2) * .9)
+def velvet(x):
+    """Colete vinho, puído nas bordas, com listras finas do mesmo tom."""
+    P = x['P']; n = len(P); c = cloth('#6b2a38', amt=.22, wear=.7, seed=41)(x); a = np.arctan2(P[:, 0], P[:, 2] + .02) * 9; c = mix(c, c * .68, band(a - np.round(a), 0, .07) * .8); return mix(c, lay(n, hx('#c79a4c')), band(x['e'], .013, .0035) * smooth(.24, .36, noise(P, 36, 8)))
+PAINT.update(avental=forge_apron, xale=shawl, colete_vinho=velvet, camisa_forja=cloth('#7a6a5a', amt=.24, wear=1, seed=25), couro_forja=leather('#4d342a', edge='#a8744c'), vestido=cloth('#51405c', amt=.28, wear=.6, hemc='#a98bb0', hemw=.004, seed=34),
+             saia=cloth('#3d3448', amt=.36, wear=1, hemc='#8c7aa0', hemw=.005, seed=35), casaco_zita=cloth('#6f3a4c', amt=.32, wear=.9, hemc='#c9a050', hemw=.005, seed=37), faixa_ocre=cloth('#8a6230', amt=.30, wear=.6, seed=42), faixa_zita=cloth('#5a3042', amt=.30, wear=.6, hemc='#c9a050', hemw=.004, seed=44), feltro=cloth('#4c2430', amt=.16, wear=.3, seed=43))

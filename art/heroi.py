@@ -148,7 +148,7 @@ def leg_weights(B, v, s):
 
 def buckle(c, out, up, w, h, mat='latao', t=.004):
     out = unit(out); up = unit(np.asarray(up, float) - out * (np.asarray(up, float) @ out)); s = np.cross(up, out); R = np.stack([s, unit(up), unit(out)], 1); q = []
-    for a, b, x, y in ((w, t, 0, h / 2), (w, t, 0, -h / 2), (t, h, w / 2, 0), (t, h, -w / 2, 0), (w * .55, t * .8, -w * .1, 0)): q.append(box(np.asarray(c) + s * x + unit(up) * y, R, (a + (t if a > t else 0), b, t * 1.5), mat, bevel=0, flat=True, line=.3, uv=.8))
+    for a, b, x, y in ((w, t, 0, h / 2), (w, t, 0, -h / 2), (t, h, w / 2, 0), (t, h, -w / 2, 0), (w * .55, t * .8, -w * .1, 0)): q.append(box(np.asarray(c) + s * x + unit(up) * y, R.T, (a + (t if a > t else 0), b, t * 1.5), mat, bevel=0, flat=True, line=.3, uv=.8))
     return merge(q, line=.3)
 
 
@@ -336,7 +336,7 @@ def plain(B, outfit, rng, P, k, solta, fist):
     else:
         for s in elbow: P += boots(B, s, full, top_t=.40)
         inner = Skin.of(shirt); jy = w_y - .01
-        vest = shell(B, lambda c, W: W[BI['head']] < .3 and (W[BI['chest']] + W[BI['spine']] + W[BI['hips']] > .5 and c[1] > jy - .05 or W[BI['upperarm.l']] + W[BI['upperarm.r']] > .5), .024, 'colete', relaxes=10, drop=lambda p: 1.0 if p[2] < 0 or p[1] < 1.30 else abs(p[0]) - .062 * smooth(1.30, 1.46, p[1]), target=1000, thick=.012, under=inner, min_gap=.011,
+        vest = shell(B, lambda c, W: W[BI['head']] < .3 and (c[1] > jy - .05 and sum(W[BI[b]] for b in ('chest', 'spine', 'hips', 'upperarm.l', 'upperarm.r')) > .5), .024, 'colete', relaxes=10, drop=lambda p: 1.0 if p[2] < 0 or p[1] < 1.30 else abs(p[0]) - .062 * smooth(1.30, 1.46, p[1]), target=1000, thick=.012, under=inner, min_gap=.011,
                      cuts=[(ARM(s), J['upperarm' + s] + upd[s] * ul * .10, upd[s] + X([0, .35, 0])) for s in elbow] + [((), X([0, neck[1] - .050, 0]), X([0, 1, -.35])), ((), X([0, jy, 0]), X([0, -1, 0]))]); P.append(vest)
         body = Skin.of(vest, shirt, pants)
         for a0, a1, L in ((98, 176, .17), (184, 266, .20), (274, 356, .20), (4, 82, .17)): P.append(tail(B, body, c0, (0, 1, 0), a0, a1, L, rng, mat='colete', legs=legs, nu=7, nv=4, folds=.5, depth=.004, gap=.004, rag=.004, flare=.34, thick=.010))

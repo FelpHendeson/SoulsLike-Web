@@ -1,12 +1,12 @@
 # Arte dos personagens
 
-Etapa atual: as seis classes no primeiro estágio, o Espadachim até o estágio III e Cravo. Guardas e moradores ainda usam os modelos antigos.
+Etapa atual: as seis classes no primeiro estágio, o Espadachim até o estágio III, Cravo, o Guarda Esquecido e os três moradores do Patamar. Colonos e besteiros ainda usam os modelos antigos.
 
 ## Origem
 
 | Arquivo | Fonte | Licença |
 | --- | --- | --- |
-| `descartado.glb` (Trapos), `guarda.glb` (Couro de Guarda), `espadachim.glb` (traje do estágio III), `cravo.glb` | Roupa, cabelo, armadura e pintura feitos em `art/`, sobre a malha humana e as variações de corpo do MakeHuman (commit `a8bc2d54`) | CC0 |
+| `descartado.glb` (Trapos), `guarda.glb` (Couro de Guarda), `espadachim.glb` (traje do estágio III), `cravo.glb`, `esquecido.glb` (Guarda Esquecido), `bento.glb`, `zita.glb`, `tome.glb` | Roupa, cabelo, armadura e pintura feitos em `art/`, sobre a malha humana e as variações de corpo do MakeHuman (commit `a8bc2d54`) | CC0 |
 | `armas.glb` | Feitas em `art/armas.py` | Do projeto |
 | Animações | Clipes da KayKit, adaptados ao abrir o jogo por `src/render/retarget.ts` | CC0 |
 
@@ -22,7 +22,9 @@ Nenhum serviço pago nem gerador de imagem entrou no processo.
 | Cravo, corpo | 20.443 | 9.900 | 1 | 1,16 MB com tudo |
 | Cravo, franja que aparece sem a máscara | 1.556 | 770 | a mesma | |
 | Cravo, máscara | 1.552 | 690 | a mesma | |
-| Armas: duas espadas, machado de Cravo, cajado, adaga, machado de lenha, escudo, espada de vidro e foice | de 428 a 1.820 cada | | 1 cada | 0,49 MB |
+| Guarda Esquecido | 7.999 | 5.167 | 1 | 0,55 MB, em segundo plano |
+| Bento, Nona Zita e Tomé | até 11.000 cada | de 5.183 a 6.493 | 1 cada | de 0,55 a 0,63 MB cada, em segundo plano |
+| Armas: três espadas, machado de Cravo, cajado, adaga, machado de lenha, dois escudos, espada de vidro, foice e martelo | até 1.820 cada | | 1 cada | 0,60 MB |
 
 As malhas usam os 23 ossos e os nomes da KayKit, sem clipe novo, e mais alguns só de balanço (pálpebras, mechas, abas, chaves e correntes), que os clipes não conhecem. A malha leve entra na qualidade baixa.
 
@@ -33,11 +35,13 @@ As malhas usam os 23 ossos e os nomes da KayKit, sem clipe novo, e mais alguns s
 | Poço, celular 844×390 | 71 | 73 | 111.924 | 120.276 |
 | Cravo, celular 844×390 | 38 | 36 | 86.303 | 109.785 |
 
-As medidas de agora são com o Guardião, que leva duas peças nas mãos. Em luta, com o Espadachim, faíscas, labaredas e cacos na tela, o computador chegou a 94 chamadas e 208.296 triângulos.
+Com os modelos do Guarda e dos moradores, a sala P5 do Poço chegou a 73 chamadas e 190.629 triângulos no computador, e a 71 e 189.550 em 844×390. O Patamar chegou a 116 e 200.815 no computador, e a 84 e 108.492 em 844×390.
+
+As medidas da tabela são com o Guardião, que leva duas peças nas mãos. Em luta, com o Espadachim, faíscas, labaredas e cacos na tela, o computador chegou a 94 chamadas e 208.296 triângulos.
 
 O teto para celular é de 150 chamadas e 250 mil triângulos. Os quadros por segundo em aparelho real ainda não foram medidos: o ambiente de desenvolvimento desenha por software.
 
-O primeiro download soma 11,0 MB, para um teto de 12 MB. O Couro de Guarda vem em segundo plano, depois do título, e o traje do estágio III só ao vestir (`LATE`, em `src/render/assets.ts`). Enquanto a roupa não chega, o boneco segue com a anterior.
+O primeiro download soma 11,1 MB, para um teto de 12 MB. O Couro de Guarda, o Guarda Esquecido e os moradores vêm em segundo plano, depois do título, e o traje do estágio III só ao vestir (`LATE`, em `src/render/assets.ts`). Enquanto a roupa não chega, o boneco segue com a anterior.
 
 ## Roupas e evolução
 
@@ -58,6 +62,14 @@ A Lâmina Arcana usa uma braçadeira de runas no braço da espada e a Espada de 
 Machados e foice têm o gume modelado em -X, e nos golpes a mão avança para +X. Por isso entram virados meia volta (`ONE_EDGE`, em `src/render/character.ts`).
 
 ![As seis classes no primeiro estágio](img/classes-estagio-1.jpg)
+
+## Guarda e moradores
+
+`art/gente.py` monta os quatro. O Guarda Esquecido usa elmo fechado com olhos acesos, meio anel do Conclave, peitoral rasgado que mostra as costelas e um tabardo com o selo riscado; leva espada larga e escudo de torre. Bento usa avental chamuscado e martelo, Nona Zita usa xale, coque preso com um fuso e saia longa, e Tomé usa colete, boina e bolsa atravessada.
+
+`src/render/people.ts` escolhe o modelo. Até o arquivo chegar, ou no visual antigo, aparece o da KayKit; a troca acontece no lugar, sem mexer na luta. De perto, os moradores olham para o herói. Escala, alcance e tempos do Guarda não mudaram.
+
+![Guarda e moradores, novo e antigo](img/guardas-e-moradores.jpg)
 
 ## Postura
 
@@ -83,7 +95,7 @@ O canal alfa da pintura diz quanto a cor escolhida na criação tinge aquele pon
 
 ## Fora deste piloto
 
-Guardas, moradores e os estágios II e III das outras classes ainda não têm modelo novo. Guardas e moradores continuam nos modelos antigos e destoam ao lado dos novos. O pano tem dois segmentos por aba e não colide com a arma.
+Colonos, besteiros e os estágios II e III das outras classes ainda não têm modelo novo. Colonos e besteiros continuam nos modelos antigos e destoam ao lado dos novos. O pano tem dois segmentos por aba e não colide com a arma.
 
 ![Espadachim](img/espadachim-antes-depois.jpg)
 
