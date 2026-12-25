@@ -14,7 +14,9 @@ import type { World } from '../sim/world';
 import { DODGE_MS } from '../sim/player';
 import { settings } from '../platform/settings';
 import { Character, makeHero } from './character';
+import { looseMask } from './assets';
 import { Effects } from './effects';
+import { inkMaterial, setFinish, sculptedMaterial } from './materials';
 import { LevelView, THEMES } from './levelview';
 import { glow, inked, makeMask, makeWolf, toon } from './procedural';
 
@@ -48,6 +50,7 @@ export class GameView {
   yaw = Math.PI / 2; pitch = 0.22;
   private dist = 5.2; private lift = 0; private away = 0;
   private shake = 0;
+  private fallen: { g: Group; floor: number; vel: Vector3; spin: number } | null = null;
   private focus = new Vector3();
   private lastFrames: number[] = [];
   private frustum = new Frustum(); private ball = new Sphere(); private frustumMatrix = new Matrix4();
@@ -92,7 +95,18 @@ export class GameView {
       this.composer.addPass(this.bloom);
       this.composer.addPass(new OutputPass());
     }
+    this.hero?.detail(q === 0);
+    for (const v of this.enemies.values()) v.c?.detail(q === 0);
     this.resize();
+  }
+  /** Troca de visual nas opções: refaz só quem muda de modelo, sem tocar na partida. */
+  setVisual(v: 'manhwa' | 'suave' | 'antigo') {
+    setFinish(v === 'suave');
+    if (!this.world) return;
+    this.rebuildHero();
+    for (const [id, x] of this.enemies) if (x.e.def.boss) { x.c?.dispose(); x.mark.removeFromParent(); this.enemies.delete(id); }
+    this.fallen?.g.removeFromParent(); this.fallen = null;
+    this.syncEnemies();
   }
   resize() {
     const w = innerWidth, h = innerHeight, cap = [1, 1.5, 2][this.quality]!;
@@ -146,6 +160,7 @@ export class GameView {
     this.hero = makeHero(w.save.hero.classId, w.save.hero.classId ? w.stats.family : null, w.save.hero.look);
     const color = w.save.hero.classId ? CLASSES[w.save.hero.classId].color : '#bcd6ff';
     this.hero.setRim(color, 0.95);
+    this.hero.detail(this.quality === 0);
     this.scene.add(this.hero.root);
   }
   private clearWorld() {
@@ -156,6 +171,7 @@ export class GameView {
     this.npcs.clear();
     for (const g of this.wolves.values()) g.removeFromParent();
     this.wolves.clear();
+    this.fallen?.g.removeFromParent(); this.fallen = null;
     this.effects.clear();
     this.lockMark.visible = false;
   }
@@ -174,12 +190,18 @@ export class GameView {
     else if (e.def.id === 'besteiro') { c = new Character('skeleton_rogue', s); c.hold('r', 'Skeleton_Crossbow', 1.15); c.materials[0]!.u.glow.value.set('#ff5a3c'); }
     else if (e.def.id === 'guarda') { c = new Character('knight', s); c.hold('r', 'sword_1handed', 1.15); c.hold('l', 'shield_square', 1.1); for (const m of c.materials) { m.u.gray.value = 0.72; m.u.tint.value.set('#aebcd0'); } }
     else if (e.def.id === 'cravo') {
-      c = new Character('barbarian', s, { cloth: '#4a2d35', skin: '#b9b3a6', hair: '#2b2630' }, /Hat/);
-      c.hold('r', 'axe_2handed', 1.2);
-      c.materials[0]!.u.tint.value.set('#d6cfd8');
-      mask = makeMask(); mask.position.set(0, 0.42, 0.13); mask.scale.setScalar(1.15);
-      c.bone('head').add(mask);
-      if (e.phase === 2) mask.visible = false;
+      if (settings.value.visual === 'antigo') {
+        c = new Character('barbarian', s, { cloth: '#4a2d35', skin: '#b9b3a6', hair: '#2b2630' }, /Hat/);
+        c.hold('r', 'axe_2handed', 1.2);
+        c.materials[0]!.u.tint.value.set('#d6cfd8');
+        mask = makeMask(); mask.position.set(0, 0.42, 0.13); mask.scale.setScalar(1.15);
+        c.bone('head').add(mask);
+        if (e.phase === 2) mask.visible = false;
+      } else {
+        c = new Character('cravo', s, { skin: '#c99a7c', hair: '#2f2b38' });
+        c.hold('r', 'arma_cravo');
+        c.detail(this.quality === 0, e.phase !== 2);
+      }
     } else {
       dummy = new Group();
       const post = inked(new CylinderGeometry(0.12, 0.16, 1.5, 8), toon('#6b4a35')); post.position.y = 0.75;
@@ -263,7 +285,8 @@ export class GameView {
       case 'boss':
         if (ev.phase === 'two') {
           const v = [...this.enemies.values()].find((x) => x.e.def.boss);
-          if (v?.mask) { const at = new Vector3(); v.mask.getWorldPosition(at); v.mask.visible = false; fx.sparks(at, v.e.yaw, '#dfe6f5', 40, 1.4); }
+          if (v?.c?.rig.shape) this.dropMask(v);
+          else if (v?.mask) { const at = new Vector3(); v.mask.getWorldPosition(at); v.mask.visible = false; fx.sparks(at, v.e.yaw, '#dfe6f5', 40, 1.4); }
           if (v) { fx.ringBurst(v.e.pos, 6, '#FF3B4E', 0.9); this.addShake(0.8); v.c?.setRim('#ff4a3c', 1.2); }
         }
         if (ev.phase === 'intro') { const e = w.enemies.find((x) => x.def.boss); if (e) this.cinematic = { until: this.time + 3.4, id: e.id }; }
@@ -271,6 +294,34 @@ export class GameView {
         break;
       default: break;
     }
+  }
+  /** Cravo arranca a máscara: ela sai da cabeça, cai girando e fica no chão até o fim da luta. */
+  private dropMask(v: EnemyView) {
+    const c = v.c!, made = looseMask('cravo');
+    if (!made) return;
+    c.detail(this.quality === 0, false);
+    const mesh = new Mesh(made.geo, sculptedMaterial(made.map)), line = new Mesh(made.geo, inkMaterial), g = new Group(), pivot = new Vector3();
+    // O giro é em volta do centro da máscara, não dos pés.
+    made.geo.computeBoundingBox();
+    const box = made.geo.boundingBox!.makeEmpty(), p = made.geo.getAttribute('position'), ix = made.geo.index!, q = new Vector3();
+    for (let i = 0; i < ix.count; i++) box.expandByPoint(q.fromBufferAttribute(p, ix.getX(i)));
+    box.getCenter(pivot);
+    mesh.add(line); mesh.position.copy(pivot).negate(); mesh.castShadow = true; mesh.frustumCulled = line.frustumCulled = false; g.add(mesh);
+    c.root.updateMatrixWorld(true);
+    new Matrix4().multiplyMatrices(c.bone('head').matrixWorld, made.head).multiply(new Matrix4().makeTranslation(pivot)).decompose(g.position, g.quaternion, g.scale);
+    this.effects.sparks(g.position, v.e.yaw, '#dfe6f5', 40, 1.4);
+    this.scene.add(g);
+    this.fallen = { g, floor: v.e.pos.y + 0.11 * g.scale.y, vel: new Vector3(Math.sin(v.e.yaw + 0.7) * 1.6, 3.4, Math.cos(v.e.yaw + 0.7) * 1.6), spin: 7 };
+  }
+  private updateMask(dt: number) {
+    const f = this.fallen;
+    if (!f || f.spin <= 0) return;
+    f.vel.y -= 13 * dt; f.g.position.addScaledVector(f.vel, dt); f.g.rotateX(-f.spin * dt); f.g.rotateZ(f.spin * 0.4 * dt);
+    if (f.g.position.y > f.floor) return;
+    f.g.position.y = f.floor; f.vel.y *= -0.32; f.vel.x *= 0.55; f.vel.z *= 0.55; f.spin *= 0.5;
+    if (Math.abs(f.vel.y) > 0.5) return;
+    // Repouso: deitada, com a fenda para cima.
+    f.spin = 0; f.g.rotation.set(-Math.PI / 2 + 0.12, 0, f.g.rotation.y);
   }
   private crack(pos: V3, yaw: number, len: number) {
     for (let i = 1; i <= 6; i++) { const d = (i / 6) * len; const at = { x: pos.x + Math.sin(yaw) * d, y: pos.y, z: pos.z + Math.cos(yaw) * d }; this.effects.debris(at, '#c4b8a8'); this.effects.ringBurst(at, 0.9, '#ff9a5a', 0.35); }
@@ -311,6 +362,7 @@ export class GameView {
       if (n.c.root.visible) n.c.update(dt);
     }
     this.updateWolves(alpha);
+    this.updateMask(simDt);
     this.effects.projectiles(w.projectiles, alpha);
     this.effects.update(simDt);
     this.level!.update(dt, this.time, this.camera.position);
@@ -348,11 +400,11 @@ export class GameView {
       if (p.guarding) c.play('Blocking', 0.08);
       else if (p.speed < 0.2) c.play(idle, 0.18);
       else if (p.lock !== null && !p.sprinting && w.alive(p.lock)) {
-        const dx = p.pos.x - p.prev.x, dz = p.pos.z - p.prev.z, rel = angleDiff(p.yaw, Math.atan2(dx, dz)), s = p.speed / 4;
+        const dx = p.pos.x - p.prev.x, dz = p.pos.z - p.prev.z, rel = angleDiff(p.yaw, Math.atan2(dx, dz)), s = p.speed / (4 * c.stride);
         if (Math.hypot(dx, dz) < 0.004) c.play(idle, 0.18);
         else if (Math.abs(rel) < 0.8) c.play('Running_A', 0.14, s); else if (Math.abs(rel) > 2.35) c.play('Walking_Backwards', 0.14, s * 1.7); else c.play(rel > 0 ? 'Running_Strafe_Left' : 'Running_Strafe_Right', 0.14, s);
-      } else if (p.speed < 2.6) c.play('Walking_A', 0.15, p.speed / WALK);
-      else c.play(p.sprinting ? 'Running_B' : 'Running_A', 0.15, p.speed / RUN);
+      } else if (p.speed < 2.6) c.play('Walking_A', 0.15, p.speed / (WALK * c.stride));
+      else c.play(p.sprinting ? 'Running_B' : 'Running_A', 0.15, p.speed / (RUN * c.stride));
     }
     c.update(frozen ? 0.0001 : dt);
     const inv = act?.type === 'dodge' && act.t > 40 && act.t < w.stats.dodgeInvulnEnd;
@@ -395,7 +447,7 @@ export class GameView {
       }
       default:
         c.clearPose();
-        if (e.speed > 0.2) c.play(d.walk, 0.2, (e.speed / WALK) * scale); else c.play(d.idle, 0.25, 0.9 + v.seed * 0.2);
+        if (e.speed > 0.2) c.play(d.walk, 0.2, (e.speed / (WALK * c.stride)) * scale); else c.play(d.idle, 0.25, 0.9 + v.seed * 0.2);
     }
     c.update(e.freeze > 0 ? 0.0001 : dt * (e.slow.ms > 0 ? 1 - e.slow.amount : 1));
     if (e.status.queimadura && e.status.queimadura.activeMs > 0 && Math.random() < 0.4) this.effects.rise(e.pos, '#FF7A2F', 1, e.radius);

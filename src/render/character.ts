@@ -1,7 +1,9 @@
 import { AnimationAction, AnimationMixer, Color, Group, LoopOnce, LoopRepeat, Mesh, type Object3D } from 'three';
 import { CLOTHS, HAIRS, SKINS } from '../data/look';
-import { clips, makeRig, type Model, type Palette, type Rig, weapons } from './assets';
-import { characterMaterial, type CharacterMaterial, outlineMaterial } from './materials';
+import { clipFor, isSculpted, makeRig, type Model, type Palette, type Rig, weapons } from './assets';
+import { characterMaterial, type CharacterMaterial, inkMaterial, outlineMaterial, sculptedMaterial } from './materials';
+import { STRIDE } from './retarget';
+import { settings } from '../platform/settings';
 import { makeScythe } from './procedural';
 
 /** Momento do impacto em cada clipe, como fração da duração. Medido pela velocidade da mão. */
@@ -24,13 +26,19 @@ export class Character {
   readonly materials: CharacterMaterial[];
   flash = 0;
 
-  constructor(model: Model, readonly scale = 1, palette: Palette = {}, hide?: RegExp, slim = true) {
+  /** Quanto a passada é maior que a do pacote original: a velocidade do clipe divide por isso. */
+  readonly stride: number;
+  private light = false; private masked = true;
+
+  constructor(readonly model: Model, readonly scale = 1, palette: Palette = {}, hide?: RegExp, slim = true) {
     this.rig = makeRig(model, palette, hide);
     this.root.add(this.rig.root);
     this.rig.root.scale.setScalar(scale);
     this.materials = [this.rig.mat];
     this.mixer = new AnimationMixer(this.rig.root);
-    if (slim) this.proportion();
+    // Os modelos novos já nascem adultos; só os da KayKit passam pelo ajuste.
+    this.stride = isSculpted(model) ? STRIDE / 1.28 : 1;
+    if (slim && !isSculpted(model)) this.proportion();
     this.play('Idle', 0);
   }
   /** Cabeça menor e pernas mais longas, para sair do infantil. As animações não mexem em escala. */
@@ -42,6 +50,8 @@ export class Character {
     // O quadril sobe pelo tanto que as pernas cresceram.
     this.rig.root.children[0]!.position.y = 0.2;
   }
+  /** Malha leve para a qualidade baixa, e a máscara de quem tem. */
+  detail(light: boolean, masked = this.masked) { if (light === this.light && masked === this.masked) return; this.light = light; this.masked = masked; this.rig.shape?.(light, masked); }
   hold(side: 'l' | 'r', name: string | null, scale = 1, tint?: string): Mesh | null {
     const slot: Object3D = this.rig.bones[`handslot${side}`]!;
     for (const c of slot.children.slice()) slot.remove(c);
@@ -49,9 +59,10 @@ export class Character {
     const made = name === 'foice' ? makeScythe() : null, w = made ? null : weapons.get(name)!;
     const geo = made ? made.geo : w!.geo;
     if (!geo.getAttribute('aGlow')) fillWeapon(geo);
-    const mat = characterMaterial(made ? made.map : w!.map);
+    const art = !!w?.art, mat = art ? sculptedMaterial(w!.map) : characterMaterial(made ? made.map : w!.map);
+    if (isSculpted(this.model) && !art) scale *= 0.82;
     if (tint) mat.u.tint.value.set(tint);
-    const mesh = new Mesh(geo, mat), line = new Mesh(geo, outlineMaterial);
+    const mesh = new Mesh(geo, mat), line = new Mesh(geo, art ? inkMaterial : outlineMaterial);
     mesh.castShadow = true;
     mesh.add(line);
     mesh.scale.setScalar(scale);
@@ -63,7 +74,7 @@ export class Character {
   private action(name: string): AnimationAction {
     let a = this.actions.get(name);
     if (!a) {
-      const clip = clips.get(name);
+      const clip = clipFor(this.model, name);
       if (!clip) throw new Error(`Animação ausente: ${name}`);
       a = this.mixer.clipAction(clip);
       this.actions.set(name, a);
@@ -122,9 +133,11 @@ export const HANDS: Record<string, { r: string; l?: string; scale?: number }> = 
   espada: { r: 'sword_1handed', scale: 1.15 }, espadao: { r: 'sword_2handed', scale: 1.15 }, machado: { r: 'axe_1handed', l: 'shield_round', scale: 1.1 },
   adagas: { r: 'dagger', l: 'dagger', scale: 1.15 }, cajado: { r: 'staff' }, foice: { r: 'foice' },
 };
-export function makeHero(classId: string | null, family: string | null, look: { skin: number; hair: number; cloth: number }): Character {
-  const b = BODY[classId ?? 'none']!;
+export function makeHero(classId: string | null, family: string | null, look: { skin: number; hair: number; cloth: number }, old = settings.value.visual === 'antigo'): Character {
+  const b = { ...BODY[classId ?? 'none']! };
+  if (!old) { if (!classId) b.model = 'descartado'; else if (classId === 'espadachim') b.model = 'espadachim'; }
   const c = new Character(b.model, 1, { skin: SKINS[look.skin]!, hair: HAIRS[look.hair]!, cloth: CLOTHS[look.cloth]! }, b.hide);
-  if (family) { const h = HANDS[family]!; c.hold('r', h.r, h.scale ?? 1, classId === 'lamina' ? '#bfeaff' : undefined); c.hold('l', h.l ?? null, h.scale ?? 1); }
+  if (family === 'espada' && isSculpted(b.model)) c.hold('r', 'arma_recruta');
+  else if (family) { const h = HANDS[family]!; c.hold('r', h.r, h.scale ?? 1, classId === 'lamina' ? '#bfeaff' : undefined); c.hold('l', h.l ?? null, h.scale ?? 1); }
   return c;
 }

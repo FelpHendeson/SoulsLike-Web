@@ -1,0 +1,159 @@
+"""Pintura da textura: cor em planos, sombra violeta, arestas claras e desgaste. Tudo por posição, sem emendas."""
+import numpy as np
+from pecas import smooth
+
+def hx(h): return np.array([int(h[i:i + 2], 16) for i in (1, 3, 5)]) / 255
+SHADE = hx('#4a3f78')  # a sombra tem cor
+
+def noise(p, f, seed=0):
+    q = np.asarray(p) * f + seed * 17.31; i = np.floor(q).astype(np.int64); t = q - i; t = t * t * (3 - 2 * t); out = 0
+    def h(a): 
+        n = (a[:, 0] * 374761393 + a[:, 1] * 668265263 + a[:, 2] * 1274126177) & 0x7fffffff; n = ((n ^ (n >> 13)) * 1103515245) & 0x7fffffff; return ((n ^ (n >> 16)) & 0xffff) / 65535
+    for dx in (0, 1):
+        for dy in (0, 1):
+            for dz in (0, 1): out = out + h(i + [dx, dy, dz]) * (t[:, 0] if dx else 1 - t[:, 0]) * (t[:, 1] if dy else 1 - t[:, 1]) * (t[:, 2] if dz else 1 - t[:, 2])
+    return out
+def fbm(p, f, seed=0): return (noise(p, f, seed) + noise(p, f * 2.1, seed + 1) * .5 + noise(p, f * 4.3, seed + 2) * .25) / 1.75
+def mix(a, b, t): t = np.clip(np.asarray(t, float), 0, 1)[:, None]; return a * (1 - t) + b * t
+def lay(n, c): return np.tile(c, (n, 1))
+def band(x, c, w, s=.35): return 1 - smooth(w * (1 - s), w * (1 + s), np.abs(x - c))
+
+def light(col, x, ao=1.0, top=.16, edge=.5, dark=.35):
+    """Luz pintada: oclusão violeta, topo mais claro, arestas de pincel."""
+    a = smooth(.12, .92, x['ao']); k = (1 - a) * ao
+    col = col * (1 - k[:, None] * (1 - SHADE * 1.15) * .86)
+    col = col * (1 - top * .5 + top * smooth(-.6, .9, x['N'][:, 1]))[:, None]
+    j = noise(x['P'], 60, 5) * .5 + .5
+    col = mix(col, col * 1.35 + .10, smooth(.10, .36, x['c']) * edge * j); return mix(col, col * .55, smooth(.08, .32, -x['c']) * dark)
+
+def planes(x, f=(30, 2.2, 30), amt=.12, seed=0, slant=.45):
+    """Dobras a pincel: riscos longos em diagonal, claros e escuros, que afinam nas pontas."""
+    p = x['P'].copy(); y = p[:, 1].copy(); w = noise(p, 7, seed + 9) * .06; p[:, 0] += slant * y * .5 + w; p[:, 2] += slant * y * .35 + w
+    q = np.stack([p[:, 0] * f[0], y * f[1], p[:, 2] * f[2]], 1); n = noise(q, 1, seed); m = noise(q * [2.1, 1.6, 2.1], 1, seed + 3); big = noise(x['P'], 5, seed + 5)
+    return 1 + amt * (.9 * smooth(.62, .74, n) - 1.25 * (1 - smooth(.24, .36, n)) + .45 * smooth(.72, .80, m) - .6 * (1 - smooth(.18, .26, m)) + .8 * (big - .5))
+
+def cloth(base, amt=.13, wear=.5, hemc=None, hemw=.0, seed=0):
+    def f(x):
+        n = len(x['P']); c = lay(n, hx(base) if isinstance(base, str) else base) * planes(x, amt=amt, seed=seed)[:, None]
+        c = c * (.95 + .1 * noise(x['P'], 140, seed))[:, None]
+        if hemc is not None: c = mix(c, lay(n, hx(hemc)), band(x['e'], .016, hemw) * smooth(.25, .45, noise(x['P'], 45, 9)))
+        # Barra gasta e suja.
+        c = mix(c, c * .62 + hx('#5a4436') * .22, (1 - smooth(.0, .05, x['e'])) * wear * smooth(.3, .7, fbm(x['P'], 28, 4)))
+        return light(c, x, top=.22)
+    return f
+
+NEUTRAL = np.array([.80, .80, .80])
+def emblem(P):
+    """Fuso e roda partida nas costas."""
+    x, y = P[:, 0], P[:, 1] - 1.31; r = np.hypot(x, y); a = np.arctan2(y, x); g = np.zeros(len(P))
+    broken = np.abs(np.angle(np.exp(1j * (a + .9)))) > .42
+    g = np.maximum(g, band(r, .078, .0042) * broken); g = np.maximum(g, band(r, .047, .0032) * (np.abs(np.angle(np.exp(1j * (a - 2.2)))) > .5))
+    sp = np.clip(.0125 * (1 - np.abs(y + .01) / .125), 0, 1); g = np.maximum(g, (np.abs(x) < sp) * 1.0 * (np.abs(np.abs(x) - sp) < .0035)); g = np.maximum(g, band(x, 0, .0022) * (np.abs(y) < .115))
+    for k in range(8): t = k * np.pi / 4 + .2; d = np.abs(x * np.sin(t) - y * np.cos(t)); g = np.maximum(g, band(d, 0, .0026) * (r > .078) * (r < .096) * ((x * np.cos(t) + y * np.sin(t)) > 0))
+    return g * (P[:, 2] < 0)
+
+GOLD, GOLDL = hx('#B29557'), hx('#DFC37C')
+def jacket(x):
+    P = x['P']; n = len(P); c = lay(n, NEUTRAL) * planes(x, amt=.15, seed=2)[:, None] * (.95 + .1 * noise(P, 140, 1))[:, None]; g = np.zeros(n)
+    if x['part'].tag == 'espadachim':
+        g = np.maximum(emblem(P), band(x['e'], .013, .0038))
+        # Três voltas de fio no peito, do lado sem ombreira.
+        for k, yy in enumerate((1.375, 1.335, 1.297)): g = np.maximum(g, band(np.hypot(P[:, 0] - .105, (P[:, 1] - yy)), .018, .003) * (P[:, 2] > 0))
+        g = g * smooth(.2, .38, noise(P, 70, 8))
+    else:
+        c = mix(c, c * .6, smooth(.58, .72, fbm(P, 11, 6)) * .5); 
+        # Remendo costurado nas costas.
+        X, Y = P[:, 0] + .05, P[:, 1] - 1.22; inb = (np.abs(X + Y * .2) < .05) & (np.abs(Y - X * .15) < .042) & (P[:, 2] < 0); c = mix(c, lay(n, hx('#a08e78')) * planes(x, amt=.1, seed=7)[:, None], inb * .85)
+        ed = (np.maximum(np.abs(X + Y * .2) / .05, np.abs(Y - X * .15) / .042)); st = (np.abs(ed - 1.0) < .09) & (P[:, 2] < 0) & (np.sin((X + Y) * 520) > -.1); c = mix(c, lay(n, hx('#e0d2b4')), st * .8)
+    c = mix(c, c * .68, (1 - smooth(.0, .035, x['e'])) * smooth(.35, .7, fbm(P, 30, 4)) * .7)
+    c = light(c, x, top=.24); return mix(c, lay(n, GOLD) * (.72 + .5 * smooth(.2, .9, x['ao']))[:, None], g), 1 - g
+
+def skirt(x):
+    P = x['P']; n = len(P); c = lay(n, NEUTRAL) * planes(x, f=(24, 1.3, 24), amt=.20, seed=3)[:, None] * (.95 + .1 * noise(P, 140, 1))[:, None]
+    c = mix(c, c * .55 + hx('#6a4a34') * .1, (1 - smooth(.0, .09, x['e'])) * smooth(.4, .65, fbm(P, 24, 4)) * .75)
+    c = c * (1 - .22 * smooth(.2, .75, x['b']))[:, None]; return light(c, x, top=.12)
+
+def leather(base='#5f3d2c', stitch=True, edge='#a87850'):
+    def f(x):
+        n = len(x['P']); c = lay(n, hx(base)) * (.86 + .28 * fbm(x['P'], 34, 3))[:, None]; c = mix(c, c * .7, smooth(.62, .68, noise(x['P'], 22, 6)) * .5)
+        if stitch and np.ptp(x['b']) > 1.5:
+            b = np.abs(x['b']); c = mix(c, lay(n, hx(edge)), smooth(.84, .92, b) * .55 * smooth(.2, .5, noise(x['P'], 60, 2)))
+            c = mix(c, lay(n, hx('#c9a878')), band(b, .68, .055) * (np.sin(x['a'] * 700) > .05) * .7)
+        return light(c, x, top=.3, edge=.75)
+    return f
+
+def metal(base='#7d8794', rust=.25, hi='#d9e2ee', rustc='#7a4a30'):
+    def f(x):
+        P, N = x['P'], x['N']; n = len(P); c = lay(n, hx(base))
+        # Reflexo pintado em faixas, como chapa polida à mão.
+        s = N[:, 1] * .8 + N[:, 0] * .25 + N[:, 2] * .25 + (fbm(P, 9, 2) - .5) * .5; c = c * (.60 + .5 * smooth(-.5, .55, s))[:, None]; c = mix(c, lay(n, hx(hi)), smooth(.62, .70, s) * .55); c = mix(c, c * .62 + SHADE * .10, 1 - smooth(-.45, -.35, s))
+        q = P @ np.array([[.3, .9, .1], [.7, -.3, .5], [-.5, .3, .8]]); scr = (noise(q * [260, 18, 260], 1, 4) > .86) * (noise(P, 16, 5) > .5); c = mix(c, c * 1.35 + .06, scr * .6)
+        r = smooth(.5 - rust * .35, .62 - rust * .3, fbm(P, 20, 11) * .8 + (1 - x['ao']) * .35 - .02) * min(1, rust * 1.9); c = mix(c, lay(n, hx(rustc)) * (.65 + .6 * noise(P, 70, 3))[:, None], r)
+        return light(c, x, top=.12, edge=1.0)
+    return f
+
+def wood(x):
+    n = len(x['P']); c = lay(n, hx('#5a3a28')) * (.7 + .5 * noise(x['P'] * [120, 9, 120], 1, 3))[:, None]; return light(c, x, edge=.6)
+
+# --- Rosto ---
+FACE = {}
+def skin(x):
+    P, N = x['P'], x['N']; n = len(P); F = FACE; c = lay(n, np.array([.93, .93, .93])); tint = np.ones(n)
+    a = smooth(.1, .9, x['ao']); c = c * (1 - (1 - a)[:, None] * np.array([.30, .46, .42])); c = c * (.93 + .09 * smooth(-.7, .6, N[:, 1]))[:, None]
+    if 'eye' in F:
+        X, Y, Z = np.abs(P[:, 0]), P[:, 1], P[:, 2]; ex, ey, ez = F['eye']; head = (Y > F['chin'] - .03) & (Z > ez - .075); h = F['h'] / .235
+        def blob(cx, cy, rx, ry): return np.exp(-(((X - cx * h) / (rx * h)) ** 2 + ((Y - cy) / (ry * h)) ** 2)) * head
+        my = F['mouth']
+        # Planos de manhwa: maçã, lateral do nariz, sob o lábio e sombra do cabelo.
+        plane = smooth(.50, .56, X / h / .062 * .5 + (ey - Y) / h * 2.2 - (Z - ez) / h * 3.0 + .06) * head * (1 - smooth(ey - .03 * h, ey - .006 * h, Y)) * smooth(F['chin'] - .02, F['chin'] + .01, Y); c = mix(c, c * [.86, .80, .82], plane * F.get('hollow', .55))
+        c = mix(c, c * [1.0, .80, .76], blob(.040, ey - .034 * h, .017, .012) * .45); c = mix(c, c * [.86, .78, .80], blob(.022, ey + .002, .020, .011) * .55)
+        c = mix(c, c * [.80, .58, .56], (np.exp(-((X / (.021 * h)) ** 4 + ((Y - my) / (.0075 * h)) ** 2)) * (Z > ez)) * .75); c = mix(c, c * .38, np.exp(-((X / (.020 * h)) ** 6 + ((Y - my - .0004) / (.0014 * h)) ** 2)) * (Z > ez) * .85); c = mix(c, c * [.84, .78, .80], blob(0, my - .015 * h, .012, .0045) * .8)
+        c = mix(c, c * [.80, .72, .74], np.exp(-(((X - .0125 * h) / (.004 * h)) ** 2 + ((Y - F['nose']) / (.0045 * h)) ** 2)) * head * .8)
+        # Sobrancelhas: risco grosso que afina para fora.
+        u = (X - F['b0'] * h) / ((F['b1'] - F['b0']) * h); yc = F['browy'] + F['arch'] * h * np.sin(np.clip(u, 0, 1) * 2.0) - F['tilt'] * h * (1 - np.clip(u, 0, 1)); wd = F['browt'] * h * np.clip(1.05 - u ** 2 * .9, .05, 1)
+        br = (1 - smooth(wd * .75, wd * 1.15, np.abs(Y - yc) + (noise(P * [1, .35, 1], 900, 3) - .5) * .0016)) * (u > -.03) * (u < 1) * (Z > ez - .02); c = mix(c, lay(n, F['browc']), br * .95); tint = 1 - br * .95
+        c = mix(c, c * [.55, .45, .52], (1 - smooth(.0, .0055 * h, np.abs(Y - ey - .008 * h - .001) )) * blob(ex / h, ey + .008 * h, .016, .02) * .55)
+        if F.get('stubble'):
+            jaw = smooth(my + .018 * h, my - .004, Y) if False else (1 - smooth(my - .002, my + .022 * h, Y + X * -.35)); must = np.exp(-(((Y - my - .011 * h) / (.006 * h)) ** 2)) * (X < .03 * h)
+            st = np.maximum(jaw * (Y > F['chin'] - .02), must) * head * (.55 + .45 * (noise(P, 700, 3) > .45)); c = mix(c, c * [.52, .47, .50], st * F['stubble'])
+        for (x0, y0, x1, y1, w) in F.get('scars', ()):
+            A, Bq = np.array([x0, y0]), np.array([x1, y1]); q = np.stack([P[:, 0] / h, (Y - ey) / h], 1); t = np.clip(((q - A) @ (Bq - A)) / ((Bq - A) @ (Bq - A)), 0, 1); d = np.linalg.norm(q - A - t[:, None] * (Bq - A), axis=1); k = w * (1 - (2 * t - 1) ** 4 * .7)
+            c = mix(c, c * [1.02, .80, .78], (d < k * 1.9) * head * .55); c = mix(c, c * [.70, .46, .46], (d < k * .7) * head * .75)
+    if x['part'].tag == 'descartado':  # selo de registro riscado no peito
+        d = np.hypot(P[:, 0] - .035, P[:, 1] - 1.375); s = np.maximum(band(d, .018, .003), band(P[:, 0] - .035 + (P[:, 1] - 1.375), 0, .003) * (d < .028)); c = mix(c, c * [.45, .38, .5], s * (P[:, 2] > 0) * .85)
+    for (cen, r) in F.get('mark', ()):
+        d = np.linalg.norm(P - cen, axis=1); c = mix(c, c * [.35, .30, .42], np.maximum(band(d, r, r * .16), band(d, r * .45, r * .14)) * .9)
+    for (p0, p1, w) in F.get('cuts', ()):
+        t = np.clip(((P - p0) @ (p1 - p0)) / ((p1 - p0) @ (p1 - p0)), 0, 1); d = np.linalg.norm(P - p0 - t[:, None] * (p1 - p0), axis=1); c = mix(c, c * [.74, .52, .52], (d < w * (1 - (2 * t - 1) ** 4)) * .75)
+    c = mix(c, c * 1.07, smooth(.10, .3, x['c']) * .5); return mix(c, c * [.60, .50, .56], smooth(.10, .35, -x['c']) * .45), tint
+
+def eye(x):
+    P = x['P']; n = len(P); s = np.sign(P[:, 0]); e = np.stack([FACE['eye'][0] * s, np.full(n, FACE['eye'][1]), np.full(n, FACE['eye'][2])], 1); d = P - e; h = FACE['h'] / .235
+    r = np.hypot(d[:, 0] - FACE['look'] * 0, d[:, 1] - FACE.get('irisy', 0)) / (FACE['iris'] * h); c = lay(n, hx('#dcd6da')); c = c * (1 - .45 * smooth(.0, .009, d[:, 1]))[:, None]
+    ir = hx(FACE['irisc']); c = mix(c, lay(n, ir * .28), 1 - smooth(.94, 1.04, r)); c = mix(c, lay(n, ir) * (1.15 - .9 * smooth(-.006, .006, d[:, 1]))[:, None], 1 - smooth(.74, .84, r)); c = mix(c, lay(n, hx('#0c0912')), 1 - smooth(.36, .44, r))
+    g = np.hypot(d[:, 0] + .0022 * h, d[:, 1] - .0026 * h) / (.0016 * h); return mix(c, lay(n, hx('#ffffff')), 1 - smooth(.8, 1.2, g))
+
+def hair(x):
+    n = len(x['P']); a, b = x['a'], x['b']; c = lay(n, np.array([.62, .62, .62])); c = c * (.72 + .4 * smooth(.05, .8, a))[:, None]
+    c = mix(c, c * 1.55 + .05, band(a, .42 + .08 * noise(x['P'], 40, 2), .10) * smooth(.4, .9, b) * .75); c = c * (.86 + .28 * noise(x['P'] * [1, .25, 1], 260, 1))[:, None]; return light(c, x, ao=.8, top=.35, edge=.6)
+def flat(h): return lambda x: lay(len(x['P']), hx(h))
+def boot(x):
+    c = leather('#4a3126', stitch=False)(x); P = x['P']; n = len(P); f = x['b']
+    # Cadarço na frente do cano.
+    if np.ptp(x['a']) > .1:
+        w = np.abs(((f - .25 + .5) % 1) - .5); z = x['a'] * 15; tri = np.abs((z % 1) - .5) * 2; on = (w < .075) * (x['a'] > .12) * (x['a'] < .86); l = np.maximum(np.abs(w / .075 - tri) < .17, np.abs(w / .075 - (1 - tri)) < .17); c = mix(c, lay(n, hx('#a58a66')) * (.7 + .3 * x['ao'])[:, None], on * l * .85); c = mix(c, c * .5, on * (~l) * .4)
+    return c
+
+PAINT = {
+    'pele': skin, 'olho': eye, 'cilio': flat('#120d18'), 'cabelo': hair, 'pano': jacket, 'pano_aba': skirt,
+    'linho': cloth('#b9aa90', amt=.12, wear=.8, seed=5), 'calca': cloth('#373645', amt=.30, wear=.4, seed=6), 'calca_gasta': cloth('#4a443f', amt=.26, wear=.8, seed=6), 'trapo': cloth('#7C7465', amt=.16, wear=1, seed=8), 'faixa': cloth('#6e383c', amt=.16, wear=1, seed=8),
+    'couro': leather(), 'couro_escuro': leather('#40302b', edge='#7e6048'), 'couro_cravo': leather('#5c3828', edge='#9c6a48'), 'bota': boot, 'sola': leather('#2c2224', stitch=False),
+    'aco': metal(), 'ferro': metal('#5a5d68', rust=.24), 'ferro_cravo': metal('#4b4a56', rust=.30, hi='#a9a8b6', rustc='#6b4030'), 'latao': metal('#86693a', rust=.16, hi='#dcbf78', rustc='#5a4024'), 'madeira': wood,
+    'manto': None, 'gibao': cloth('#2b2735', amt=.16, wear=.6, seed=3),
+}
+def manto(x):
+    P = x['P']; n = len(P); c = lay(n, hx('#3b3148')) * planes(x, f=(17, .9, 17), amt=.30, seed=4)[:, None] * (.94 + .12 * noise(P, 120, 1))[:, None]
+    if x['part'].tag.startswith('listra'):
+        w = float(x['part'].tag[6:] or .09); u = x['a'] - w; pale = np.maximum(band(u, -.024, .013, .12), band(u, .024, .013, .12)) * smooth(.22, .34, fbm(P, 26, 5)); c = mix(c, lay(n, hx('#a39179')) * (.8 + .3 * noise(P, 50, 2))[:, None], pale * .9)
+    c = mix(c, lay(n, hx('#6d4634')), (1 - smooth(.0, .16, x['e'])) * smooth(.50, .66, fbm(P, 15, 4)) * .42); c = c * (1 - .2 * smooth(.3, 1.0, x['b']))[:, None]; return light(c, x, top=.12)
+PAINT['manto'] = manto

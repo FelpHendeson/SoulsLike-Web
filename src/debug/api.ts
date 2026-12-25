@@ -1,5 +1,6 @@
 import { ROCAS, game } from '../game/game';
 import type { ClassId } from '../data/types';
+import { settings } from '../platform/settings';
 import { floorAt } from '../sim/level';
 import { newSave } from '../sim/save';
 import type { Action, Intent } from '../sim/types';
@@ -10,7 +11,7 @@ import * as state from '../ui/state';
 /** Atalhos para os testes automáticos. Não entra na versão publicada. */
 export function install() {
   const api = {
-    game, state, ROCAS,
+    game, state, settings, ROCAS,
     /** Começa direto no Poço com a classe pedida. */
     quick(classId: ClassId = 'espadachim', gift = 'mao_leve', checkpoint: string | null = null) {
       const s = newSave('teste', 'Teste', { skin: 2, hair: 0, cloth: 0 }, 7);

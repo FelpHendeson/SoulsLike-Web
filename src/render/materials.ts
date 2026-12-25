@@ -1,5 +1,5 @@
 import { AdditiveBlending, BackSide, CanvasTexture, Color, DoubleSide, type IUniform, MeshBasicMaterial, MeshLambertMaterial, MeshToonMaterial, ShaderMaterial, SRGBColorSpace, type Texture } from 'three';
-import { toonRamp } from './assets';
+import { inkRamp, softRamp, toonRamp } from './assets';
 
 export const INK = '#17131F';
 export interface CharacterUniforms { flash: IUniform<number>; rim: IUniform<Color>; rimPower: IUniform<number>; glow: IUniform<Color>; tint: IUniform<Color>; gray: IUniform<number>; fade: IUniform<number> }
@@ -28,12 +28,53 @@ export function characterMaterial(map: Texture): CharacterMaterial {
   return m;
 }
 
+/** Acabamento dos modelos novos: manhwa (sombra em planos, tingida de violeta) ou suave (transição contínua). */
+const finish: { value: number } = { value: 0 };
+const sculptedAlive = new Set<CharacterMaterial>();
+export function setFinish(soft: boolean) {
+  finish.value = soft ? 1 : 0;
+  for (const m of sculptedAlive) m.gradientMap = soft ? softRamp : inkRamp;
+}
+/** Material dos modelos novos. O alfa da textura não é transparência: diz quanto a cor escolhida pelo jogador tinge o ponto. */
+export function sculptedMaterial(map: Texture): CharacterMaterial {
+  const m = characterMaterial(map), base = m.onBeforeCompile.bind(m);
+  m.gradientMap = finish.value ? softRamp : inkRamp;
+  m.onBeforeCompile = (s, r) => {
+    base(s, r);
+    s.uniforms.finish = finish;
+    s.fragmentShader = s.fragmentShader
+      .replace('uniform vec3 rim, glow, tint;', 'uniform vec3 rim, glow, tint; uniform float finish;')
+      .replace('#include <map_fragment>', 'vec4 paint = texture2D(map, vMapUv); diffuseColor.rgb *= paint.rgb; float dye = clamp(paint.a * 2.0 - 1.0, 0.0, 1.0);')
+      .replace('#include <color_fragment>', 'diffuseColor.rgb *= mix(vec3(1.0), vColor.rgb, dye);')
+      .replace('outgoingLight += rim * smoothstep(0.62, 0.7, edge) * rimPower * (0.45 + 0.55 * max(0.0, normalize(vNormal).y));', `
+        float lit = dot(outgoingLight, vec3(0.3, 0.6, 0.1)) / max(0.02, dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)));
+        float shade = 1.0 - smoothstep(0.10, 0.55, lit);
+        outgoingLight = mix(outgoingLight, outgoingLight * vec3(0.92, 0.84, 1.22) + diffuseColor.rgb * vec3(0.030, 0.022, 0.065), shade * mix(1.0, 0.4, finish));
+        outgoingLight *= mix(1.34, 0.9, smoothstep(0.35, 1.0, dot(outgoingLight, vec3(0.3, 0.6, 0.1))));
+        outgoingLight += diffuseColor.rgb * (vec3(0.120, 0.116, 0.138) + shade * vec3(0.21, 0.20, 0.25));
+        float band = mix(smoothstep(0.74, 0.80, edge), smoothstep(0.55, 1.0, edge) * 0.7, finish);
+        outgoingLight += rim * band * rimPower * 0.36 * (0.25 + 0.75 * max(0.0, normalize(vNormal).y));`);
+  };
+  m.customProgramCacheKey = () => 'esculpido';
+  sculptedAlive.add(m);
+  m.addEventListener('dispose', () => sculptedAlive.delete(m));
+  return m;
+}
+
 /** Casco invertido: a malha de novo, inflada e de dentro para fora. */
 export const outlineMaterial = new MeshBasicMaterial({ color: INK, side: BackSide });
 outlineMaterial.onBeforeCompile = (s) => {
   s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aSmooth;')
     .replace('#include <begin_vertex>', 'vec3 transformed = position + aSmooth * 0.022;');
 };
+
+/** Traço dos modelos novos: fino, mais fino ainda no rosto (a espessura vem na malha) e estável com a distância. */
+export const inkMaterial = new MeshBasicMaterial({ color: INK, side: BackSide });
+inkMaterial.onBeforeCompile = (s) => {
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aSmooth;')
+    .replace('#include <begin_vertex>', 'float far = clamp(length((modelViewMatrix * vec4(position, 1.0)).xyz) / 5.0, 0.45, 2.2); vec3 transformed = position + aSmooth * 0.0075 * far;');
+};
+inkMaterial.customProgramCacheKey = () => 'traco-fino';
 
 /** Cenário: luz das tochas assada por vértice, somada à luz da cena. */
 export function dungeonMaterial(map: Texture, tint: string) {

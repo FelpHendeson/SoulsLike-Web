@@ -1,0 +1,121 @@
+import { AmbientLight, Color, DirectionalLight, Fog, Group, Mesh, PerspectiveCamera, PointLight, Scene, Vector3, type WebGLRenderer } from 'three';
+import { clamp } from '../sim/math';
+import { dungeonMap, pieces } from './assets';
+import { Character, makeHero } from './character';
+import { dungeonMaterial, setFinish } from './materials';
+
+/** Golpes com os tempos reais da simulação: [clipe, preparo, ativo, recuperação]. */
+const HITS = {
+  corte: ['1H_Melee_Attack_Slice_Diagonal', 220, 120, 380], volta: ['1H_Melee_Attack_Slice_Horizontal', 220, 120, 380], cutelo: ['1H_Melee_Attack_Chop', 220, 120, 380], pesado: ['1H_Melee_Attack_Stab', 352, 120, 494],
+  machadada: ['2H_Melee_Attack_Chop', 700, 150, 900], varrida: ['2H_Melee_Attack_Slice', 650, 160, 600], corrente: ['Throw', 1000, 180, 1300],
+} as const;
+export type Take = 'parado' | 'andar' | 'correr' | 'esquiva' | 'aparo' | 'apanhar' | 'morte' | 'provoca' | keyof typeof HITS;
+export const TAKES: Record<'heroi' | 'cravo', [Take, string][]> = {
+  heroi: [['parado', 'Parado'], ['andar', 'Andar'], ['correr', 'Correr'], ['esquiva', 'Esquiva'], ['aparo', 'Aparo'], ['corte', 'Corte'], ['volta', 'Corte de volta'], ['cutelo', 'De cima'], ['pesado', 'Estocada'], ['apanhar', 'Apanhar'], ['morte', 'Morte']],
+  cravo: [['parado', 'Parado'], ['andar', 'Andar'], ['machadada', 'Machadada'], ['varrida', 'Varrida'], ['corrente', 'Corrente'], ['provoca', 'Fase 2'], ['apanhar', 'Apanhar'], ['morte', 'Morte']],
+};
+export type Cast = 'descartado' | 'espadachim' | 'cravo' | 'duelo';
+export interface Setup { cast: Cast; take: Take; compare: boolean; soft: boolean; masked: boolean; camera: 'estudio' | 'jogo'; light: boolean; look: { skin: number; hair: number; cloth: number } }
+interface Actor { c: Character; boss: boolean; x: number; z: number; yaw: number }
+
+/** Estúdio de arte: os modelos novos e os antigos lado a lado, com a mesma câmera, a mesma luz e os mesmos golpes. */
+export class Studio {
+  private scene = new Scene();
+  readonly camera = new PerspectiveCamera(32, 1, 0.1, 80);
+  private actors: Actor[] = [];
+  private built = '';
+  private raf = 0; private last = 0; private t = 0;
+  yaw = 0.45; zoom = 1; slow = 1; paused = false; bare = false;
+  calls = 0; tris = 0;
+
+  constructor(private renderer: WebGLRenderer, public setup: Setup) {
+    this.scene.background = new Color('#1d2a33'); this.scene.fog = new Fog('#1d2a33', 14, 30);
+    const key = new DirectionalLight('#d9ecf2', 1.9); key.position.set(4, 9, 5); key.castShadow = true;
+    const sc = key.shadow.camera; sc.left = sc.bottom = -7; sc.right = sc.top = 7; sc.far = 30; key.shadow.mapSize.set(1024, 1024); key.shadow.bias = -0.0008; key.shadow.normalBias = 0.03;
+    const torch = new PointLight('#ffab4d', 22, 14, 1.6); torch.position.set(-4.4, 2.6, -1.6);
+    const cold = new PointLight('#7fb6ff', 9, 12, 1.6); cold.position.set(4.6, 3.2, -2.4);
+    this.scene.add(new AmbientLight('#8fa6b8', 1.25), key, torch, cold);
+    const stone = dungeonMaterial(dungeonMap, '#9fc4c4');
+    const floor = new Group();
+    for (let i = -3; i <= 3; i++) for (let k = -2; k <= 2; k++) floor.add(this.piece('floor_tile_large', stone, i * 4, k * 4));
+    for (let i = -3; i <= 3; i++) floor.add(this.piece(i % 2 ? 'wall' : 'wall_arched', stone, i * 4, -5));
+    for (const x of [-6, 6]) floor.add(this.piece('pillar', stone, x, -3.4));
+    this.scene.add(floor);
+    this.raf = requestAnimationFrame(this.frame);
+  }
+  private piece(name: string, mat: ReturnType<typeof dungeonMaterial>, x: number, z: number) {
+    const m = new Mesh(pieces.get(name)!, mat); m.position.set(x, 0, z); m.receiveShadow = true; return m;
+  }
+  private boss(old: boolean, masked: boolean) {
+    if (old) { const c = new Character('barbarian', 1.45, { cloth: '#4a2d35', skin: '#b9b3a6', hair: '#2b2630' }, /Hat/); c.hold('r', 'axe_2handed', 1.2); return c; }
+    const c = new Character('cravo', 1.45, { skin: '#c99a7c', hair: '#2f2b38' });
+    c.hold('r', 'arma_cravo'); c.detail(this.setup.light, masked);
+    return c;
+  }
+  private build() {
+    const s = this.setup, key = JSON.stringify([s.cast, s.compare, s.look]);
+    setFinish(s.soft);
+    if (key !== this.built) {
+      this.built = key;
+      this.actors.forEach((a) => a.c.dispose()); this.actors = [];
+      const add = (c: Character, boss: boolean, x: number, z = 0, yaw = 0) => { c.setRim(boss ? '#ff8f6b' : '#FFC24A', 0.8); this.scene.add(c.root); this.actors.push({ c, boss, x, z, yaw }); };
+      if (s.cast === 'duelo') {
+        add(makeHero('espadachim', 'espada', s.look, false), false, 0, 1.7, Math.PI); add(this.boss(false, s.masked), true, 0, -1.7);
+        const g = new Character('knight', 1.1); g.hold('r', 'sword_1handed', 1.15); g.hold('l', 'shield_square', 1.1); for (const m of g.materials) { m.u.gray.value = 0.72; m.u.tint.value.set('#aebcd0'); } add(g, false, 2.6, -1.9, -0.5);
+      } else {
+        const boss = s.cast === 'cravo', gap = boss ? 1.75 : 0.95, make = (old: boolean) => (boss ? this.boss(old, s.masked) : makeHero(s.cast === 'espadachim' ? 'espadachim' : null, s.cast === 'espadachim' ? 'espada' : null, s.look, old));
+        add(make(false), boss, s.compare ? -gap : 0); if (s.compare) add(make(true), boss, gap);
+      }
+    }
+    for (const a of this.actors) a.c.detail(s.light, s.masked);
+  }
+  private act(a: Actor, t: number) {
+    const { c } = a; let take = this.setup.take;
+    if (this.setup.cast === 'duelo') { if (a.boss) take = 'machadada'; else if (a.c.model === 'knight') take = 'parado'; else take = 'esquiva'; }
+    const hit = (HITS as Record<string, readonly [string, number, number, number]>)[take], ms = t * 1000, idle = a.boss ? '2H_Melee_Idle' : 'Idle';
+    const once = (clip: string, dur: number, hold = 500) => { const k = ms % (dur + hold); if (k < dur) c.pose(clip, k / dur, `${clip}:${Math.floor(ms / (dur + hold))}`); else { c.clearPose(); c.play(idle, 0.2); } };
+    if (hit) { const all = hit[1] + hit[2] + hit[3], k = ms % (all + 500); if (k < all) c.attack(hit[0], k, hit[1], hit[2], hit[3], `${take}:${Math.floor(ms / (all + 500))}`); else { c.clearPose(); c.play(idle, 0.2); } return; }
+    if (take === 'esquiva') return once('Dodge_Forward', 550);
+    if (take === 'apanhar') return once('Hit_B', 700);
+    if (take === 'provoca') return once('Taunt', 1500);
+    if (take === 'morte') return once(a.boss ? 'Death_B' : 'Death_A', 1100, 1400);
+    c.clearPose();
+    if (take === 'aparo') c.play('Blocking', 0.1); else if (take === 'andar') c.play('Walking_A', 0.15, 1.9 / 1.9 / c.stride); else if (take === 'correr') c.play('Running_A', 0.15, 4.6 / 4.6 / c.stride); else c.play(idle, 0.2);
+  }
+  turn(a: number) { this.yaw += a; }
+  private frame = (now: number) => {
+    this.raf = requestAnimationFrame(this.frame);
+    const dt = Math.min(0.05, (now - this.last) / 1000 || 0); this.last = now;
+    if (!this.paused) this.draw(dt * this.slow);
+  };
+  /** Vai até um instante exato da ação; usado para comparar quadros iguais. */
+  seek(t: number) { this.build(); this.t = 0; for (let k = 0; k <= t; k += 1 / 30) { this.t = k; for (const a of this.actors) { this.act(a, k); a.c.update(1 / 30); } } this.draw(0); }
+  draw(dt: number) {
+    this.build(); this.t += dt;
+    const s = this.setup, boss = s.cast === 'cravo' || s.cast === 'duelo', r = this.renderer, w = innerWidth, h = innerHeight;
+    for (const a of this.actors) {
+      a.c.root.position.set(a.x, 0, a.z); a.c.root.rotation.y = s.cast === 'duelo' ? a.yaw : this.yaw;
+      if (dt > 0) { this.act(a, this.t); a.c.update(dt); }
+    }
+    const ratio = Math.min(devicePixelRatio || 1, 2);
+    if (r.getPixelRatio() !== ratio || r.domElement.width !== Math.floor(w * ratio) || r.domElement.height !== Math.floor(h * ratio)) { r.setPixelRatio(ratio); r.setSize(w, h, false); }
+    // O painel ocupa a direita (ou a parte de baixo, em pé): a cena é centrada no espaço livre.
+    const wideScreen = w > h, free = this.bare || !wideScreen ? 1 : 1 - Math.min(0.42, 346 / w), freeH = this.bare || wideScreen ? 1 : 0.56; this.camera.aspect = w / h;
+    this.camera.setViewOffset(w, h, (w * (1 - free)) / 2, (h * (1 - freeH)) / 2, w, h);
+    const look = new Vector3(0, boss ? 1.35 : 0.98, 0);
+    if (s.camera === 'jogo') {
+      this.camera.fov = 60; const d = (5.2 + (boss ? 1.2 : 0)) / Math.min(1, freeH * 1.5), p = boss ? 0.3 : 0.22, a = s.cast === 'duelo' ? 0.12 : 0;
+      look.y = 1.75 + (boss ? 0.6 : 0); look.z = s.cast === 'duelo' ? 1.7 : 0;
+      this.camera.position.set(look.x + Math.sin(a) * d * Math.cos(p), look.y + Math.sin(p) * d, look.z + Math.cos(a) * d * Math.cos(p));
+    } else {
+      this.camera.fov = 32; const wide = s.compare || s.cast === 'duelo' ? (boss ? 3.3 : 1.75) : boss ? 1.9 : 0.95, tan = Math.tan((16 * Math.PI) / 180);
+      const d = Math.max((boss ? 1.75 : 1.18) / (tan * freeH), wide / (tan * this.camera.aspect * free)) / this.zoom;
+      if (this.zoom > 1) look.y += (boss ? 0.95 : 0.62) * clamp((this.zoom - 1) / 1.6, 0, 1);
+      const a = s.cast === 'duelo' ? this.yaw : 0; this.camera.position.set(Math.sin(a) * d, look.y + 0.35, Math.cos(a) * d);
+    }
+    this.camera.updateProjectionMatrix(); this.camera.lookAt(look);
+    const shadow = r.shadowMap.enabled; r.shadowMap.enabled = true; r.info.reset(); r.render(this.scene, this.camera); r.shadowMap.enabled = shadow;
+    this.calls = r.info.render.calls; this.tris = r.info.render.triangles;
+  }
+  dispose() { cancelAnimationFrame(this.raf); this.actors.forEach((a) => a.c.dispose()); }
+}

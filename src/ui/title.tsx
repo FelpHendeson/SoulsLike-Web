@@ -37,7 +37,7 @@ export function Title() {
         ))}
       </div>
       {!persistent && <p class="err">Este navegador não deixa guardar o progresso aqui. Copie o save na pausa antes de fechar.</p>}
-      <nav><Button kind="quiet" onClick={() => open('options')}>Opções</Button>{canFullscreen() && <Button kind="quiet" onClick={toggleFullscreen}>Tela cheia</Button>}<Button kind="quiet" onClick={() => open('credits')}>Créditos</Button></nav>
+      <nav><Button kind="quiet" onClick={() => open('options')}>Opções</Button>{canFullscreen() && <Button kind="quiet" onClick={toggleFullscreen}>Tela cheia</Button>}<Button kind="quiet" onClick={() => { screen.value = 'studio'; }}>Estúdio de arte</Button><Button kind="quiet" onClick={() => open('credits')}>Créditos</Button></nav>
       <p class="small">Sorteios só com itens achados no jogo. Nada aqui custa dinheiro.</p>
     </main>
   );

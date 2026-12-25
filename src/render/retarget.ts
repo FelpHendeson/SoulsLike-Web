@@ -1,0 +1,150 @@
+import { type AnimationClip, AnimationClip as Clip, type KeyframeTrack, Object3D, Quaternion, QuaternionKeyframeTrack, Vector3, VectorKeyframeTrack } from 'three';
+
+/**
+ * Leva os clipes da KayKit, feitos para corpos de perna curta, a um esqueleto adulto com os mesmos ossos.
+ * As rotações valem como estão. Muda o que depende de medida: altura do quadril, pés no chão (perna resolvida
+ * de novo por dois ossos) e a mão esquerda no cabo das armas de duas mãos.
+ */
+const FPS = 30, SIDES = ['l', 'r'] as const;
+/** Passada horizontal em relação ao clipe original. Perna adulta daria 2,3; assim o passo fica natural na velocidade do jogo. */
+export const STRIDE = 1.7;
+
+interface Bone { name: string; parent: number; pos: Vector3; rot: Quaternion }
+export interface Skeletal { bones: Bone[]; at: Record<string, number>; rest: Vector3[] }
+
+export function readSkeleton(root: Object3D, names: string[]): Skeletal {
+  const at: Record<string, number> = {}, bones: Bone[] = [];
+  root.updateMatrixWorld(true);
+  const walk = (o: Object3D, parent: number) => {
+    let me = parent;
+    if (names.includes(o.name)) { me = at[o.name] = bones.length; bones.push({ name: o.name, parent, pos: o.position.clone(), rot: o.quaternion.clone() }); }
+    for (const c of o.children) walk(c, me);
+  };
+  walk(root, -1);
+  return { bones, at, rest: bones.map((b) => root.getObjectByName(b.name)!.getWorldPosition(new Vector3())) };
+}
+
+const v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3(), q1 = new Quaternion();
+class Pose {
+  p: Vector3[]; q: Quaternion[]; lq: Quaternion[]; lp: Vector3[];
+  constructor(readonly s: Skeletal) { this.p = s.bones.map(() => new Vector3()); this.q = s.bones.map(() => new Quaternion()); this.lq = s.bones.map((b) => b.rot.clone()); this.lp = s.bones.map((b) => b.pos.clone()); }
+  solve(from = 0) {
+    this.s.bones.forEach((b, i) => {
+      if (i < from) return;
+      if (b.parent < 0) { this.p[i]!.copy(this.lp[i]!); this.q[i]!.copy(this.lq[i]!); return; }
+      this.q[i]!.copy(this.q[b.parent]!).multiply(this.lq[i]!);
+      this.p[i]!.copy(this.lp[i]!).applyQuaternion(this.q[b.parent]!).add(this.p[b.parent]!);
+    });
+  }
+  /** Define a rotação de mundo de um osso; o pai já precisa estar resolvido. */
+  setWorld(i: number, q: Quaternion) { this.lq[i]!.copy(this.q[this.s.bones[i]!.parent]!).invert().multiply(q); this.solve(i); }
+}
+
+/** Dobra dois ossos (coxa e canela, braço e antebraço) para a ponta chegar ao alvo, com o joelho no mesmo lado do original. */
+function bend(t: Pose, a: number, b: number, c: number, target: Vector3, bendDir: Vector3) {
+  const A = t.p[a]!, l1 = t.p[b]!.distanceTo(A), l2 = t.p[c]!.distanceTo(t.p[b]!);
+  const dir = v1.copy(target).sub(A), d = Math.min(Math.max(dir.length(), Math.abs(l1 - l2) + 0.01), (l1 + l2) * 0.9985);
+  dir.normalize();
+  const side = v2.copy(bendDir).addScaledVector(dir, -bendDir.dot(dir));
+  if (side.lengthSq() < 1e-8) return;
+  side.normalize();
+  const x = (l1 * l1 - l2 * l2 + d * d) / (2 * d), h = Math.sqrt(Math.max(0, l1 * l1 - x * x));
+  const knee = new Vector3().copy(A).addScaledVector(dir, x).addScaledVector(side, h), end = new Vector3().copy(A).addScaledVector(dir, d);
+  aim(t, a, b, knee); aim(t, b, c, end);
+}
+function aim(t: Pose, i: number, child: number, to: Vector3) {
+  v3.copy(t.p[child]!).sub(t.p[i]!).normalize();
+  const want = new Vector3().copy(to).sub(t.p[i]!).normalize();
+  t.setWorld(i, new Quaternion().setFromUnitVectors(v3, want).multiply(t.q[i]!));
+}
+
+export function retarget(clip: AnimationClip, src: Skeletal, dst: Skeletal): AnimationClip {
+  const S = new Pose(src), T = new Pose(dst), n = Math.max(2, Math.round(clip.duration * FPS) + 1);
+  const rot = src.bones.map(() => null as null | { evaluate(t: number): ArrayLike<number> }), mov = src.bones.map(() => null as null | { evaluate(t: number): ArrayLike<number> });
+  for (const k of clip.tracks as (KeyframeTrack & { createInterpolant(): { evaluate(t: number): ArrayLike<number> } })[]) {
+    const dot = k.name.lastIndexOf('.'), i = src.at[k.name.slice(0, dot)];
+    if (i === undefined) continue;
+    if (k.name.endsWith('quaternion')) rot[i] = k.createInterpolant(); else if (k.name.endsWith('position')) mov[i] = k.createInterpolant();
+  }
+  const times = new Float32Array(n), out = dst.bones.map(() => new Float32Array(n * 4)), hips = new Float32Array(n * 3);
+  const sh = src.at.hips!, th = dst.at.hips!, restS = src.rest[sh]!, restT = dst.rest[th]!;
+  const ankS = src.rest[src.at.footl!]!.y, ankT = dst.rest[dst.at.footl!]!.y, k = (restT.y - ankT) / (restS.y - ankS);
+  // Deitado, o quadril desce à espessura do corpo; em pé, fica na altura da perna.
+  const LOW = 0.17, lowT = restT.y * 0.13;
+  // Saltos do pacote ficam baixos: um adulto pesado não sai um metro do chão.
+  const lift = (up: number) => 0.22 * (1 - Math.exp(-up / 0.34));
+  // Perto de em pé a descida é menor, para a base não virar agachamento.
+  const height = (y: number, low: number) => (y >= restS.y ? restT.y + lift((y - restS.y) * k) : restT.y - (restT.y - low) * Math.min(1, (restS.y - y) / (restS.y - LOW)) ** 1.6);
+  const calm = /^(Idle|Walking|Running|Interact|Use_Item)/.test(clip.name), shR = dst.at.handslotr!;
+  const twoHands = clip.name.startsWith('2H_Melee');
+  for (let f = 0; f < n; f++) {
+    const t = (times[f] = Math.min(clip.duration, f / FPS));
+    for (let i = 0; i < src.bones.length; i++) {
+      const r = rot[i]?.evaluate(t), m = mov[i]?.evaluate(t);
+      if (r) S.lq[i]!.set(r[0]!, r[1]!, r[2]!, r[3]!).normalize();
+      if (m) S.lp[i]!.set(m[0]!, m[1]!, m[2]!);
+    }
+    S.solve();
+    dst.bones.forEach((b, i) => T.lq[i]!.copy(S.lq[src.at[b.name]!]!));
+    const H = S.p[sh]!, up = Math.max(0, (H.y - restS.y) * k), extra = up - lift(up);
+    // De tronco em pé, o ponto mais baixo é um agachamento; só deitado o quadril encosta no chão.
+    const upright = Math.min(1, Math.max(0, (new Vector3(0, 1, 0).applyQuaternion(S.q[sh]!).y - 0.35) / 0.4)), low = lowT + (restT.y * 0.42 - lowT) * upright;
+    // O nó raiz não se move no corpo novo: o deslocamento todo fica no quadril.
+    T.lq[dst.at.root!]!.identity();
+    const hipWorld = v1.set(H.x * STRIDE, height(H.y, low), (H.z - 0) * STRIDE + restT.z);
+    T.lp[th]!.copy(hipWorld);
+    T.lq[th]!.copy(S.q[sh]!);
+    T.solve();
+    // Os braços do pacote abrem para contornar um tronco largo; quando pendem, voltam para junto do corpo.
+    for (const s of SIDES) {
+      const u = dst.at[`upperarm${s}`]!, chest = T.q[dst.at.chest!]!, d = new Vector3().subVectors(T.p[dst.at[`lowerarm${s}`]!]!, T.p[u]!).normalize(), local = d.clone().applyQuaternion(q1.copy(chest).invert());
+      const w = Math.min(1, Math.max(0, (-local.y - 0.25) / 0.45));
+      if (w <= 0) continue;
+      local.x *= 1 - 0.8 * w;
+      T.setWorld(u, new Quaternion().setFromUnitVectors(d, local.normalize().applyQuaternion(chest)).multiply(T.q[u]!));
+      const e = dst.at[`lowerarm${s}`]!, fore = new Vector3().subVectors(T.p[dst.at[`wrist${s}`]!]!, T.p[e]!).normalize(), lf = fore.clone().applyQuaternion(q1.copy(chest).invert());
+      if (lf.x * (s === 'l' ? 1 : -1) <= 0) continue;
+      lf.x *= 1 - 0.6 * w;
+      T.setWorld(e, new Quaternion().setFromUnitVectors(fore, lf.normalize().applyQuaternion(chest)).multiply(T.q[e]!));
+    }
+    if (calm) {
+      // Fora do golpe, a ponta da arma desce.
+      const wr = dst.at.wristr!, tip = new Vector3(0, 1, 0).applyQuaternion(T.q[shR]!), down = tip.clone().lerp(new Vector3(0, -1, 0), 0.28).normalize();
+      T.setWorld(wr, new Quaternion().setFromUnitVectors(tip, down).multiply(T.q[wr]!));
+    }
+    for (const s of SIDES) {
+      const [sa, sb, sc] = [src.at[`upperleg${s}`]!, src.at[`lowerleg${s}`]!, src.at[`foot${s}`]!], [ta, tb, tc] = [dst.at[`upperleg${s}`]!, dst.at[`lowerleg${s}`]!, dst.at[`foot${s}`]!];
+      const foot = S.p[sc]!, A = S.p[sa]!;
+      const goal = new Vector3((foot.x - A.x) * STRIDE + T.p[ta]!.x, 0, (foot.z - A.z) * STRIDE + T.p[ta]!.z);
+      goal.y = Math.max(ankT * 0.9, ankT + (foot.y - ankS) * k - extra);
+      // Joelho: para onde ele aponta no original; com a perna reta, para a frente do pé.
+      const line = new Vector3().subVectors(foot, A).normalize(), knee = new Vector3().subVectors(S.p[sb]!, A);
+      knee.addScaledVector(line, -knee.dot(line));
+      const ahead = new Vector3().subVectors(S.p[src.at[`toes${s}`]!]!, foot).setLength(0.02);
+      bend(T, ta, tb, tc, goal, knee.add(ahead));
+      T.setWorld(tc, S.q[sc]!);
+    }
+    if (twoHands) {
+      const sl = src.at.handslotl!, sr = src.at.handslotr!, tl = dst.at.handslotl!, tr = dst.at.handslotr!;
+      const rel = v2.subVectors(S.p[sl]!, S.p[sr]!).applyQuaternion(q1.copy(S.q[sr]!).invert()).clone(), off = Math.hypot(rel.x, rel.z), w = 1 - Math.min(1, Math.max(0, (off - 0.16) / 0.2));
+      if (w > 0) {
+        const want = new Vector3(0, Math.sign(rel.y || 1) * Math.min(0.46, Math.max(0.2, Math.abs(rel.y) * 1.3)), 0).applyQuaternion(T.q[tr]!).add(T.p[tr]!);
+        const goal = T.p[tl]!.clone().lerp(want, w).sub(T.p[tl]!).add(T.p[dst.at.wristl!]!);
+        const line = new Vector3().subVectors(S.p[src.at.wristl!]!, S.p[src.at.upperarml!]!).normalize(), elbow = new Vector3().subVectors(S.p[src.at.lowerarml!]!, S.p[src.at.upperarml!]!);
+        elbow.addScaledVector(line, -elbow.dot(line)); if (elbow.lengthSq() < 1e-6) elbow.set(0.4, -1, -0.3);
+        const hand = T.q[dst.at.wristl!]!.clone();
+        bend(T, dst.at.upperarml!, dst.at.lowerarml!, dst.at.wristl!, goal, elbow);
+        T.setWorld(dst.at.wristl!, hand);
+      }
+    }
+    T.lp[th]!.toArray(hips, f * 3);
+    dst.bones.forEach((_, i) => {
+      const q = T.lq[i]!, a = out[i]!;
+      if (f && q.x * a[f * 4 - 4]! + q.y * a[f * 4 - 3]! + q.z * a[f * 4 - 2]! + q.w * a[f * 4 - 1]! < 0) q.set(-q.x, -q.y, -q.z, -q.w);
+      q.toArray(a, f * 4);
+    });
+  }
+  const tracks: KeyframeTrack[] = dst.bones.map((b, i) => new QuaternionKeyframeTrack(`${b.name}.quaternion`, times, out[i]!));
+  tracks.push(new VectorKeyframeTrack('hips.position', times, hips));
+  return new Clip(clip.name, clip.duration, tracks);
+}

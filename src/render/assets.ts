@@ -1,15 +1,20 @@
 import {
-  type AnimationClip, Bone, BufferAttribute, type BufferGeometry, Color, DataTexture, Group, LinearFilter, Matrix3, Matrix4, Mesh, NearestFilter,
+  type AnimationClip, Bone, BufferAttribute, BufferGeometry, Color, DataTexture, Group, LinearFilter, Matrix3, Matrix4, Mesh, NearestFilter,
   RedFormat, SRGBColorSpace, Skeleton, SkinnedMesh, type Texture, TextureLoader, Uint16BufferAttribute, Vector3, type Object3D, type MeshStandardMaterial,
 } from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { characterMaterial, outlineMaterial, type CharacterMaterial } from './materials';
+import { characterMaterial, inkMaterial, outlineMaterial, sculptedMaterial, type CharacterMaterial } from './materials';
+import { readSkeleton, retarget, type Skeletal } from './retarget';
 
 declare global { interface Window { __ASSETS?: Record<string, string> } }
 
-export type Model = 'knight' | 'barbarian' | 'mage' | 'rogue' | 'rogue_hooded' | 'skeleton_minion' | 'skeleton_rogue';
+export type Model = 'knight' | 'barbarian' | 'mage' | 'rogue' | 'rogue_hooded' | 'skeleton_minion' | 'skeleton_rogue' | Sculpted;
+/** Personagens modelados para o jogo (pasta art/), de proporção adulta. */
+export type Sculpted = 'descartado' | 'espadachim' | 'cravo';
+const SCULPTED: Sculpted[] = ['descartado', 'espadachim', 'cravo'];
+export const isSculpted = (m: Model): m is Sculpted => (SCULPTED as Model[]).includes(m);
 const MODELS: Model[] = ['knight', 'barbarian', 'mage', 'rogue', 'rogue_hooded', 'skeleton_minion', 'skeleton_rogue'];
 export interface Palette { skin?: string; hair?: string; cloth?: string }
 
@@ -17,7 +22,7 @@ const templates = new Map<Model, { root: Group; map: Texture }>();
 export const clips = new Map<string, AnimationClip>();
 export const pieces = new Map<string, BufferGeometry>();
 export let dungeonMap: Texture;
-export const weapons = new Map<string, { geo: BufferGeometry; map: Texture }>();
+export const weapons = new Map<string, { geo: BufferGeometry; map: Texture; art?: boolean }>();
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 // Na versão de um arquivo só, a página pode proibir fetch até de blob:. Carregar pela tag de imagem funciona nos dois casos.
@@ -29,14 +34,16 @@ async function load(name: string): Promise<GLTF> {
 }
 
 export async function loadAssets(onProgress: (done: number, total: number) => void) {
-  const files = [...MODELS.map((m) => `${m}.glb`), 'anims.glb', 'dungeon.glb', 'weapons.glb'];
+  const files = [...MODELS, ...SCULPTED].map((m) => `${m}.glb`).concat('anims.glb', 'dungeon.glb', 'weapons.glb', 'armas.glb');
   let done = 0;
-  const [dungeon, arms, anims, ...models] = await Promise.all([...files.slice(-2), 'anims.glb', ...files.slice(0, MODELS.length)].map(async (f) => {
+  const [dungeon, arms, newArms, anims, ...models] = await Promise.all([...files.slice(-3), 'anims.glb', ...files.slice(0, -4)].map(async (f) => {
     const g = await load(f);
     onProgress(++done, files.length);
     return g;
   }));
   for (const c of anims!.animations) clips.set(c.name, c);
+  models.splice(MODELS.length).forEach((g, i) => sculpted.set(SCULPTED[i]!, sculpt(g!.scene)));
+  source = readSkeleton(anims!.scene, sculpted.get('cravo')!.names);
   models.forEach((g, i) => {
     let map: Texture | null = null;
     g!.scene.traverse((o) => { map ??= ((o as Mesh).material as MeshStandardMaterial | undefined)?.map ?? null; });
@@ -45,6 +52,11 @@ export async function loadAssets(onProgress: (done: number, total: number) => vo
   for (const node of dungeon!.scene.children) pieces.set(node.name, bake(node));
   dungeonMap = crisp(firstMap(dungeon!.scene));
   for (const node of arms!.scene.children) weapons.set(node.name, { geo: smoothNormals(bake(node)), map: crisp(firstMap(node)) });
+  for (const node of newArms!.scene.children) {
+    const m = node as Mesh, geo = m.geometry;
+    geo.setAttribute('aSmooth', geo.getAttribute('_traco'));
+    weapons.set(node.name, { geo, map: crisp(firstMap(node)), art: true });
+  }
 }
 function crisp(t: Texture) { t.colorSpace = SRGBColorSpace; t.magFilter = LinearFilter; t.anisotropy = 2; return t; }
 function firstMap(o: Object3D): Texture {
@@ -87,7 +99,11 @@ export function smoothNormals(g: BufferGeometry): BufferGeometry {
   return g;
 }
 
-export interface Rig { root: Group; mesh: SkinnedMesh; outline: SkinnedMesh; bones: Record<string, Bone>; mat: CharacterMaterial }
+export interface Rig {
+  root: Group; mesh: SkinnedMesh; outline: SkinnedMesh; bones: Record<string, Bone>; mat: CharacterMaterial;
+  /** Só nos modelos novos: troca entre a malha inteira e a leve, com ou sem a máscara. */
+  shape?: (light: boolean, masked: boolean) => void;
+}
 const cache = new Map<string, { geo: BufferGeometry; inverses: Matrix4[]; names: string[] }>();
 
 /**
@@ -95,6 +111,7 @@ const cache = new Map<string, { geo: BufferGeometry; inverses: Matrix4[]; names:
  * entram na mesma malha com peso 1 no osso em que estão presos.
  */
 export function makeRig(model: Model, palette: Palette = {}, hide: RegExp = /$^/): Rig {
+  if (isSculpted(model)) return makeSculpted(model, palette);
   const tpl = templates.get(model)!;
   const key = `${model}|${JSON.stringify(palette)}|${hide.source}`;
   const src = tpl.root.clone(true);
@@ -203,9 +220,94 @@ function sample(d: ImageData, u: number, v: number, out: Color): Color {
   return out.setRGB(d.data[o]! / 255, d.data[o + 1]! / 255, d.data[o + 2]! / 255, SRGBColorSpace);
 }
 
+// --- Modelos novos ---
+interface Sculpt { root: Object3D; map: Texture; names: string[]; inverses: Matrix4[]; base: BufferGeometry; index: Record<string, BufferAttribute>; skeleton: Skeletal; clips: Map<string, AnimationClip> }
+const sculpted = new Map<Sculpted, Sculpt>();
+let source: Skeletal;
+
+function sculpt(scene: Group): Sculpt {
+  const meshes: SkinnedMesh[] = [];
+  scene.traverse((o) => { if ((o as SkinnedMesh).isSkinnedMesh) meshes.push(o as SkinnedMesh); });
+  const first = meshes.find((m) => m.name === 'corpo')!, base = first.geometry, map = crisp((first.material as unknown as MeshStandardMaterial).map!);
+  map.anisotropy = 4;
+  const names = first.skeleton.bones.map((b) => b.name), inverses = first.skeleton.boneInverses.map((m) => m.clone());
+  const index = Object.fromEntries(meshes.map((m) => [m.name, m.geometry.index as BufferAttribute]));
+  meshes.forEach((m) => m.removeFromParent());
+  base.setAttribute('aSmooth', base.getAttribute('_traco')); base.deleteAttribute('_traco');
+  const root = new Group(); root.add(...scene.children);
+  return { root, map, names, inverses, base, index, skeleton: readSkeleton(root, names), clips: new Map() };
+}
+/** Junta as listas de triângulos; os vértices são os mesmos. */
+function joinIndex(...list: (BufferAttribute | undefined)[]) {
+  const all = list.filter((x) => !!x), out = new Uint16Array(all.reduce((n, a) => n + a.count, 0));
+  let k = 0;
+  for (const a of all) { out.set(a.array as Uint16Array, k); k += a.count; }
+  return new BufferAttribute(out, 1);
+}
+function variant(model: Sculpted, light: boolean, masked: boolean): BufferAttribute {
+  const s = sculpted.get(model)!, key = `=${light}|${masked}`, end = light ? '_leve' : '';
+  return (s.index[key] ??= joinIndex(s.index[`corpo${end}`], s.index[(masked && s.index.mascara ? 'mascara' : 'franja') + end]));
+}
+function makeSculpted(model: Sculpted, palette: Palette): Rig {
+  const s = sculpted.get(model)!, src = s.root.clone(true), byName: Record<string, Bone> = {};
+  src.traverse((o) => { byName[o.name] = o as Bone; });
+  const key = `${model}|${JSON.stringify(palette)}`;
+  let built = cache.get(key);
+  if (!built) {
+    const geo = s.base.clone(), zone = geo.getAttribute('_mascara'), n = zone.count, colors = new Uint8Array(n * 3).fill(255), c = new Color();
+    ([palette.skin, palette.hair, palette.cloth]).forEach((hex, k) => {
+      if (!hex) return;
+      c.set(hex);
+      for (let i = 0; i < n; i++) if (zone.getComponent(i, k) > 0.5) { colors[i * 3] = c.r * 255; colors[i * 3 + 1] = c.g * 255; colors[i * 3 + 2] = c.b * 255; }
+    });
+    geo.setAttribute('color', new BufferAttribute(colors, 3, true));
+    geo.setAttribute('aGlow', new BufferAttribute(new Uint8Array(n), 1, true));
+    geo.deleteAttribute('_mascara');
+    built = { geo, inverses: s.inverses, names: s.names };
+    cache.set(key, built);
+  }
+  const skeleton = new Skeleton(s.names.map((n) => byName[n]!), s.inverses), mat = sculptedMaterial(s.map);
+  const share = () => { const g = new BufferGeometry(); for (const [k, a] of Object.entries(built!.geo.attributes)) g.setAttribute(k, a); return g; };
+  const geo = share(), mesh = new SkinnedMesh(geo, mat), outline = new SkinnedMesh(geo, inkMaterial);
+  for (const m of [mesh, outline]) { m.bind(skeleton, new Matrix4()); m.frustumCulled = false; }
+  mesh.castShadow = true; mesh.receiveShadow = true;
+  const root = new Group(), shape = (light: boolean, masked: boolean) => { geo.setIndex(variant(model, light, masked)); };
+  shape(false, true);
+  root.add(src); src.add(mesh, outline);
+  return { root, mesh, outline, bones: byName, mat, shape };
+}
+/** A máscara solta, na pose da cabeça em repouso, para cair no chão. */
+export function looseMask(model: Sculpted): { geo: BufferGeometry; map: Texture; head: Matrix4 } | null {
+  const s = sculpted.get(model)!;
+  if (!s.index.mascara) return null;
+  const geo = new BufferGeometry(), n = s.base.getAttribute('position').count;
+  for (const k of ['position', 'normal', 'uv', 'aSmooth']) geo.setAttribute(k, s.base.getAttribute(k));
+  geo.setAttribute('color', new BufferAttribute(new Uint8Array(n * 3).fill(255), 3, true));
+  geo.setAttribute('aGlow', new BufferAttribute(new Uint8Array(n), 1, true));
+  geo.setIndex(s.index.mascara);
+  return { geo, map: s.map, head: s.inverses[s.names.indexOf('head')]! };
+}
+/** Clipe para o corpo do modelo: o original na KayKit, adaptado uma vez nos novos. */
+export function clipFor(model: Model, name: string): AnimationClip | undefined {
+  const clip = clips.get(name);
+  if (!clip || !isSculpted(model)) return clip;
+  const s = sculpted.get(model)!;
+  let made = s.clips.get(name);
+  if (!made) s.clips.set(name, (made = retarget(clip, source, s.skeleton)));
+  return made;
+}
+
 /** Três tons do sombreamento de manhwa. */
 export const toonRamp = (() => {
   const t = new DataTexture(new Uint8Array([70, 70, 165, 165, 165, 255, 255, 255]), 8, 1, RedFormat);
   t.minFilter = t.magFilter = NearestFilter; t.needsUpdate = true;
   return t;
 })();
+/** Faixas do acabamento de manhwa e transição do acabamento suave, para os modelos novos. */
+const ramp = (values: number[], smooth: boolean) => {
+  const t = new DataTexture(new Uint8Array(values), values.length, 1, RedFormat);
+  t.minFilter = t.magFilter = smooth ? LinearFilter : NearestFilter; t.needsUpdate = true;
+  return t;
+};
+export const inkRamp = ramp([88, 88, 88, 88, 88, 100, 178, 190, 190, 190, 250, 255, 255, 255, 255, 255], true);
+export const softRamp = ramp([72, 76, 84, 96, 110, 124, 148, 172, 194, 212, 226, 238, 246, 252, 255, 255], true);

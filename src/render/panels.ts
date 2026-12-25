@@ -91,7 +91,7 @@ function build(i: number, look: Look): Shot {
       const well = new Mesh(new CylinderGeometry(3.6, 3.6, 30, 12, 8, true), toon('#33405a')); (well.material as { side: number }).side = BackSide; well.position.y = 6; scene.add(well);
       const hole = new Mesh(new PlaneGeometry(3.4, 3.4), new MeshBasicMaterial({ color: '#fff2cc', fog: false, side: 2 })); hole.position.y = 13; hole.rotation.x = Math.PI / 2; scene.add(hole); const g = glow('#ffe9b0', 11, 0.7); g.position.y = 12.8; scene.add(g);
       const a = put(new Character('knight', 1.25, { hair: '#e8c56a', cloth: '#fff6e0' }, /Helmet|Cape/), 1.5, 9.8, -0.3, 0); still(a, '1H_Melee_Attack_Stab', 0.42); a.root.rotation.set(1.95, 0, 0.35);
-      const c = still(put(you(), -0.75, 4.4, 0.9, 0), 'Hit_B', 0.35); c.root.rotation.set(1.2, 0.4, 0);
+      const c = still(put(you(), -0.7, 5.4, 0.1, 0), 'Hit_B', 0.35); c.root.rotation.set(1.2, 0.4, 0);
       cam.position.set(-0.6, 0.2, -0.7); cam.up.set(0, 0, 1); cam.lookAt(0.1, 10, 0.2); lines = 'fall'; tone = '#0d0a18';
     }
   }

@@ -171,6 +171,34 @@ test.describe('celular', () => {
   });
 });
 
+test('estúdio de arte mostra cada modelo e volta ao título', async ({ page }) => {
+  const errors = await boot(page);
+  await page.getByRole('button', { name: 'Estúdio de arte' }).click();
+  for (const who of ['Descartado', 'Cravo', 'Duelo', 'Espadachim']) { await page.getByRole('button', { name: who, exact: true }).click(); await expect(page.locator('.studio .small')).toContainText(/[1-9]\d* chamadas/); }
+  await page.getByRole('button', { name: 'B: suave' }).click();
+  await page.getByRole('button', { name: 'Voltar' }).click();
+  await page.waitForSelector('.slotrow');
+  expect(errors).toEqual([]);
+});
+
+test('a máscara de Cravo cai na fase 2 e o visual troca durante a luta', async ({ page }) => {
+  const errors = await boot(page);
+  const seen = await page.evaluate(async () => {
+    await __game.quick('espadachim'); __game.teleport('P12', 0.5, 0.35, 90); __game.step(400);
+    const w = __game.game.world, view = __game.game.view, e = w.enemies.find((x: any) => x.def.boss), set = (v: string) => { __game.settings.value = { ...__game.settings.value, visual: v }; __game.step(100); };
+    const state = () => { const c = [...view.enemies.values()].find((x: any) => x.e === e).c; return { hero: view.hero.model, boss: c.model, mask: c.masked }; };
+    const before = state();
+    set('antigo'); const old = state(); set('manhwa');
+    e.hp = e.def.hp * 0.5; e.state = 'chase'; __game.step(600);
+    return { before, old, after: state(), phase: e.phase };
+  });
+  expect(seen.before).toMatchObject({ hero: 'espadachim', boss: 'cravo', mask: true });
+  expect(seen.old).toMatchObject({ hero: 'rogue', boss: 'barbarian' });
+  expect(seen.phase).toBe(2);
+  expect(seen.after).toMatchObject({ boss: 'cravo', mask: false });
+  expect(errors).toEqual([]);
+});
+
 test('a versão publicada não tem atalhos de teste', async ({ page }) => {
   await page.goto('http://localhost:4198/');
   await page.waitForSelector('.slotrow');
