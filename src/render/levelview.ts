@@ -1,0 +1,303 @@
+import { BufferAttribute, type BufferGeometry, Color, ConeGeometry, DoubleSide, Euler, Group, Matrix4, Mesh, PlaneGeometry, Quaternion, ShaderMaterial, type Scene, Sprite, SpriteMaterial, AdditiveBlending, Vector3 } from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import type { World } from '../sim/world';
+import { floorAt, type Level, type Room, TILE, WALL_HEIGHT, roomAt } from '../sim/level';
+import { hash, Rng } from '../sim/math';
+import { dungeonMap, pieces } from './assets';
+import { dungeonMaterial, flameTexture, fogWallMaterial } from './materials';
+import { glow, makeElevator, makeGate, makeItem, makeMeada, makeRoca, makeWheel } from './procedural';
+
+export interface Theme { fog: string; density: number; tint: string; sky: string; ground: string; skyPower: number; sun: string; sunPower: number; torch: string }
+export const THEMES: Record<string, Theme> = {
+  poco: { fog: '#142a30', density: 0.028, tint: '#9fc4c4', sky: '#7fb6c0', ground: '#2c2342', skyPower: 1.15, sun: '#bfe6ea', sunPower: 1.25, torch: '#ffab4d' },
+  patamar: { fog: '#2a2036', density: 0.02, tint: '#d8c3b4', sky: '#c4a4c8', ground: '#3a2844', skyPower: 1.25, sun: '#ffdcae', sunPower: 1.5, torch: '#ffb866' },
+};
+
+interface Chunk { mesh: Mesh; rooms: string[] }
+interface Torch { x: number; y: number; z: number; rooms: string[]; flame: Sprite }
+
+/** Desenha a planta: cada sala vira uma malha só, com a luz das tochas assada nos vértices. */
+export class LevelView {
+  readonly group = new Group();
+  readonly torches: Torch[] = [];
+  private chunks: Chunk[] = [];
+  private props = new Map<string, Mesh>();
+  private gates = new Map<string, { obj: Group | Mesh; rooms: string[]; open: number }>();
+  private loot = new Map<string, { obj: Group; room: string; chest: boolean }>();
+  private rocas: { id: string; view: ReturnType<typeof makeRoca>; room: string; point: World['level']['points'][number] }[] = [];
+  private meada = makeMeada();
+  private fogWalls: ShaderMaterial[] = [];
+  wheel: ReturnType<typeof makeWheel> | null = null;
+  private elevators: { obj: Group; after?: string; room: string }[] = [];
+  private vis = '';
+
+  constructor(scene: Scene, readonly level: Level, private world: World) {
+    const theme = THEMES[level.id]!;
+    const mat = dungeonMaterial(dungeonMap, theme.tint);
+    this.placeTorches();
+    const parts = new Map<string, BufferGeometry[]>();
+    const add = (rooms: string[], piece: string, x: number, y: number, z: number, yaw = 0, sx = 1, sy = 1, tilt?: Euler) => {
+      const key = [...rooms].sort().join('+');
+      const g = pieces.get(piece);
+      if (!g) throw new Error(`Peça ausente: ${piece}`);
+      const c = g.clone();
+      const q = new Quaternion().setFromEuler(tilt ?? new Euler(0, yaw, 0));
+      c.applyMatrix4(new Matrix4().compose(new Vector3(x, y, z), q, new Vector3(sx, sy, 1)));
+      let list = parts.get(key);
+      if (!list) parts.set(key, (list = []));
+      list.push(c);
+    };
+    for (const id in level.rooms) this.floor(level.rooms[id]!, add);
+    this.walls(add);
+    for (const [key, list] of parts) {
+      const g = mergeGeometries(list)!;
+      const rooms = key.split('+');
+      this.bakeLight(g, theme, rooms);
+      const mesh = new Mesh(g, mat);
+      mesh.receiveShadow = true;
+      this.chunks.push({ mesh, rooms });
+      this.group.add(mesh);
+    }
+    for (const p of world.props) {
+      const g = pieces.get(p.piece)!.clone().applyMatrix4(new Matrix4().compose(new Vector3(p.pos.x, p.pos.y, p.pos.z), new Quaternion().setFromEuler(new Euler(0, p.yaw, 0)), new Vector3(1, 1, 1)));
+      this.bakeLight(g, theme, [p.room]);
+      const m = new Mesh(g, mat);
+      m.receiveShadow = true;
+      m.userData.room = p.room;
+      this.props.set(p.id, m); this.group.add(m);
+    }
+    this.doors(mat, theme);
+    this.points();
+    for (const l of level.loot) {
+      if (world.save.world.looted.includes(l.id)) { if (l.chest) this.chest(l.id, l.pos, l.yaw ?? 0, l.room, theme, mat, true); continue; }
+      if (l.chest) this.chest(l.id, l.pos, l.yaw ?? 0, l.room, theme, mat, false);
+      else { const o = makeItem(l.gives[0]!.type === 'memory' ? '#9FE8FF' : '#F7E3A1'); o.position.set(l.pos.x, l.pos.y, l.pos.z); this.group.add(o); this.loot.set(l.id, { obj: o, room: l.room, chest: false }); }
+    }
+    this.group.add(this.meada.group);
+    if (level.id === 'poco') this.shaft();
+    scene.add(this.group);
+    this.refresh();
+  }
+  private floor(r: Room, add: (rooms: string[], piece: string, x: number, y: number, z: number, yaw?: number, sx?: number, sy?: number, tilt?: Euler) => void) {
+    const rng = new Rng(hash(`piso/${r.id}`));
+    if (r.ramp) {
+      const run = r.ramp.axis === 'x' ? r.x1 - r.x0 : r.z1 - r.z0, rise = r.ramp.to - r.ramp.from, a = Math.atan2(rise, run), n = run / TILE;
+      const k = Math.hypot(run, rise) / run;
+      for (let i = 0; i < n; i++) {
+        const x = r.ramp.axis === 'x' ? r.x0 + TILE * (i + 0.5) : (r.x0 + r.x1) / 2, z = r.ramp.axis === 'x' ? (r.z0 + r.z1) / 2 : r.z0 + TILE * (i + 0.5);
+        const y = floorAt(r, x, z);
+        if (r.ramp.axis === 'x') add([r.id], 'floor_wood_large_dark', x, y, z, 0, k, 1, new Euler(0, 0, a));
+        else add([r.id], 'floor_wood_large_dark', x, y, z, 0, 1, 1, new Euler(-a, 0, 0));
+        // Travessas: dão leitura de subida sem mudar a colisão.
+        for (let s = 0; s < 4; s++) { const o = -1.5 + s; const px = r.ramp.axis === 'x' ? x + o : x, pz = r.ramp.axis === 'x' ? z : z + o; add([r.id], 'barrier_half', px, floorAt(r, px, pz) - 0.98, pz - 1, Math.PI / 2 * (r.ramp.axis === 'x' ? -1 : 0), 1, 1); }
+      }
+      return;
+    }
+    const dirt = r.id === 'P1' || r.id === 'P13';
+    for (let x = r.x0; x < r.x1; x += TILE) for (let z = r.z0; z < r.z1; z += TILE) {
+      const v = rng.next();
+      const piece = dirt ? (v < 0.3 ? 'floor_dirt_large_rocky' : 'floor_dirt_large') : v < 0.1 ? 'floor_tile_big_grate' : v < 0.2 && r.id !== 'P12' ? 'floor_dirt_large' : 'floor_tile_large';
+      add([r.id], piece, x + 2, r.y, z + 2, Math.floor(rng.next() * 4) * (Math.PI / 2));
+    }
+  }
+  private walls(add: (rooms: string[], piece: string, x: number, y: number, z: number, yaw?: number, sx?: number, sy?: number) => void) {
+    const rng = new Rng(hash(`parede/${this.level.id}`));
+    for (const w of this.level.walls) {
+      const yaw = w.along === 'x' ? 0 : Math.PI / 2;
+      for (let y = w.y0, row = 0; y < w.y1; y += WALL_HEIGHT, row++) {
+        if (w.len === 2) { const s = w.along === 'x' ? [w.x - 1, w.z] : [w.x, w.z + 1]; add(w.rooms, 'wall_half', s[0]!, y, s[1]!, yaw); continue; }
+        const v = rng.next();
+        const piece = row > 0 ? 'wall' : v < 0.1 ? 'wall_archedwindow_gated' : v < 0.2 ? 'wall_pillar' : v < 0.28 ? 'wall_scaffold' : v < 0.34 ? 'wall_arched' : 'wall';
+        add(w.rooms, piece, w.x, y, w.z, yaw + (rng.next() < 0.5 ? Math.PI : 0));
+      }
+    }
+    // Estandartes e correntes: marcam o caminho principal e a arena.
+    for (const t of this.torches) add(t.rooms, 'torch_mounted', t.x, t.y, t.z, (t.flame.userData.yaw as number));
+  }
+  private placeTorches() {
+    const theme = THEMES[this.level.id]!;
+    for (const id in this.level.rooms) {
+      const r = this.level.rooms[id]!, cold = id === 'P13';
+      const spots: [number, number, number, number][] = [];
+      const doors = this.level.doors.filter((d) => d.a === id || d.b === id);
+      const free = (x: number, z: number) => doors.every((d) => Math.hypot(d.x - x, d.z - z) > 2.4);
+      const w = r.x1 - r.x0, d = r.z1 - r.z0, gap = 8;
+      const nx = Math.max(1, Math.round(w / gap)), nz = Math.max(1, Math.round(d / gap));
+      for (let i = 0; i < nx; i++) { const x = r.x0 + (w * (i + 0.5)) / nx; spots.push([x, r.z0 + 0.5, 0, 0], [x, r.z1 - 0.5, Math.PI, 0]); }
+      if (d > 8) for (let i = 0; i < nz; i++) { const z = r.z0 + (d * (i + 0.5)) / nz; spots.push([r.x0 + 0.5, z, Math.PI / 2, 0], [r.x1 - 0.5, z, -Math.PI / 2, 0]); }
+      const rng = new Rng(hash(`tocha/${id}`));
+      for (const [x, z, yaw] of spots) {
+        if (!free(x, z) || (spots.length > 4 && rng.next() < 0.35) || (cold && this.torches.some((t) => t.rooms[0] === id))) continue;
+        const y = floorAt(r, x, z) + 2.35;
+        const flame = new Sprite(new SpriteMaterial({ map: flameTexture, color: cold ? '#8fd0ff' : theme.torch, blending: AdditiveBlending, depthWrite: false, transparent: true }));
+        flame.scale.set(0.55, 0.85, 1);
+        flame.position.set(x + Math.sin(yaw) * 0.42, y + 0.85, z + Math.cos(yaw) * 0.42);
+        flame.userData = { yaw, cold };
+        this.group.add(flame);
+        this.torches.push({ x, y, z, rooms: [id], flame });
+      }
+    }
+  }
+  /** Luz quente das tochas e escuridão nos cantos, por vértice. Só conta tocha da própria sala. */
+  private bakeLight(g: BufferGeometry, theme: Theme, rooms: string[]) {
+    const p = g.getAttribute('position'), n = g.getAttribute('normal'), out = new Float32Array(p.count * 3);
+    const warm = new Color(theme.torch), cold = new Color('#5f9bd6');
+    const lights = this.torches.filter((t) => t.rooms.some((r) => rooms.includes(r) || this.level.doors.some((d) => (d.a === r && rooms.includes(d.b)) || (d.b === r && rooms.includes(d.a)))));
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+      let r = 0, gg = 0, b = 0;
+      for (const t of lights) {
+        const f = t.flame.position, dx = f.x - x, dy = f.y - y, dz = f.z - z, d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 > 90) continue;
+        const d = Math.sqrt(d2), ndl = Math.max(0.12, (n.getX(i) * dx + n.getY(i) * dy + n.getZ(i) * dz) / d);
+        const k = (ndl * 3.4) / (1 + d2 * 0.32) * (1 - d2 / 90);
+        const c = t.flame.userData.cold ? cold : warm;
+        r += c.r * k; gg += c.g * k; b += c.b * k;
+      }
+      out[i * 3] = r; out[i * 3 + 1] = gg; out[i * 3 + 2] = b;
+    }
+    g.setAttribute('aBaked', new BufferAttribute(out, 3));
+  }
+  private doors(mat: ReturnType<typeof dungeonMaterial>, theme: Theme) {
+    for (const d of this.level.doors) {
+      const yaw = d.axis === 'x' ? Math.PI / 2 : 0, rooms = [d.a, d.b];
+      if (d.type === 'atalho') {
+        const g = makeGate(); g.position.set(d.x, d.y, d.z); g.rotation.y = yaw;
+        this.group.add(g); this.gates.set(d.id, { obj: g, rooms, open: 0 });
+      } else if (d.type === 'segredo') {
+        const g = pieces.get('wall_cracked')!.clone().applyMatrix4(new Matrix4().makeRotationY(yaw).setPosition(d.x, d.y, d.z));
+        this.bakeLight(g, theme, rooms);
+        const m = new Mesh(g, mat);
+        this.group.add(m); this.gates.set(d.id, { obj: m, rooms, open: 0 });
+      } else if (d.type === 'chefe') {
+        const fm = fogWallMaterial(), m = new Mesh(new PlaneGeometry(4, 4.2), fm);
+        m.position.set(d.x, d.y + 2.1, d.z); m.rotation.y = yaw;
+        this.fogWalls.push(fm);
+        this.group.add(m); this.gates.set(d.id, { obj: m, rooms, open: 0 });
+      }
+    }
+  }
+  private chest(id: string, pos: { x: number; y: number; z: number }, yaw: number, room: string, theme: Theme, mat: ReturnType<typeof dungeonMaterial>, looted: boolean) {
+    const g = pieces.get(looted ? 'chest' : 'chest_gold')!.clone().applyMatrix4(new Matrix4().makeRotationY((yaw * Math.PI) / 180).setPosition(pos.x, pos.y, pos.z));
+    this.bakeLight(g, theme, [room]);
+    const o = new Group();
+    o.add(new Mesh(g, mat));
+    if (!looted) { const s = glow('#FFC24A', 2.6, 0.45); s.position.set(pos.x, pos.y + 1, pos.z); o.add(s); }
+    this.group.add(o);
+    this.loot.set(id, { obj: o, room, chest: true });
+  }
+  private points() {
+    for (const p of this.level.points) {
+      const yaw = ((p.yaw ?? 0) * Math.PI) / 180;
+      if (p.kind === 'roca') {
+        const v = makeRoca(this.level.id === 'patamar');
+        v.group.position.set(p.pos.x, p.pos.y, p.pos.z); v.group.rotation.y = yaw;
+        this.group.add(v.group); this.rocas.push({ id: p.id, view: v, room: p.room, point: p });
+      } else if (p.kind === 'wheel') {
+        this.wheel = makeWheel(1.7);
+        this.wheel.group.position.set(p.pos.x, p.pos.y + 2.2, p.pos.z); this.wheel.group.rotation.y = yaw;
+        this.group.add(this.wheel.group);
+      } else if (p.kind === 'elevator') {
+        const e = makeElevator(); e.position.set(p.pos.x, p.pos.y, p.pos.z); e.rotation.y = yaw;
+        this.group.add(e); this.elevators.push({ obj: e, after: p.afterBoss, room: p.room });
+      }
+    }
+  }
+  /** Luz do alçapão, bem longe lá em cima. */
+  private shaft() {
+    const r = this.level.rooms.P1!;
+    const m = new Mesh(new ConeGeometry(3.4, 22, 24, 1, true), new ShaderMaterial({
+      transparent: true, depthWrite: false, side: DoubleSide, blending: AdditiveBlending,
+      vertexShader: 'varying float h; varying vec3 n; varying vec3 v; void main(){ h = uv.y; vec4 mv = modelViewMatrix * vec4(position,1.0); n = normalize(normalMatrix * normal); v = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
+      fragmentShader: 'varying float h; varying vec3 n; varying vec3 v; void main(){ float e = pow(abs(dot(n, v)), 1.6); gl_FragColor = vec4(vec3(0.75, 0.93, 0.95), e * 0.2 * smoothstep(0.0, 0.15, h) * smoothstep(1.0, 0.5, h)); }',
+    }));
+    m.position.set(r.x0 + 5, 11, (r.z0 + r.z1) / 2);
+    m.userData.room = 'P1';
+    this.group.add(m);
+  }
+
+  breakProp(id: string) { const m = this.props.get(id); if (m) { m.removeFromParent(); m.geometry.dispose(); this.props.delete(id); } }
+  private sight = new Map<string, Set<string>>();
+  /** Salas com alguma linha livre até a sala dada, na planta. Portas contam como vão; parede falsa, só depois de aberta. */
+  private seenFrom(id: string): Set<string> {
+    const cached = this.sight.get(id);
+    if (cached) return cached;
+    const spots = (r: Room) => { const out: [number, number][] = []; for (let i = 0; i < 5; i++) for (let j = 0; j < 5; j++) out.push([r.x0 + 0.6 + ((r.x1 - r.x0 - 1.2) * i) / 4, r.z0 + 0.6 + ((r.z1 - r.z0 - 1.2) * j) / 4]); return out; };
+    const shut = this.level.doors.filter((d) => d.type === 'segredo' && !this.world.isOpen(d));
+    const lines = [...this.level.walls.filter((w) => w.len === 2 || !this.level.doors.some((d) => d.x === w.x && d.z === w.z)).map((w) => ({ x: w.x, z: w.z, along: w.along, half: w.len / 2 })), ...shut.map((d) => ({ x: d.x, z: d.z, along: d.axis === 'x' ? 'z' as const : 'x' as const, half: 2 }))];
+    const clear = (ax: number, az: number, bx: number, bz: number) => {
+      for (const l of lines) {
+        const [p0, p1, q0, q1, line, mid] = l.along === 'x' ? [az, bz, ax, bx, l.z, l.x] : [ax, bx, az, bz, l.x, l.z];
+        if ((p0 - line) * (p1 - line) >= 0) continue;
+        const q = q0 + ((q1 - q0) * (line - p0)) / (p1 - p0);
+        if (Math.abs(q - mid) < l.half) return false;
+      }
+      return true;
+    };
+    const from = this.level.rooms[id]!, mine = spots(from), out = new Set([id]);
+    for (const d of this.level.doors) if (d.a === id || d.b === id) out.add(d.a === id ? d.b : d.a);
+    for (const other in this.level.rooms) {
+      if (out.has(other)) continue;
+      const theirs = spots(this.level.rooms[other]!);
+      if (mine.some(([ax, az]) => theirs.some(([bx, bz]) => Math.hypot(ax - bx, az - bz) < 46 && clear(ax, az, bx, bz)))) out.add(other);
+    }
+    this.sight.set(id, out);
+    return out;
+  }
+  /** Mostra só o que dá para ver da sala do jogador e da sala em que está a câmera. */
+  setRoom(room: string, camera?: string) {
+    const near = new Set([...this.seenFrom(room), ...(camera && camera !== room ? this.seenFrom(camera) : [])]);
+    const key = [...near].join();
+    if (key === this.vis) return;
+    this.vis = key;
+    const show = (r: string[]) => r.some((x) => near.has(x));
+    for (const c of this.chunks) c.mesh.visible = show(c.rooms);
+    for (const m of this.props.values()) m.visible = near.has(m.userData.room as string);
+    for (const t of this.torches) t.flame.visible = show(t.rooms);
+    for (const g of this.gates.values()) g.obj.visible = show(g.rooms) && g.open < 1;
+    this.visible = near;
+  }
+  visible = new Set<string>();
+  refresh() { this.vis = ''; this.sight.clear(); this.setRoom(this.world.room.id); }
+
+  update(dt: number, time: number, eye: { x: number; z: number }) {
+    const w = this.world, s = w.save.world;
+    this.setRoom(w.room.id, roomAt(this.level, eye.x, eye.z)?.id);
+    for (const t of this.torches) if (t.flame.visible) { const f = 1 + Math.sin(time * 11 + t.x * 3) * 0.07 + Math.sin(time * 17 + t.z) * 0.06; t.flame.scale.set(0.55 * (2 - f), 0.85 * f, 1); }
+    for (const l of this.level.loot) {
+      const v = this.loot.get(l.id);
+      if (!v) continue;
+      const got = s.looted.includes(l.id);
+      v.obj.visible = this.visible.has(l.room) && (v.chest || !got);
+      if (v.chest && got && v.obj.children.length > 1) v.obj.children[1]!.visible = false;
+      if (!v.chest) v.obj.children[1]!.scale.setScalar(1.8 + Math.sin(time * 3 + l.pos.x) * 0.35);
+    }
+    for (const d of this.level.doors) {
+      const g = this.gates.get(d.id);
+      if (!g) continue;
+      const boss = d.type === 'chefe';
+      const open = boss ? !!this.level.boss && s.bossesDown.length > 0 && !w.bossActive : w.isOpen(d);
+      if (open && g.open < 1) {
+        g.open = Math.min(1, g.open + dt / (d.type === 'segredo' ? 0.05 : 1.1));
+        if (d.type === 'atalho') g.obj.position.y = d.y + g.open * 3.8;
+        if (g.open >= 1) { g.obj.visible = false; if (d.type === 'segredo') this.refresh(); }
+      }
+    }
+    for (const f of this.fogWalls) f.uniforms.time!.value = time;
+    for (const r of this.rocas) {
+      const on = !r.point.afterBoss || s.bossesDown.includes(r.point.afterBoss), lit = s.lit.includes(r.id);
+      r.view.group.visible = on && this.visible.has(r.room);
+      r.view.thread.visible = r.view.light.visible = lit;
+      if (lit) { r.view.wheel.rotation.z -= dt * 0.9; r.view.light.scale.setScalar((3.2 + Math.sin(time * 2) * 0.3)); }
+    }
+    for (const e of this.elevators) e.obj.visible = (!e.after || s.bossesDown.includes(e.after)) && this.visible.has(e.room);
+    if (this.wheel) { this.wheel.group.visible = this.visible.has('H3'); this.wheel.spin.rotation.z -= dt * 0.12; }
+    const b = s.bloodstain;
+    this.meada.group.visible = !!b && b.level === this.level.id;
+    if (b) { this.meada.group.position.set(...b.pos); this.meada.ball.rotation.y += dt * 1.4; this.meada.ball.position.y = 0.7 + Math.sin(time * 2) * 0.08; }
+  }
+  dispose() {
+    this.group.removeFromParent();
+    this.group.traverse((o) => { const m = o as Mesh; if (m.isMesh && m.geometry && !m.userData.shared) m.geometry.dispose(); });
+  }
+}

@@ -1,0 +1,35 @@
+# Decisões de desenvolvimento
+
+As specs ficam no Notion do autor e não foram copiadas para cá, porque este repositório é público. Este arquivo registra o que a implementação decidiu ou mudou.
+
+## Escopo desta versão (marcos 0 a 3)
+
+- As seis classes no estágio I e os 19 Dons já existem, embora a spec os previsse para o marco 4. Sem isso, o primeiro sorteio não poderia seguir as chances mostradas na tela.
+- O refúgio tem Roca, Roda, boneco de treino e três personagens. Forja, loja, troca de classe e evolução ficam para depois.
+- O Elevador Velho só desce.
+
+## Combate
+
+- Fora de combate, a esquiva sai ao soltar o botão, para que segurar para correr não custe uma esquiva. Em combate ela sai ao apertar.
+- O pesado usa o preparo do leve vezes 1,6 e a recuperação vezes 1,3. Carrega em 550 ms.
+- O acúmulo de estados só começa a cair depois de 3 s sem novo acúmulo. O Ceifador soma 20 por golpe, e não 10: com 10, o Corte de Fio quase nunca acontecia.
+- Três golpes leves seguidos interrompem um inimigo comum; depois ele resiste por 1,5 s.
+- Nas lutas simuladas, o Mago vence Cravo com mais facilidade que as outras classes. Os números não foram ajustados antes de um teste com gente.
+- Golpe, projétil, crítico, mira automática e Passo Sombrio exigem linha livre até o corpo do alvo; basta um lado dele à vista. Vale também para os golpes dos inimigos.
+- O Ceifador de Fios perde mais nas lutas simuladas, em parte porque o robô o usa mal. Com pesado nas aberturas e Puxão só para se aproximar, ele sobe de 13 para 24 vitórias em 60, ainda sem usar Dívida. Os números esperam um teste com gente.
+
+## Imagem
+
+- A criação mostra a personagem de frente e deixa girar, a pedido de quem testou; a ideia original era nunca mostrar o rosto.
+- Os personagens KayKit são de cabeça grande. No carregamento, a cabeça cai para 64%, as pernas crescem e a capa fica mais estreita. Continuam estilizados, sem parecer infantis.
+- O instante do impacto de cada animação foi medido pela velocidade da arma no clipe.
+- Cada sala desenha só o que tem linha livre até ela.
+
+## Dados preparados para crescer
+
+- Cada classe tem `enabled` e `weight`; o sorteio refaz as chances entre as ligadas.
+- O save aceita quatro estágios por classe, tem número de versão e uma tabela de migrações.
+
+## Ferramentas
+
+- `@playwright/test` está fixo na 1.63.0, a versão do navegador disponível no ambiente de desenvolvimento.
