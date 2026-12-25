@@ -46,7 +46,7 @@ As specs ficam no Notion do autor e não foram copiadas para cá, porque este re
 - O Couro de Guarda (defesa 14) entrou na sala P8 do Poço, para a roupa mudar antes do primeiro chefe.
 - No estágio II cada caminho tem silhueta e cor de brilho próprias, por cima do Couro de Guarda. Sobre os Trapos, a peça do estágio I vale só até a primeira evolução: do estágio II em diante os Trapos vestem como o Couro de Guarda, para a cena de evolução sempre mostrar roupa nova. É só imagem, a defesa não muda.
 - O estágio III muda a silhueta inteira, de costas principalmente, e o nome do caminho no save não muda.
-- As armaduras do Ossuário usam os códigos `arm_cinzas`, `arm_costelas` e `arm_treino`. Cada uma tem defesa e lugar na zona.
+- As armaduras do Ossuário usam os códigos `arm_cinzas`, `arm_costelas` e `arm_treino`. O Manto de Cinzas e o Colete de Costelas já são itens da zona; as Faixas de Treino continuam só com aparência, até o Mestre Ivo existir.
 - A armadura muda o corpo e a classe assina por cima. A aparência sai do que o save já guarda.
 - O gume dos machados de Cravo e do Guardião foi virado para o lado do golpe. É só imagem: alcance e tempo não mudaram.
 - O menu do personagem mostra o boneco girando. As janelas altas agora rolam dentro da tela do celular.
