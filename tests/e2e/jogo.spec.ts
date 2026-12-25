@@ -174,7 +174,7 @@ test.describe('celular', () => {
 test('estúdio de arte mostra cada modelo e volta ao título', async ({ page }) => {
   const errors = await boot(page);
   await page.getByRole('button', { name: 'Estúdio de arte' }).click();
-  for (const who of ['Evolução', 'Cravo', 'Guarda', 'Moradores', 'Duelo', 'Herói', 'Couro de Guarda', 'III, traje completo']) { await page.getByRole('button', { name: who, exact: true }).click(); await expect(page.locator('.studio .small')).toContainText(/[1-9]\d* chamadas/); }
+  for (const who of ['Evolução', 'Cravo', 'Guarda', 'Colono', 'Besteiro', 'Moradores', 'Duelo', 'Herói', 'Couro de Guarda', 'III, traje completo']) { await page.getByRole('button', { name: who, exact: true }).click(); await expect(page.locator('.studio .small')).toContainText(/[1-9]\d* chamadas/); }
   await page.getByRole('button', { name: 'B: suave' }).click();
   await page.getByRole('button', { name: 'Voltar' }).click();
   await page.waitForSelector('.slotrow');
@@ -212,6 +212,25 @@ test('o Guarda e os moradores usam o modelo novo e voltam ao antigo pela opção
   await page.evaluate(() => { __game.game.travel('patamar:H1'); __game.step(200); });
   await expect.poll(town).toEqual(['bento', 'zita', 'tome']);
   await set('antigo'); expect(await town()).toEqual(['barbarian', 'mage', 'rogue']);
+  expect(errors).toEqual([]);
+});
+
+test('os esqueletos do Poço usam o modelo novo, a besta aponta para o alvo e o visual antigo continua', async ({ page }) => {
+  const errors = await boot(page);
+  const set = (visual: string) => page.evaluate((v) => { __game.settings.value = { ...__game.settings.value, visual: v }; __game.step(100); }, visual);
+  const pit = () => page.evaluate(() => { const all = [...__game.game.view.enemies.values()] as any[]; return ['colono', 'besteiro'].map((id) => [...new Set(all.filter((x) => x.c && x.e.def.id === id).map((x) => x.c.model))].join()); });
+  await page.evaluate(async () => { await __game.quick('espadachim'); __game.teleport('P7', 0.5, 0.5, 0); __game.step(200); });
+  await expect.poll(pit).toEqual(['colono', 'besteiro']);
+  // Quanto a ponta da besta segue a frente do corpo, na pose de mira.
+  const aim = await page.evaluate(() => {
+    const v = ([...__game.game.view.enemies.values()] as any[]).find((x) => x.e.def.id === 'besteiro'), c = v.c;
+    c.clearPose(); c.life.look = null; c.play('2H_Ranged_Aiming', 0); for (let i = 0; i < 40; i++) c.update(1 / 30); c.root.updateMatrixWorld(true);
+    const m = c.held.find((h: any) => /besta/.test(h.name)).mesh.matrixWorld.elements, y = c.root.rotation.y;
+    return (m[8] * Math.sin(y) + m[10] * Math.cos(y)) / Math.hypot(m[8], m[9], m[10]);
+  });
+  expect(aim).toBeGreaterThan(0.9);
+  await set('antigo'); expect(await pit()).toEqual(['skeleton_minion', 'skeleton_rogue']);
+  await set('manhwa'); expect(await pit()).toEqual(['colono', 'besteiro']);
   expect(errors).toEqual([]);
 });
 

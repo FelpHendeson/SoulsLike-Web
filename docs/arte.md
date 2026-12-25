@@ -1,12 +1,12 @@
 # Arte dos personagens
 
-Etapa atual: as seis classes no primeiro estágio, o Espadachim até o estágio III, Cravo, o Guarda Esquecido e os três moradores do Patamar. Colonos e besteiros ainda usam os modelos antigos.
+Etapa atual: as seis classes no primeiro estágio, o Espadachim até o estágio III, Cravo, os três inimigos comuns do Poço e os três moradores do Patamar.
 
 ## Origem
 
 | Arquivo | Fonte | Licença |
 | --- | --- | --- |
-| `descartado.glb` (Trapos), `guarda.glb` (Couro de Guarda), `espadachim.glb` (traje do estágio III), `cravo.glb`, `esquecido.glb` (Guarda Esquecido), `bento.glb`, `zita.glb`, `tome.glb` | Roupa, cabelo, armadura e pintura feitos em `art/`, sobre a malha humana e as variações de corpo do MakeHuman (commit `a8bc2d54`) | CC0 |
+| `descartado.glb` (Trapos), `guarda.glb` (Couro de Guarda), `espadachim.glb` (traje do estágio III), `cravo.glb`, `esquecido.glb` (Guarda Esquecido), `bento.glb`, `zita.glb`, `tome.glb`, `colono.glb`, `besteiro.glb` | Roupa, cabelo, armadura e pintura feitos em `art/`, sobre a malha humana e as variações de corpo do MakeHuman (commit `a8bc2d54`) | CC0 |
 | `armas.glb` | Feitas em `art/armas.py` | Do projeto |
 | Animações | Clipes da KayKit, adaptados ao abrir o jogo por `src/render/retarget.ts` | CC0 |
 
@@ -24,7 +24,9 @@ Nenhum serviço pago nem gerador de imagem entrou no processo.
 | Cravo, máscara | 1.552 | 690 | a mesma | |
 | Guarda Esquecido | 7.999 | 5.167 | 1 | 0,55 MB, em segundo plano |
 | Bento, Nona Zita e Tomé | até 11.000 cada | de 5.183 a 6.493 | 1 cada | de 0,55 a 0,63 MB cada, em segundo plano |
-| Armas: três espadas, machado de Cravo, cajado, adaga, machado de lenha, dois escudos, espada de vidro, foice e martelo | até 1.820 cada | | 1 cada | 0,60 MB |
+| Colono do Poço | 7.999 | 4.110 | 1 | 0,59 MB, em segundo plano |
+| Besteiro de Vigia | 8.000 | 4.348 | 1 | 0,55 MB, em segundo plano |
+| Armas: três espadas, machado de Cravo, cajado, adaga, machado de lenha, dois escudos, espada de vidro, foice, martelo e besta | até 1.820 cada | | 1 cada | 0,64 MB |
 
 As malhas usam os 23 ossos e os nomes da KayKit, sem clipe novo, e mais alguns só de balanço (pálpebras, mechas, abas, chaves e correntes), que os clipes não conhecem. A malha leve entra na qualidade baixa.
 
@@ -37,11 +39,13 @@ As malhas usam os 23 ossos e os nomes da KayKit, sem clipe novo, e mais alguns s
 
 Com os modelos do Guarda e dos moradores, a sala P5 do Poço chegou a 73 chamadas e 190.629 triângulos no computador, e a 71 e 189.550 em 844×390. O Patamar chegou a 116 e 200.815 no computador, e a 84 e 108.492 em 844×390.
 
+Com colonos e besteiros, a vista mais pesada encontrada foi da sala P8 para a P7, com cinco inimigos: 113 chamadas e 336.047 triângulos no computador, 98 e 238.500 em 844×390 na qualidade baixa. Para ficar abaixo do teto, o contorno dos inimigos some a partir de 11 m nessa qualidade; nas outras, a partir de 18 m.
+
 As medidas da tabela são com o Guardião, que leva duas peças nas mãos. Em luta, com o Espadachim, faíscas, labaredas e cacos na tela, o computador chegou a 94 chamadas e 208.296 triângulos.
 
 O teto para celular é de 150 chamadas e 250 mil triângulos. Os quadros por segundo em aparelho real ainda não foram medidos: o ambiente de desenvolvimento desenha por software.
 
-O primeiro download soma 11,1 MB, para um teto de 12 MB. O Couro de Guarda, o Guarda Esquecido e os moradores vêm em segundo plano, depois do título, e o traje do estágio III só ao vestir (`LATE`, em `src/render/assets.ts`). Enquanto a roupa não chega, o boneco segue com a anterior.
+O primeiro download soma 11,1 MB, para um teto de 12 MB. O Couro de Guarda, os inimigos comuns e os moradores vêm em segundo plano, depois do título, e o traje do estágio III só ao vestir (`LATE`, em `src/render/assets.ts`). Enquanto a roupa não chega, o boneco segue com a anterior.
 
 ## Roupas e evolução
 
@@ -71,6 +75,14 @@ Machados e foice têm o gume modelado em -X, e nos golpes a mão avança para +X
 
 ![Guarda e moradores, novo e antigo](img/guardas-e-moradores.jpg)
 
+## Esqueletos do Poço
+
+`art/ossos.py` monta os dois. Crânio, costelas, bacia, mãos e pés são volumes por distância, unidos e cortados em numpy e depois transformados em malha. O Colono tem maxilar torto, metade da camisa, grilhões e dedos compridos. O Besteiro usa capuz curto, peitoral de tiras, um ombro protegido e a aljava no quadril.
+
+A mão que mira aponta para +X, então as bestas, nova e antiga, entram viradas um quarto de volta (antes a antiga apontava para o lado). No corpo adulto a coronha vai ao ombro e a mão esquerda apoia à frente. Nos clipes em que o boneco se desmonta (`Death_C_Skeletons` e `Skeletons_Awaken_Floor`), o adulto cai e levanta inteiro. Escala, alcance e tempos não mudaram.
+
+![Colono e Besteiro, novo e antigo](img/esqueletos-do-poco.jpg)
+
 ## Postura
 
 Parado e andando, os braços pendem ao lado do corpo e a espada fica baixa. Correndo, os cotovelos fecham. Sem escudo, a defesa é com a espada nas duas mãos. Isso acontece ao adaptar os clipes; tempos, alcances e colisões continuam iguais.
@@ -95,7 +107,7 @@ O canal alfa da pintura diz quanto a cor escolhida na criação tinge aquele pon
 
 ## Fora deste piloto
 
-Colonos, besteiros e os estágios II e III das outras classes ainda não têm modelo novo. Colonos e besteiros continuam nos modelos antigos e destoam ao lado dos novos. O pano tem dois segmentos por aba e não colide com a arma.
+Os estágios II e III das outras classes ainda não têm modelo novo. O cenário continua o da KayKit. O pano tem dois segmentos por aba e não colide com a arma.
 
 ![Espadachim](img/espadachim-antes-depois.jpg)
 

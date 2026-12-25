@@ -291,3 +291,18 @@ def velvet(x):
     P = x['P']; n = len(P); c = cloth('#6b2a38', amt=.22, wear=.7, seed=41)(x); a = np.arctan2(P[:, 0], P[:, 2] + .02) * 9; c = mix(c, c * .68, band(a - np.round(a), 0, .07) * .8); return mix(c, lay(n, hx('#c79a4c')), band(x['e'], .013, .0035) * smooth(.24, .36, noise(P, 36, 8)))
 PAINT.update(avental=forge_apron, xale=shawl, colete_vinho=velvet, camisa_forja=cloth('#7a6a5a', amt=.24, wear=1, seed=25), couro_forja=leather('#4d342a', edge='#a8744c'), vestido=cloth('#51405c', amt=.28, wear=.6, hemc='#a98bb0', hemw=.004, seed=34),
              saia=cloth('#3d3448', amt=.36, wear=1, hemc='#8c7aa0', hemw=.005, seed=35), casaco_zita=cloth('#6f3a4c', amt=.32, wear=.9, hemc='#c9a050', hemw=.005, seed=37), faixa_ocre=cloth('#8a6230', amt=.30, wear=.6, seed=42), faixa_zita=cloth('#5a3042', amt=.30, wear=.6, hemc='#c9a050', hemw=.004, seed=44), feltro=cloth('#4c2430', amt=.16, wear=.3, seed=43))
+# --- Esqueletos do Poço ---
+def pit_bone(x):
+    """Marfim sujo: ponta gasta e clara, fresta azulada, manchas de terra e rachaduras finas."""
+    P = x['P']; n = len(P); ao = x['ao']; c = lay(n, hx('#b9ac8c')) * (.80 + .30 * noise(P, 44, 2))[:, None]; c = mix(c, lay(n, hx('#6d5a45')), smooth(.44, .72, fbm(P, 21, 5)) * .75); c = mix(c, lay(n, hx('#4a5560')), (1 - smooth(.30, .85, ao)) * .8); k = fbm(P * [1, .35, 1], 60, 11); c = mix(c, lay(n, hx('#2a2230')), band(k, .50, .008) * smooth(.45, .6, noise(P, 14, 12)) * .8); return light(c, x, top=.30)
+def skull_bone(x):
+    """O mesmo osso, com o fundo das órbitas e do nariz escuro."""
+    c = pit_bone(x); F = FACE; h = F['h'] / .235; q = (x['P'] - np.array([0, F['eye'][1], F['eye'][2]])) / h; q[:, 0] = np.abs(q[:, 0]); up = q[:, 1] > -.055
+    r = np.linalg.norm((q - [.0305, -.003, -.002]) / [.0205, .0175, .022], axis=1); s = np.linalg.norm((q - [.0060, -.033, .012]) / [.0080, .0155, .020], axis=1); c = mix(c, c * [.62, .52, .50], (1 - smooth(1.0, 1.7, r)) * up * .55)
+    return mix(c, lay(len(c), hx('#0f0b14')), np.maximum(1 - smooth(.80, 1.12, r), 1 - smooth(.80, 1.10, s)) * up)
+def rotten(base, seed):
+    """Pano podre: manchas d'água e lodo embaixo."""
+    def f(x): P = x['P']; c = cloth(base, amt=.28, wear=1, seed=seed)(x); c = mix(c, c * [.42, .40, .44], smooth(.42, .70, fbm(P, 10, seed + 1)) * .8); return mix(c, c * [.45, .50, .45], (1 - smooth(.45, .95, P[:, 1])) * .7)
+    return f
+def ashes(x): c, *_ = glowing(x); k = np.full(len(x['P']), .22); return c * .5, 1.0, k
+PAINT.update(osso_poco=pit_bone, osso_cranio=skull_bone, dente=bone, trapo_poco=rotten('#7c7465', 51), pano_vigia=rotten('#3f3a4c', 53), couro_vigia=leather('#54382a', edge='#a0714c'), pena=cloth('#7a2f34', amt=.2, wear=.4, seed=55), gema_fria=ashes)

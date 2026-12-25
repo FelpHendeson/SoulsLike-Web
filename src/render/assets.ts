@@ -13,8 +13,8 @@ declare global { interface Window { __ASSETS?: Record<string, string> } }
 
 export type Model = 'knight' | 'barbarian' | 'mage' | 'rogue' | 'rogue_hooded' | 'skeleton_minion' | 'skeleton_rogue' | Sculpted;
 /** Personagens modelados para o jogo (pasta art/), de proporção adulta. */
-export type Sculpted = 'descartado' | 'guarda' | 'espadachim' | 'cravo' | 'esquecido' | 'bento' | 'zita' | 'tome';
-const SCULPTED: Sculpted[] = ['descartado', 'guarda', 'espadachim', 'cravo', 'esquecido', 'bento', 'zita', 'tome'];
+export type Sculpted = 'descartado' | 'guarda' | 'espadachim' | 'cravo' | 'esquecido' | 'bento' | 'zita' | 'tome' | 'colono' | 'besteiro';
+const SCULPTED: Sculpted[] = ['descartado', 'guarda', 'espadachim', 'cravo', 'esquecido', 'bento', 'zita', 'tome', 'colono', 'besteiro'];
 export const isSculpted = (m: Model): m is Sculpted => (SCULPTED as Model[]).includes(m);
 const MODELS: Model[] = ['knight', 'barbarian', 'mage', 'rogue', 'rogue_hooded', 'skeleton_minion', 'skeleton_rogue'];
 export interface Palette { skin?: string; hair?: string; cloth?: string }
@@ -60,7 +60,7 @@ export async function loadAssets(onProgress: (done: number, total: number) => vo
   }
 }
 /** Fora do primeiro download: roupas e pessoas chegam em segundo plano. Até lá vale a roupa anterior ou o modelo antigo. */
-const LATE: Sculpted[] = ['guarda', 'espadachim', 'esquecido', 'bento', 'zita', 'tome'];
+const LATE: Sculpted[] = ['guarda', 'espadachim', 'esquecido', 'bento', 'zita', 'tome', 'colono', 'besteiro'];
 export const isLoaded = (m: Model) => !isSculpted(m) || sculpted.has(m);
 const coming = new Map<Model, Promise<void>>();
 /** Sobe a cada roupa que chega, para as telas abertas se redesenharem. */
@@ -303,6 +303,8 @@ export function looseMask(model: Sculpted): { geo: BufferGeometry; map: Texture;
 }
 /** Andando, Cravo leva o machado nas duas mãos e o herói mantém a espada firme ao lado do corpo. */
 function carryFor(model: Model, name: string): Carry | undefined {
+  // O besteiro anda e espera com a besta no ombro.
+  if (model === 'besteiro') { const clip = /^(Idle|Walking|Running)/.test(name) && clips.get('2H_Ranged_Aiming'); return clip ? { clip, l: 1, r: 1 } : undefined; }
   if (!/^(Walking|Running)/.test(name)) return undefined;
   const boss = model === 'cravo', clip = clips.get(boss ? '2H_Melee_Idle' : 'Idle');
   return clip && { clip, l: boss ? 0.92 : 0, r: boss ? 0.92 : 0.6 };
@@ -315,7 +317,7 @@ export function clipFor(model: Model, name: string, load?: Load): AnimationClip 
   if (!clip || !isSculpted(model)) return clip;
   const s = sculpted.get(model)!;
   // Só os clipes fora do golpe mudam com a carga; os outros servem a todas as armas.
-  const own = load && /^(Idle|Walking|Running|Interact|Use_Item)/.test(name) ? load : undefined, key = own ? `${name}|${own}` : name;
+  const own = load && (load === 'besta' ? /^(Idle|Walking|Running|2H_Ranged)/ : /^(Idle|Walking|Running|Interact|Use_Item)/).test(name) ? load : undefined, key = own ? `${name}|${own}` : name;
   let made = s.clips.get(key);
   if (!made) s.clips.set(key, (made = retarget(clip, source, s.skeleton, carryFor(model, name), swordGuard ? -0.095 : undefined, own)));
   return made;

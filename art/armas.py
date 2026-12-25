@@ -170,7 +170,32 @@ def hammer():
     return P
 
 
+def crossbow():
+    """Besta de vigia: coronha de madeira, arco de aço curvo, corda armada e virote no trilho. Aponta para +Z e a mão fecha no punho, na origem."""
+    P = []; sec = lambda z, y, w, h, p=3.0: ellipse((0, y, z), (1, 0, 0), (0, 1, 0), w, h, 8, p)
+    P.append(loft([sec(*r) for r in ((-.300, .066, .020, .030), (-.292, .066, .026, .037), (-.240, .068, .025, .035), (-.215, .074, .020, .027), (-.060, .079, .023, .030), (.060, .080, .027, .034), (.200, .078, .026, .031), (.420, .080, .024, .027), (.560, .082, .026, .029), (.575, .082, .020, .022))], 'madeira', uv=.9))
+    P.append(loft([ellipse((0, y, z), (1, 0, 0), (0, 0, 1), w, d, 8, 2.4) for y, z, w, d in ((.060, .012, .017, .024), (.0, .0, .0165, .0195), (-.060, -.010, .0165, .0190), (-.082, -.014, .020, .023), (-.092, -.015, .014, .016))], 'cabo_claro', uv=.8))
+    for y, z in ((.034, .006), (-.050, -.008)): P.append(tube([(y - .007, .0185, .0225), (y, .0205, .0245), (y + .007, .0185, .0225)], 'couro_escuro', caps=(False, False), uv=.7, line=.5).move(t=(0, 0, z)))
+    P.append(strap(np.array([(0, .054, .070), (0, .010, .062), (0, -.050, .050), (0, -.105, .010)]), np.array([(0, 0, 1), (0, 0, 1), (0, -.2, 1), (0, -.5, 1)]), .010, .006, 'ferro', uv=.7, line=.4))
+    # Arco: aço achatado, grosso no meio, com as pontas para trás.
+    x = np.linspace(-1, 1, 13); path = np.stack([x * .400, .084 + .012 * (1 - x ** 2), .520 - .150 * np.abs(x) ** 1.8], 1); rr = []
+    for q, u, d in zip(path, x, np.gradient(path, axis=0)): s, up, _ = frame(d); k = 1 - .52 * abs(u); rr.append(ellipse(q, s, up, .0125 * k + .002, .0260 * k + .003, 6, 2.8))
+    q = loft(rr, 'ferro_velho', uv=1.2); q.flat = True; P.append(q)
+    for sg in (-1, 1): P.append(dome(path[0 if sg < 0 else -1] + [0, 0, .004], (sg, 0, -.3), .017, .014, 'ferro', seg=6))
+    P.append(box((0, .086, .512), I, (.074, .086, .046), 'ferro', bevel=.008, flat=True, uv=1.0))
+    for z in (.488, .536): P.append(strap(np.array([(-.034, .040, z), (-.036, .086, z), (-.026, .126, z), (.026, .126, z), (.036, .086, z), (.034, .040, z)]), np.array([(-1, -.3, 0), (-1, 0, 0), (-.5, 1, 0), (.5, 1, 0), (1, 0, 0), (1, -.3, 0)]), .013, .006, 'corda', uv=.7, line=.4))
+    nut = np.array([0, .116, .125]); t = np.linspace(0, 1, 5)[:, None]
+    for sg in (-1, 1): tip = path[0 if sg < 0 else -1]; a = tip + (nut + [sg * .012, 0, 0] - tip) * t; rr = [ellipse(p, *frame(nut - tip)[:2], .0042, .0042, 4) for p in a]; P.append(loft(rr, 'corda', uv=.8, line=.6))
+    P.append(tube([(-.016, .017, .017), (.016, .017, .017)], 'ferro', n=8).move(np.array([[0, 1, 0], [1, 0, 0], [0, 0, 1]]), nut - [0, .010, .004]))
+    # Virote no trilho.
+    e = np.array([0, .118, 0]); P.append(loft([ellipse(e + [0, 0, z], (1, 0, 0), (0, 1, 0), .0062, .0062, 5) for z in (.130, .590)], 'cabo_claro', uv=.8, line=.5)); q = loft([np.array([e + [a * w, b * w, z] for a, b in ((1, 0), (0, 1), (-1, 0), (0, -1))]) for z, w in ((.580, .007), (.596, .017), (.680, .001))], 'ferro', uv=1.0); q.flat = True; P.append(q)
+    for g in (0, 1.57, 3.14): n = np.array([np.cos(g), np.sin(g), 0]); k = np.array([-n[1], n[0], 0]); v = [e + [0, 0, .142], e + [0, 0, .150] + n * .021, e + [0, 0, .215] + n * .017, e + [0, 0, .232]]; P.append(Part([p + k * .0012 for p in v] + [p - k * .0012 for p in v], [[0, 1, 2, 3], [7, 6, 5, 4]], 'pena', uv=.8, line=0))
+    # Estribo na ponta e alavanca do lado.
+    x = np.linspace(-.35, np.pi + .35, 9); a = np.stack([np.cos(x) * .040, 0 * x + .082, .600 + np.sin(x) * .052], 1); P.append(loft([ellipse(p, *frame(d)[:2], .0062, .0062, 5) for p, d in zip(a, np.gradient(a, axis=0))], 'ferro', uv=.8, line=.6))
+    return P
+
+
 def build(finish, out):
     pintura.BRASAS.clear(); finish(sword(True), 'arma_simples', out, size=512, rigid=True, ao_dist=.05); finish(sword(), 'arma_recruta', out, size=512, rigid=True, ao_dist=.05); finish(axe(), 'arma_cravo', out, size=512, rigid=True, ao_dist=.08)
     pintura.BRASAS.clear()
-    for name, parts in (('arma_cajado', staff()), ('arma_adaga', dagger()), ('arma_machado', hatchet()), ('arma_escudo', shield()), ('arma_vidro', glass_sword()), ('arma_foice', scythe()), ('arma_guarda', guard_sword()), ('arma_torre', tower_shield()), ('arma_martelo', hammer())): finish(parts, name, out, size=512, rigid=True, ao_dist=.06)
+    for name, parts in (('arma_cajado', staff()), ('arma_adaga', dagger()), ('arma_machado', hatchet()), ('arma_escudo', shield()), ('arma_vidro', glass_sword()), ('arma_foice', scythe()), ('arma_guarda', guard_sword()), ('arma_torre', tower_shield()), ('arma_martelo', hammer()), ('arma_besta', crossbow())): finish(parts, name, out, size=512, rigid=True, ao_dist=.06)

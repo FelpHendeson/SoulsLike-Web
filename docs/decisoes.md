@@ -22,7 +22,7 @@ As specs ficam no Notion do autor e não foram copiadas para cá, porque este re
 
 - A criação mostra a personagem de frente e deixa girar, a pedido de quem testou; a ideia original era nunca mostrar o rosto.
 - Os personagens KayKit são de cabeça grande. No carregamento, a cabeça cai para 64%, as pernas crescem e a capa fica mais estreita. Continuam estilizados, sem parecer infantis.
-- O herói, Cravo, o Guarda Esquecido e os moradores têm modelo próprio, adulto. Colonos e besteiros continuam KayKit por enquanto. Em Opções dá para voltar ao visual antigo.
+- O herói, Cravo, os inimigos comuns e os moradores têm modelo próprio, adulto. Em Opções dá para voltar ao visual antigo.
 - Escala, alcance, colisão, tempos e saves não mudaram com os modelos novos. Os clipes são os mesmos: `src/render/retarget.ts` recalcula quadril, pernas e a mão esquerda no cabo para a perna mais longa.
 - Movimento busca sensação de vida, não realismo: sobreposição, exagero e pano com atraso vêm de uma camada por cima dos clipes (`src/render/life.ts`).
 - O nível de acabamento veio de referências em blocos trazidas por quem testou; delas ficaram silhueta, brilho, luz no chão e tamanho dos efeitos. O estilo continua manhwa.

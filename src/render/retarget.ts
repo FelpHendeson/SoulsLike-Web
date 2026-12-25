@@ -81,8 +81,11 @@ function wrist(t: Pose, side: string, swing = true) {
 /** Braços de quem anda armado: `clip` é a pose de porte e `l`/`r` dizem quanto cada braço fica nela em vez de balançar solto. */
 export interface Carry { clip: AnimationClip; l: number; r: number }
 
+/** Onde a mão esquerda apoia a besta, no espaço da mão direita. */
+const FOREND = new Vector3(0.3, 0.045, 0);
+
 /** O que as mãos levam fora do golpe, quando não é uma espada: muda só a pose de braço e pulso. */
-export type Load = 'cajado' | 'adagas' | 'escudo' | 'foice';
+export type Load = 'cajado' | 'adagas' | 'escudo' | 'foice' | 'besta';
 export function retarget(clip: AnimationClip, src: Skeletal, dst: Skeletal, carry?: Carry, grip?: number, load?: Load): AnimationClip {
   const pole = load === 'cajado' || load === 'foice', S = new Pose(src), T = new Pose(dst), n = Math.max(2, Math.round(clip.duration * FPS) + 1);
   const rot = src.bones.map(() => null as null | { evaluate(t: number): ArrayLike<number> }), mov = src.bones.map(() => null as null | { evaluate(t: number): ArrayLike<number> });
@@ -100,12 +103,14 @@ export function retarget(clip: AnimationClip, src: Skeletal, dst: Skeletal, carr
   const lift = (up: number) => 0.22 * (1 - Math.exp(-up / 0.34));
   // Perto de em pé a descida é menor, para a base não virar agachamento.
   const height = (y: number, low: number) => (y >= restS.y ? restT.y + lift((y - restS.y) * k) : restT.y - (restT.y - low) * Math.min(1, (restS.y - y) / (restS.y - LOW)) ** 1.6);
+  // Nestes clipes o esqueleto do pacote se desmonta: pernas e tronco vão cada um para um lado. O adulto cai inteiro.
+  const apart = /^(Death|Skeletons_Awaken).*(Skeletons|Floor)/.test(clip.name);
   const calm = /^(Idle|Walking|Running|Interact|Use_Item)/.test(clip.name), shR = dst.at.handslotr!;
   // Andando, o boneco marcha de joelho alto; o adulto só tira o pé do chão.
   const step = clip.name.startsWith('Walking') ? 0.62 : 1;
   // Fora da luta os braços pendem ao lado do corpo. Parado, quase não se mexem; correndo, só fecham os cotovelos.
   const gait = /^Idle/.test(clip.name) ? 'idle' : /^Walking/.test(clip.name) ? 'walk' : /^Running/.test(clip.name) ? 'run' : '', stance = gait === 'idle' ? 1.02 : STRIDE;
-  const twoHands = clip.name.startsWith('2H_Melee') || !!carry && carry.l > 0.5;
+  const twoHands = clip.name.startsWith('2H_Melee') || load === 'besta' || !!carry && carry.l > 0.5;
   const arms = SIDES.flatMap((s) => ['upperarm', 'lowerarm', 'wrist', 'hand', 'handslot'].flatMap((b) => {
     const i = src.at[b + s], k = carry?.clip.tracks.find((x) => x.name === `${b}${s}.quaternion`);
     return i !== undefined && k ? [{ i, q: new Quaternion().fromArray(k.values, 0), w: carry![s] }] : [];
@@ -125,10 +130,20 @@ export function retarget(clip: AnimationClip, src: Skeletal, dst: Skeletal, carr
     const upright = Math.min(1, Math.max(0, (new Vector3(0, 1, 0).applyQuaternion(S.q[sh]!).y - 0.35) / 0.4)), low = lowT + (restT.y * 0.42 - lowT) * upright;
     // O nó raiz não se move no corpo novo: o deslocamento todo fica no quadril.
     T.lq[dst.at.root!]!.identity();
-    const hipWorld = v1.set(H.x * STRIDE, height(H.y, low), (H.z - 0) * STRIDE + restT.z);
+    const neck = v2.subVectors(S.p[src.at.head!]!, S.p[src.at.chest!]!).normalize(), flat = apart ? Math.min(1, Math.max(0, (0.55 - neck.y) / 0.4)) : 0;
+    const travel = apart ? 1 : STRIDE, hipWorld = v1.set(H.x * travel, height(H.y, low), H.z * travel + restT.z);
+    hipWorld.y += (lowT - hipWorld.y) * flat;
     T.lp[th]!.copy(hipWorld);
     T.lq[th]!.copy(S.q[sh]!);
     T.solve();
+    if (flat) {
+      // O quadril acompanha a linha do tronco deitado; o peito e a cabeça ficam como no original.
+      const belly = dst.at.spine!, waist = T.q[belly]!.clone(), up = new Vector3(0, 1, 0).applyQuaternion(S.q[sh]!);
+      const tilt = new Quaternion().slerp(new Quaternion().setFromUnitVectors(up, neck.setY(neck.y * 0.4).normalize()), flat);
+      T.setWorld(th, tilt.clone().multiply(S.q[sh]!));
+      T.setWorld(belly, waist.slerp(S.q[src.at.chest!]!, flat));
+      T.setWorld(dst.at.chest!, S.q[src.at.chest!]!.clone());
+    }
     // Os braços do pacote abrem para contornar um tronco largo; quando pendem, voltam para junto do corpo.
     for (const s of SIDES) {
       const u = dst.at[`upperarm${s}`]!, chest = T.q[dst.at.chest!]!, d = new Vector3().subVectors(T.p[dst.at[`lowerarm${s}`]!]!, T.p[u]!).normalize(), local = d.clone().applyQuaternion(q1.copy(chest).invert());
@@ -176,14 +191,33 @@ export function retarget(clip: AnimationClip, src: Skeletal, dst: Skeletal, carr
       const foot = S.p[sc]!, A = S.p[sa]!;
       const goal = new Vector3((foot.x - A.x) * stance + T.p[ta]!.x, 0, (foot.z - A.z) * STRIDE + T.p[ta]!.z);
       goal.y = Math.max(ankT * 0.9, ankT + (foot.y - ankS) * k * step - extra);
+      if (flat) {
+        // A perna que ficou para trás no boneco continua presa ao corpo: estendida, uma mais dobrada que a outra.
+        const away = new Vector3(0, -1, 0).applyQuaternion(T.q[th]!).setY(0).normalize().multiplyScalar(restT.y * (s === 'l' ? 0.72 : 0.88));
+        goal.lerp(away.add(T.p[ta]!).setY(ankT).add(v3.set(s === 'l' ? 0.1 : -0.05, 0, 0)), flat);
+      }
       // Joelho: para onde ele aponta no original; com a perna reta, para a frente do pé.
       const line = new Vector3().subVectors(foot, A).normalize(), knee = new Vector3().subVectors(S.p[sb]!, A);
       knee.addScaledVector(line, -knee.dot(line));
       const ahead = new Vector3().subVectors(S.p[src.at[`toes${s}`]!]!, foot).setLength(0.02);
+      if (flat) knee.lerp(v3.set(s === 'l' ? 0.35 : -0.5, 1, 0), flat);
       bend(T, ta, tb, tc, goal, knee.add(ahead));
       T.setWorld(tc, S.q[sc]!);
     }
-    if (twoHands) {
+    if (load === 'besta') {
+      // O boneco abre o braço para o lado; o adulto traz a coronha ao ombro. A altura da mão continua a do clipe.
+      const reach = (side: string, slot: number, want: Vector3, elbow: Vector3) => {
+        const w = dst.at[`wrist${side}`]!, keep = T.q[w]!.clone();
+        bend(T, dst.at[`upperarm${side}`]!, dst.at[`lowerarm${side}`]!, w, want.sub(T.p[slot]!).add(T.p[w]!), elbow);
+        T.setWorld(w, keep);
+        // O pulso direito não cede: é ele que mantém a besta apontada para o alvo.
+        if (side === 'l') wrist(T, side);
+      };
+      const tr = dst.at.handslotr!, drop = S.p[src.at.handslotr!]!.y - S.p[src.at.upperarmr!]!.y;
+      reach('r', tr, T.p[dst.at.upperarmr!]!.clone().add(new Vector3(0.05, drop, 0.3)), new Vector3(-0.35, -1, -0.3));
+      // A mão esquerda apoia por baixo, à frente do punho.
+      reach('l', dst.at.handslotl!, FOREND.clone().applyQuaternion(T.q[tr]!).add(T.p[tr]!), new Vector3(0.35, -1, -0.15));
+    } else if (twoHands) {
       const sl = src.at.handslotl!, sr = src.at.handslotr!, tl = dst.at.handslotl!, tr = dst.at.handslotr!;
       const rel = v2.subVectors(S.p[sl]!, S.p[sr]!).applyQuaternion(q1.copy(S.q[sr]!).invert()).clone(), off = Math.hypot(rel.x, rel.z), w = 1 - Math.min(1, Math.max(0, (off - 0.16) / 0.2));
       if (w > 0) {

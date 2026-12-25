@@ -97,6 +97,8 @@ export class Character {
     mesh.add(line);
     mesh.scale.setScalar(scale);
     if (ONE_EDGE.test(name)) mesh.rotation.y = Math.PI;
+    // As duas bestas foram feitas apontando para +Z, e a mão que mira aponta para +X.
+    if (/crossbow|besta/i.test(name)) mesh.rotation.y = Math.PI / 2;
     if (/shield/.test(name)) mesh.position.set(0, 0.02, 0.16);
     slot.add(mesh);
     this.held.push({ name, mesh, mat }); this.materials.push(mat);

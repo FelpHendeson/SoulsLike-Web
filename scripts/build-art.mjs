@@ -38,7 +38,7 @@ async function write(doc, name) {
 // Teto de triângulos por personagem, da página 09A.
 const LIMIT = { descartado: 16000, guarda: 16000, espadachim: 16000, cravo: 22000,
   // Inimigos comuns ficam em até 8 mil, porque vêm em grupo; morador aparece de perto e sozinho.
-  esquecido: 8000, bento: 11000, zita: 11000, tome: 11000 };
+  esquecido: 8000, bento: 11000, zita: 11000, tome: 11000, colono: 8000, besteiro: 8000 };
 // Grupos que o jogo liga e desliga; a ordem é a de art/acabamento.py. Abaixo, tudo o que pode aparecer junto.
 const GROUPS = ['corpo', 'franja', 'mascara', 'cinto', 'faixa', 'bainha1', 'bainha2', 'aura', 'vento', 'mao', 'punho', 'capuz', 'lenco', 'bainhas', 'ombreira', 'runas', 'fusos', 'luvamao', 'luvapunho'];
 const TOGETHER = [
@@ -76,12 +76,12 @@ for (const name of Object.keys(LIMIT)) {
   await write(doc, `${name}.glb`);
 }
 {
-  const doc = await io.read(join(from, 'arma_recruta.glb')), others = ['arma_simples', 'arma_cravo', 'arma_cajado', 'arma_adaga', 'arma_machado', 'arma_escudo', 'arma_vidro', 'arma_foice', 'arma_guarda', 'arma_torre', 'arma_martelo'].map((n) => `${n}.glb`);
+  const doc = await io.read(join(from, 'arma_recruta.glb')), others = ['arma_simples', 'arma_cravo', 'arma_cajado', 'arma_adaga', 'arma_machado', 'arma_escudo', 'arma_vidro', 'arma_foice', 'arma_guarda', 'arma_torre', 'arma_martelo', 'arma_besta'].map((n) => `${n}.glb`);
   for (const f of others) { const next = await io.read(join(from, f)); next.getRoot().listTextures().forEach((t) => t.setName(f)); mergeDocuments(doc, next); }
   const [scene, ...extra] = doc.getRoot().listScenes();
   for (const x of extra) { x.listChildren().forEach((n) => scene.addChild(n)); x.dispose(); }
   for (const m of doc.getRoot().listMeshes()) for (const p of m.listPrimitives()) pack(p);
   // Estas armas ocupam pouco da tela: metade do tamanho basta.
-  await texture(doc, 512, /cajado|adaga|machado|vidro|foice|guarda|martelo/);
+  await texture(doc, 512, /cajado|adaga|machado|vidro|foice|guarda|martelo|besta/);
   await write(doc, 'armas.glb');
 }

@@ -16,7 +16,7 @@ import { DODGE_MS } from '../sim/player';
 import { settings } from '../platform/settings';
 import { Character, makeHero, wornBy } from './character';
 import { isLoaded, loadLate, looseMask } from './assets';
-import { type Folk, loadFolk, makeFolk, outdated, TOWN } from './people';
+import { type Folk, isFolk, loadFolk, makeFolk, outdated, PIT, TOWN } from './people';
 import { Effects } from './effects';
 import { inkMaterial, setFinish, sculptedMaterial } from './materials';
 import { LevelView, THEMES } from './levelview';
@@ -109,7 +109,7 @@ export class GameView {
     setFinish(v === 'suave');
     if (!this.world) return;
     this.rebuildHero();
-    for (const [id, x] of this.enemies) if (x.e.def.boss || x.e.def.id === 'guarda') { x.c?.dispose(); x.mark.removeFromParent(); this.enemies.delete(id); }
+    for (const [id, x] of this.enemies) if (x.e.def.boss || isFolk(x.e.def.id)) { x.c?.dispose(); x.mark.removeFromParent(); this.enemies.delete(id); }
     this.fallen?.g.removeFromParent(); this.fallen = null;
     for (const [id, n] of this.npcs) { const o = n.c.root; n.c.dispose(); n.c = this.settle(id as Folk, o.position, o.rotation.y); }
     this.syncEnemies(); this.bringFolk();
@@ -167,12 +167,12 @@ export class GameView {
   private bringFolk() {
     if (settings.value.visual === 'antigo') return;
     const w = this.world;
-    void loadFolk(this.npcs.size ? TOWN : ['guarda']).then(() => { if (this.world === w) this.refreshFolk(); return loadFolk(TOWN); });
+    void loadFolk(this.npcs.size ? TOWN : PIT).then(() => { if (this.world === w) this.refreshFolk(); return loadFolk(TOWN); });
   }
   /** O modelo novo chegou depois da zona montada: troca quem ainda está com o antigo. */
   private refreshFolk() {
     for (const [id, n] of this.npcs) if (outdated(id as Folk, n.c)) { const o = n.c.root; n.c.dispose(); n.c = this.settle(id as Folk, o.position, o.rotation.y); }
-    for (const [id, v] of this.enemies) if (v.e.def.id === 'guarda' && v.dead === 0 && v.c && outdated('guarda', v.c)) { v.c.dispose(); v.mark.removeFromParent(); this.enemies.set(id, this.makeEnemy(v.e)); }
+    for (const [id, v] of this.enemies) if (isFolk(v.e.def.id) && v.dead === 0 && v.c && outdated(v.e.def.id, v.c)) { v.c.dispose(); v.mark.removeFromParent(); this.enemies.set(id, this.makeEnemy(v.e)); }
   }
   rebuildHero() {
     const w = this.world!, want = dress(wornBy(w.save)).model;
@@ -207,9 +207,7 @@ export class GameView {
   private makeEnemy(e: Enemy): EnemyView {
     let c: Character | null = null, dummy: Group | null = null, mask: Group | null = null;
     const s = e.def.scale;
-    if (e.def.id === 'colono') { c = new Character('skeleton_minion', s); c.materials[0]!.u.glow.value.set('#ffb347'); c.materials[0]!.u.tint.value.set('#d9e2cf'); }
-    else if (e.def.id === 'besteiro') { c = new Character('skeleton_rogue', s); c.hold('r', 'Skeleton_Crossbow', 1.15); c.materials[0]!.u.glow.value.set('#ff5a3c'); }
-    else if (e.def.id === 'guarda') { c = makeFolk('guarda', s); c.detail(this.quality === 0); }
+    if (isFolk(e.def.id)) { c = makeFolk(e.def.id, s); c.detail(this.quality === 0); }
     else if (e.def.id === 'cravo') {
       if (settings.value.visual === 'antigo') {
         c = new Character('barbarian', s, { cloth: '#4a2d35', skin: '#b9b3a6', hair: '#2b2630' }, /Hat/);
@@ -458,7 +456,7 @@ export class GameView {
     const far = dist2d(e.pos, w.player.pos);
     this.ball.center.set(e.pos.x, e.pos.y + e.height / 2, e.pos.z); this.ball.radius = e.height * 0.9 + 0.6;
     o.visible = (far < 9 || !!this.level?.visible.has((roomAt(w.level, e.pos.x, e.pos.z) ?? e.spawnRoom).id)) && this.frustum.intersectsSphere(this.ball);
-    if (c) { c.rig.mesh.castShadow = far < 13; c.rig.outline.visible = far < 18 && v.dead === 0; }
+    if (c) { c.rig.mesh.castShadow = far < 13; c.rig.outline.visible = far < (this.quality ? 18 : 11) && v.dead === 0; }
     if (e.lift > 0) o.position.y += Math.sin((e.lift / 900) * Math.PI) * 2.2;
     if (e.freeze > 0) { o.position.x += (Math.random() - 0.5) * 0.07; o.position.z += (Math.random() - 0.5) * 0.07; }
     if (!c) { if (v.dummy) v.dummy.rotation.z = Math.sin(this.time * 18) * 0.12 * clamp(e.freeze / 50, 0, 1); return; }
