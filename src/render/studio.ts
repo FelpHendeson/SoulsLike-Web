@@ -1,6 +1,9 @@
 import { Effects } from './effects';
 import { AmbientLight, Color, DirectionalLight, Fog, Group, Mesh, PerspectiveCamera, PointLight, Scene, Vector3, type WebGLRenderer } from 'three';
-import { WARDROBE } from '../data/wardrobe';
+import { CLASSES } from '../data/classes';
+import { LINEUPS, WARDROBE } from '../data/wardrobe';
+import { FAMILIES, HEAVY, WEAPONS } from '../data/weapons';
+import type { Family } from '../data/types';
 import { clamp } from '../sim/math';
 import { dungeonMap, loadLate, pieces } from './assets';
 import { Character, makeHero } from './character';
@@ -8,17 +11,23 @@ import { dungeonMaterial, setFinish } from './materials';
 
 /** Golpes com os tempos reais da simulação: [clipe, preparo, ativo, recuperação]. */
 const HITS = {
-  corte: ['1H_Melee_Attack_Slice_Diagonal', 220, 120, 380], volta: ['1H_Melee_Attack_Slice_Horizontal', 220, 120, 380], cutelo: ['1H_Melee_Attack_Chop', 220, 120, 380], pesado: ['1H_Melee_Attack_Stab', 352, 120, 494],
   machadada: ['2H_Melee_Attack_Chop', 700, 150, 900], varrida: ['2H_Melee_Attack_Slice', 650, 160, 600], corrente: ['Throw', 1000, 180, 1300],
 } as const;
-export type Take = 'parado' | 'andar' | 'correr' | 'esquiva' | 'aparo' | 'apanhar' | 'morte' | 'provoca' | keyof typeof HITS;
+type Hit = readonly [string, number, number, number];
+/** O mesmo golpe na arma de cada classe, com o ritmo da família. */
+function blow(family: Family, take: string): Hit | undefined {
+  const f = FAMILIES[family], i = ['corte', 'volta', 'cutelo'].indexOf(take);
+  if (take === 'pesado') return [f.heavyClip, f.windup * HEAVY.windup, f.active, f.recovery * HEAVY.recovery];
+  return i < 0 ? undefined : [f.clips[i]!, f.windup, f.active, f.recovery];
+}
+export type Take = 'parado' | 'andar' | 'correr' | 'esquiva' | 'aparo' | 'apanhar' | 'morte' | 'provoca' | 'corte' | 'volta' | 'cutelo' | 'pesado' | keyof typeof HITS;
 export const TAKES: Record<'heroi' | 'cravo', [Take, string][]> = {
-  heroi: [['parado', 'Parado'], ['andar', 'Andar'], ['correr', 'Correr'], ['esquiva', 'Esquiva'], ['aparo', 'Aparo'], ['corte', 'Corte'], ['volta', 'Corte de volta'], ['cutelo', 'De cima'], ['pesado', 'Estocada'], ['apanhar', 'Apanhar'], ['morte', 'Morte']],
+  heroi: [['parado', 'Parado'], ['andar', 'Andar'], ['correr', 'Correr'], ['esquiva', 'Esquiva'], ['aparo', 'Aparo'], ['corte', 'Golpe 1'], ['volta', 'Golpe 2'], ['cutelo', 'Golpe 3'], ['pesado', 'Pesado'], ['apanhar', 'Apanhar'], ['morte', 'Morte']],
   cravo: [['parado', 'Parado'], ['andar', 'Andar'], ['machadada', 'Machadada'], ['varrida', 'Varrida'], ['corrente', 'Corrente'], ['provoca', 'Fase 2'], ['apanhar', 'Apanhar'], ['morte', 'Morte']],
 };
-export type Cast = 'heroi' | 'evolucao' | 'cravo' | 'duelo';
+export type Cast = 'heroi' | keyof typeof LINEUPS | 'cravo' | 'duelo';
 export interface Setup { cast: Cast; wear: number; take: Take; compare: boolean; soft: boolean; masked: boolean; camera: 'estudio' | 'jogo'; light: boolean; look: { skin: number; hair: number; cloth: number } }
-interface Actor { c: Character; boss: boolean; x: number; z: number; yaw: number }
+interface Actor { c: Character; boss: boolean; family: Family; color: string; x: number; z: number; yaw: number }
 
 /** Estúdio de arte: os modelos novos e os antigos lado a lado, com a mesma câmera, a mesma luz e os mesmos golpes. */
 export class Studio {
@@ -51,7 +60,9 @@ export class Studio {
   private piece(name: string, mat: ReturnType<typeof dungeonMaterial>, x: number, z: number) {
     const m = new Mesh(pieces.get(name)!, mat); m.position.set(x, 0, z); m.receiveShadow = true; return m;
   }
-  private hero(wear: number, old: boolean) { const { worn } = WARDROBE[wear]!; return makeHero(worn, worn.classId && 'espada', this.setup.look, old); }
+  private hero(wear: number, old: boolean) { const { worn } = WARDROBE[wear]!; return makeHero(worn, worn.classId && this.kit(wear).family, this.setup.look, old); }
+  /** A arma e a cor com que a classe começa. */
+  private kit(wear: number) { const def = CLASSES[WARDROBE[wear]!.worn.classId ?? 'espadachim']; return { family: WEAPONS[def.weapon]!.family, color: def.color }; }
   private boss(old: boolean, masked: boolean) {
     if (old) { const c = new Character('barbarian', 1.45, { cloth: '#4a2d35', skin: '#b9b3a6', hair: '#2b2630' }, /Hat/); c.hold('r', 'axe_2handed', 1.2); return c; }
     const c = new Character('cravo', 1.45, { skin: '#c99a7c', hair: '#2f2b38' });
@@ -65,12 +76,12 @@ export class Studio {
     if (key !== this.built) {
       this.built = key;
       this.actors.forEach((a) => a.c.dispose()); this.actors = [];
-      const add = (c: Character, boss: boolean, x: number, z = 0, yaw = 0) => { c.setRim(boss ? '#ff8f6b' : '#FFC24A', 0.8); this.scene.add(c.root); this.actors.push({ c, boss, x, z, yaw }); };
+      const add = (c: Character, boss: boolean, x: number, z = 0, yaw = 0, wear = s.wear) => { const kit = this.kit(wear); c.setRim(boss ? '#ff8f6b' : kit.color, 0.8); if (!boss && c.life) c.setGlow(kit.color); this.scene.add(c.root); this.actors.push({ c, boss, x, z, yaw, ...kit }); };
       if (s.cast === 'duelo') {
         add(this.hero(s.wear, false), false, 0, 1.7, Math.PI); add(this.boss(false, s.masked), true, 0, -1.7);
         const g = new Character('knight', 1.1); g.hold('r', 'sword_1handed', 1.15); g.hold('l', 'shield_square', 1.1); for (const m of g.materials) { m.u.gray.value = 0.72; m.u.tint.value.set('#aebcd0'); } add(g, false, 2.6, -1.9, -0.5);
-      } else if (s.cast === 'evolucao') {
-        WARDROBE.forEach((_, i) => add(this.hero(i, false), false, (i - (WARDROBE.length - 1) / 2) * 1.12));
+      } else if (s.cast === 'evolucao' || s.cast === 'classes') {
+        const row = LINEUPS[s.cast], step = s.cast === 'classes' ? 1.3 : 1.12; row.forEach((wear, i) => add(this.hero(wear, false), false, (i - (row.length - 1) / 2) * step, 0, 0, wear));
       } else {
         const boss = s.cast === 'cravo', gap = boss ? 1.75 : 0.95, make = (old: boolean) => (boss ? this.boss(old, s.masked) : this.hero(s.wear, old));
         add(make(false), boss, s.compare ? -gap : 0); if (s.compare) add(make(true), boss, gap);
@@ -83,7 +94,7 @@ export class Studio {
     if (a.c.life) a.c.life.look = foe ? foe.c.bone('head').getWorldPosition(foe.c.root.userData.eyes ??= new Vector3()) : null;
     const { c } = a; let take = this.setup.take;
     if (this.setup.cast === 'duelo') { if (a.boss) take = 'machadada'; else if (a.c.model === 'knight') take = 'parado'; else take = 'esquiva'; }
-    const hit = (HITS as Record<string, readonly [string, number, number, number]>)[take], ms = t * 1000, idle = a.boss ? '2H_Melee_Idle' : 'Idle';
+    const hit = a.boss ? (HITS as Record<string, Hit>)[take] : blow(a.family, take), ms = t * 1000, idle = a.boss ? '2H_Melee_Idle' : 'Idle';
     const once = (clip: string, dur: number, hold = 500) => { const k = ms % (dur + hold); if (k < dur) c.pose(clip, k / dur, `${clip}:${Math.floor(ms / (dur + hold))}`); else { c.clearPose(); c.play(idle, 0.2); } };
     if (hit) { const all = hit[1] + hit[2] + hit[3], k = ms % (all + 500); if (k > hit[1] && k < hit[1] + hit[2]) this.strike(a, `${take}:${Math.floor(ms / (all + 500))}`); if (k < all) c.attack(hit[0], k, hit[1], hit[2], hit[3], `${take}:${Math.floor(ms / (all + 500))}`); else { c.clearPose(); c.play(idle, 0.2); } return; }
     if (take === 'esquiva') return once('Dodge_Forward', 550);
@@ -98,7 +109,7 @@ export class Studio {
   private strike(a: Actor, id: string) {
     if (this.struck === id) return;
     this.struck = id; const p = a.c.root.position, y = a.c.root.rotation.y, d = a.boss ? 2 : 1.3, at = { x: p.x + Math.sin(y) * d, y: 0, z: p.z + Math.cos(y) * d };
-    if (!a.boss) { this.fx.shatter({ ...at, y: 1.1 }, y, ['#FFC24A', '#ffffff'], 8, 0.9, 0); return; }
+    if (!a.boss) { this.fx.shatter({ ...at, y: 1.1 }, y, [a.color, '#ffffff'], 8, 0.9, 0); return; }
     if (!a.c.life || this.setup.take === 'corrente') return;
     this.fx.shatter({ ...at, y: 0.3 }, y, ['#ff7a2f', '#ffc45a', '#6f7a86', '#97a2ab'], 22, 1.1, 0, 5);
     if (this.setup.take === 'machadada' || this.setup.cast === 'duelo') { this.fx.scorch(at, 3.4); for (let i = 1; i < 4; i++) this.fx.blaze({ x: p.x + Math.sin(y) * (1.0 + i * 0.5), y: 0, z: p.z + Math.cos(y) * (1.0 + i * 0.5) }, 0.8 + i * 0.2, i * 0.05); }
@@ -136,7 +147,7 @@ export class Studio {
       look.y = 1.75 + (boss ? 0.6 : 0); look.z = s.cast === 'duelo' ? 1.7 : 0;
       this.camera.position.set(look.x + Math.sin(a) * d * Math.cos(p), look.y + Math.sin(p) * d, look.z + Math.cos(a) * d * Math.cos(p));
     } else {
-      this.camera.fov = 32; const wide = s.cast === 'evolucao' ? 3.35 : s.compare || s.cast === 'duelo' ? (boss ? 3.3 : 1.75) : boss ? 1.9 : 0.95, tan = Math.tan((16 * Math.PI) / 180);
+      this.camera.fov = 32; const wide = s.cast === 'evolucao' ? 3.35 : s.cast === 'classes' ? 2.6 : s.compare || s.cast === 'duelo' ? (boss ? 3.3 : 1.75) : boss ? 1.9 : 0.95, tan = Math.tan((16 * Math.PI) / 180);
       const d = Math.max((boss ? 1.75 : 1.18) / (tan * freeH), wide / (tan * this.camera.aspect * free)) / this.zoom;
       if (this.zoom > 1) look.y += (boss ? 0.95 : 0.62) * clamp((this.zoom - 1) / 1.6, 0, 1);
       const a = s.cast === 'duelo' ? this.yaw : 0; this.camera.position.set(Math.sin(a) * d, look.y + 0.35, Math.cos(a) * d);

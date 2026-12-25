@@ -9,18 +9,24 @@ const ARMOR_MODEL: Record<string, Dress['model']> = { arm_trapos: 'descartado', 
 /** Peças do Espadachim por estágio e caminho. A faixa ocupa a cintura, então o cinto da armadura sai. */
 const SWORDSMAN: Record<string, string[]> = { '1': ['faixa', 'bainha1'], '2:aura': ['faixa', 'bainha2', 'aura'], '2:vento': ['faixa', 'bainha2', 'vento'] };
 
+/** Mago, Assassino e Guardião só têm o estágio I por enquanto; nos seguintes, a mesma peça continua. */
+const FIRST: Partial<Record<ClassId, string[]>> = { mago: ['cinto', 'capuz'], assassino: ['cinto', 'bainhas', 'lenco'], guardiao: ['cinto', 'ombreira'] };
+
 /** A aparência sai só do que o save já guarda: armadura, classe, estágio e caminho. Nulo é classe que ainda usa o visual anterior. */
 export function dress({ classId, armor, stage = 1, branch = 'aura' }: Worn): Dress | null {
   const model = ARMOR_MODEL[armor] ?? 'descartado';
   if (!classId) return { model, pieces: ['cinto'] };
+  if (FIRST[classId]) return { model, pieces: FIRST[classId]! };
   if (classId !== 'espadachim') return null;
+  // Os trapos só têm as peças do primeiro estágio; a do estágio anterior vale enquanto a nova não existe.
+  if (stage === 2 && model === 'descartado') stage = 1;
   // No estágio III a classe tem traje próprio, da gola à barra.
   if (stage >= 3) return { model: 'espadachim', pieces: [] };
   return { model, pieces: stage < 2 ? SWORDSMAN['1']! : SWORDSMAN[`2:${branch}`] ?? SWORDSMAN['2:aura']! };
 }
 
-/** Do começo ao auge, para o Estúdio de arte. */
-export const WARDROBE: { name: string; worn: Worn }[] = [
+/** Do começo ao auge do Espadachim, para o Estúdio de arte. */
+const PATH: { name: string; worn: Worn }[] = [
   { name: 'Trapos', worn: { classId: null, armor: 'arm_trapos' } },
   { name: 'Espadachim I', worn: { classId: 'espadachim', armor: 'arm_trapos' } },
   { name: 'Couro de Guarda', worn: { classId: 'espadachim', armor: 'arm_guarda' } },
@@ -28,3 +34,7 @@ export const WARDROBE: { name: string; worn: Worn }[] = [
   { name: 'II, Duelista do Vento', worn: { classId: 'espadachim', armor: 'arm_guarda', stage: 2, branch: 'vento', plus: 4 } },
   { name: 'III, traje completo', worn: { classId: 'espadachim', armor: 'arm_guarda', stage: 3, plus: 7 } },
 ];
+const FIRST_CLASSES: [ClassId, string][] = [['mago', 'Mago I'], ['assassino', 'Assassino I'], ['guardiao', 'Guardião I']];
+export const WARDROBE = [...PATH, ...FIRST_CLASSES.flatMap(([classId, name]) => [{ name, worn: { classId, armor: 'arm_trapos' } }, { name: `${name}, Couro`, worn: { classId, armor: 'arm_guarda' } }])];
+/** Quem aparece em fila no estúdio: a evolução do Espadachim e as quatro classes no primeiro estágio. */
+export const LINEUPS = { evolucao: PATH.map((_, i) => i), classes: ['Espadachim I', ...FIRST_CLASSES.map(([, n]) => n)].map((n) => WARDROBE.findIndex((w) => w.name === n)) };

@@ -81,7 +81,9 @@ function wrist(t: Pose, side: string, swing = true) {
 /** Braços de quem anda armado: `clip` é a pose de porte e `l`/`r` dizem quanto cada braço fica nela em vez de balançar solto. */
 export interface Carry { clip: AnimationClip; l: number; r: number }
 
-export function retarget(clip: AnimationClip, src: Skeletal, dst: Skeletal, carry?: Carry, grip?: number): AnimationClip {
+/** O que as mãos levam fora do golpe, quando não é uma espada: muda só a pose de braço e pulso. */
+export type Load = 'cajado' | 'adagas' | 'escudo';
+export function retarget(clip: AnimationClip, src: Skeletal, dst: Skeletal, carry?: Carry, grip?: number, load?: Load): AnimationClip {
   const S = new Pose(src), T = new Pose(dst), n = Math.max(2, Math.round(clip.duration * FPS) + 1);
   const rot = src.bones.map(() => null as null | { evaluate(t: number): ArrayLike<number> }), mov = src.bones.map(() => null as null | { evaluate(t: number): ArrayLike<number> });
   for (const k of clip.tracks as (KeyframeTrack & { createInterpolant(): { evaluate(t: number): ArrayLike<number> } })[]) {
@@ -146,14 +148,27 @@ export function retarget(clip: AnimationClip, src: Skeletal, dst: Skeletal, carr
         const want = new Vector3(sign * x, y + (local.y - y) * k, z + (local.z - z) * k).normalize().applyQuaternion(torso);
         T.setWorld(i, new Quaternion().setFromUnitVectors(d, want).multiply(T.q[i]!));
       };
-      if (gait === 'idle') { turn(u, e, 0.17, -0.04, -1, 0.12); turn(e, w, 0.07, 0.24, -1, 0.12); }
+      if (load === 'cajado' && s === 'r') { turn(u, e, 0.3, 0.02, -1, 0.15); turn(e, w, 0.42, 0.9, -0.45, 0.15); }
+      else if (load === 'escudo' && s === 'l') { turn(u, e, 0.34, 0.04, -1, 0.15); turn(e, w, 0.16, 0.72, -0.8, 0.15); }
+      else if (gait === 'idle') { turn(u, e, 0.17, -0.04, -1, 0.12); turn(e, w, 0.07, 0.24, -1, 0.12); }
       else if (gait === 'walk') { turn(u, e, 0.15, 0, -1, 0.55); turn(e, w, 0.04, 0.28, -1, 0.4); }
       else { turn(u, e, 0.2, 0, -0.9, 0.8); turn(e, w, -0.05, 0.6, -0.5, 0.7); }
     }
     if (calm && !twoHands) {
       // Fora do golpe, a ponta da arma desce.
-      const wr = dst.at.wristr!, tip = new Vector3(0, 1, 0).applyQuaternion(T.q[shR]!), down = tip.clone().lerp(new Vector3(0, -1, 0), gait === 'idle' ? 0.5 : 0.36).normalize();
-      T.setWorld(wr, new Quaternion().setFromUnitVectors(tip, down).multiply(T.q[wr]!));
+      const lower = (wr: number, slot: number, to: Vector3, k: number) => {
+        const tip = new Vector3(0, 1, 0).applyQuaternion(T.q[slot]!);
+        T.setWorld(wr, new Quaternion().setFromUnitVectors(tip, tip.clone().lerp(to, k).normalize()).multiply(T.q[wr]!));
+      };
+      // O cajado é apoio: fica em pé. Nas adagas, as duas pontas descem.
+      if (load === 'cajado' && gait) lower(dst.at.wristr!, shR, new Vector3(0.05, 1, gait === 'run' ? 0.4 : -0.03).normalize(), 0.94);
+      else lower(dst.at.wristr!, shR, new Vector3(0, -1, 0), gait === 'idle' ? 0.5 : 0.36);
+      if (load === 'adagas') lower(dst.at.wristl!, dst.at.handslotl!, new Vector3(0.1, -1, 0.35).normalize(), 0.72);
+      if (load === 'escudo' && gait) {
+        // O escudo cobre o lado esquerdo, com a frente para fora e um pouco adiante.
+        const wl = dst.at.wristl!, sl = dst.at.handslotl!, torso = T.q[dst.at.chest!]!, out = new Vector3(0.72, 0.06, 0.7).normalize().applyQuaternion(torso), front = new Vector3(0, 0, 1).applyQuaternion(T.q[sl]!);
+        T.setWorld(wl, new Quaternion().setFromUnitVectors(front, out).multiply(T.q[wl]!));
+      }
     }
     wrist(T, 'r'); if (!twoHands) wrist(T, 'l');
     for (const s of SIDES) {

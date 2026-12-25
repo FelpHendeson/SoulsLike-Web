@@ -13,11 +13,11 @@ mkdirSync(out, { recursive: true });
 await Promise.all([MeshoptEncoder.ready, MeshoptDecoder.ready, MeshoptSimplifier.ready]);
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder, 'meshopt.decoder': MeshoptDecoder });
 
-async function texture(doc, size) {
+async function texture(doc, size, small = null) {
   doc.createExtension(EXTTextureWebP).setRequired(true);
   for (const t of doc.getRoot().listTextures()) {
     // `exact` guarda a cor também onde o alfa é baixo: aqui o alfa não é transparência.
-    t.setImage(await sharp(t.getImage()).resize(size, size).webp({ quality: 86, alphaQuality: 90, exact: true, effort: 6 }).toBuffer()).setMimeType('image/webp');
+    t.setImage(await sharp(t.getImage()).resize(small?.test(t.getName()) ? size / 2 : size).webp({ quality: 86, alphaQuality: 90, exact: true, effort: 6 }).toBuffer()).setMimeType('image/webp');
   }
 }
 function pack(prim) {
@@ -38,15 +38,18 @@ async function write(doc, name) {
 // Teto de triângulos por personagem, da página 09A.
 const LIMIT = { descartado: 16000, guarda: 16000, espadachim: 16000, cravo: 22000 };
 // Grupos que o jogo liga e desliga; a ordem é a de art/acabamento.py. Abaixo, tudo o que pode aparecer junto.
-const GROUPS = ['corpo', 'franja', 'mascara', 'cinto', 'faixa', 'bainha1', 'bainha2', 'aura', 'vento'];
-const TOGETHER = [['corpo', 'mascara'], ['corpo', 'franja'], ['corpo', 'cinto'], ['corpo', 'faixa', 'bainha1'], ['corpo', 'faixa', 'bainha2', 'aura'], ['corpo', 'faixa', 'bainha2', 'vento']];
+const GROUPS = ['corpo', 'franja', 'mascara', 'cinto', 'faixa', 'bainha1', 'bainha2', 'aura', 'vento', 'mao', 'punho', 'capuz', 'lenco', 'bainhas', 'ombreira'];
+const TOGETHER = [
+  ['mascara'], ['franja'], ['mao', 'cinto'], ['mao', 'faixa', 'bainha1'], ['mao', 'faixa', 'bainha2', 'aura'], ['mao', 'faixa', 'bainha2', 'vento'],
+  ['mao', 'cinto', 'capuz'], ['punho', 'cinto', 'lenco', 'bainhas'], ['punho', 'cinto', 'ombreira'],
+].map((set) => ['corpo', ...set]);
 for (const name of Object.keys(LIMIT)) {
   const doc = await io.read(join(from, `${name}.glb`)), root = doc.getRoot(), mesh = root.listMeshes()[0], prim = mesh.listPrimitives()[0], node = root.listNodes().find((n) => n.getMesh());
   const pos = new Float32Array(prim.getAttribute('POSITION').getArray()), all = prim.getIndices().getArray(), tag = prim.getAttribute('_MASCARA');
   const zone = (i) => Math.round(tag.getElement(i, [])[3] * 255), groups = Object.fromEntries(GROUPS.map((g) => [g, []]));
   for (let i = 0; i < all.length; i += 3) groups[GROUPS[zone(all[i])]].push(all[i], all[i + 1], all[i + 2]);
   const most = Math.max(...TOGETHER.map((set) => set.reduce((n, g) => n + groups[g].length / 3, 0)));
-  console.log(name, 'maior combinação', most);
+  console.log(name, 'maior combinação', most, Object.entries(groups).filter(([, i]) => i.length).map(([g, i]) => `${g} ${i.length / 3}`).join(', '));
   pack(prim);
   const add = (id, index) => {
     const p = prim.clone().setIndices(doc.createAccessor(id).setType('SCALAR').setArray(new Uint16Array(index)).setBuffer(root.listBuffers()[0]));
@@ -61,7 +64,7 @@ for (const name of Object.keys(LIMIT)) {
     const main = index.length <= limit ? index : MeshoptSimplifier.simplify(new Uint32Array(index), pos, 3, Math.floor(limit / 3) * 3, 0.004)[0];
     add(id, main);
     // Versão leve para a qualidade baixa: menos triângulos sobre os mesmos vértices.
-    const [low] = MeshoptSimplifier.simplify(new Uint32Array(index), pos, 3, Math.floor((index.length * 0.42) / 3) * 3, 0.02, id.startsWith('bainha') ? [] : ['Prune']);
+    const [low] = MeshoptSimplifier.simplify(new Uint32Array(index), pos, 3, Math.floor((index.length * 0.42) / 3) * 3, 0.02, /^bainha|^mao|^punho/.test(id) ? [] : ['Prune']);
     add(`${id}_leve`, low);
   }
   node.dispose(); mesh.dispose(); prim.dispose();
@@ -70,11 +73,12 @@ for (const name of Object.keys(LIMIT)) {
   await write(doc, `${name}.glb`);
 }
 {
-  const doc = await io.read(join(from, 'arma_recruta.glb')), others = ['arma_simples.glb', 'arma_cravo.glb'];
-  for (const f of others) mergeDocuments(doc, await io.read(join(from, f)));
+  const doc = await io.read(join(from, 'arma_recruta.glb')), others = ['arma_simples', 'arma_cravo', 'arma_cajado', 'arma_adaga', 'arma_machado', 'arma_escudo'].map((n) => `${n}.glb`);
+  for (const f of others) { const next = await io.read(join(from, f)); next.getRoot().listTextures().forEach((t) => t.setName(f)); mergeDocuments(doc, next); }
   const [scene, ...extra] = doc.getRoot().listScenes();
   for (const x of extra) { x.listChildren().forEach((n) => scene.addChild(n)); x.dispose(); }
   for (const m of doc.getRoot().listMeshes()) for (const p of m.listPrimitives()) pack(p);
-  await texture(doc, 512);
+  // Cajado, adaga e machado ocupam pouco da tela: metade do tamanho basta.
+  await texture(doc, 512, /cajado|adaga|machado/);
   await write(doc, 'armas.glb');
 }

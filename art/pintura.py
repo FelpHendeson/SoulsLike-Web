@@ -220,3 +220,13 @@ def vest(x):
 def cape(x):
     P = x['P']; n = len(P); c = lay(n, NEUTRAL * .74) * planes(x, f=(22, 1.3, 22), amt=.26, seed=3)[:, None]; c = mix(c, c * .5, (1 - smooth(.0, .07, x['e'])) * smooth(.4, .65, fbm(P, 24, 4)) * .6) * (1 - .25 * smooth(.3, 1.0, x['b']))[:, None]; g = band(x['e'], .018, .0050) * smooth(.20, .32, noise(P, 34, 8)); return mix(light(c, x, top=.12), lay(n, GOLD) * (.72 + .5 * smooth(.2, .9, x['ao']))[:, None], g), 1 - g, g * .30
 PAINT.update(lamina_gasta=metal('#6c7480', rust=.20, hi='#c3cbd6', edge=.5), calca_trapo=dyed(.60), camisa=dyed(.78, amt=.18, seed=5), linho_velho=old_linen, atadura=wraps, corda=rope, colete=vest, capa=cape, bainha=wood, faixa=cloth('#9a7434', amt=.20, wear=.8, seed=8))
+# --- Primeiras peças de cada classe: a cor é a da classe, apagada ---
+def paper(x):
+    P = x['P']; n = len(P); c = lay(n, hx('#c9b78f')) * (.86 + .22 * fbm(P, 40, 3))[:, None]; return light(mix(c, lay(n, hx('#5b4a63')), (np.sin(P[:, 1] * 900) > .72) * smooth(.45, .6, noise(P, 55, 7)) * .45), x, edge=.4)
+def patched(x):
+    """Escudo: tábuas de épocas diferentes, com um remendo claro e lascas."""
+    P = x['P']; n = len(P); u = P[:, 0] / .105; k = np.floor(u); t = u - k; r = noise(np.stack([k, k * 0, k * 0], 1), 1, 21); c = mix(lay(n, hx('#4d3324')), lay(n, hx('#7a5638')), r) * (.70 + .5 * noise(P * [95, 7, 95], 1, 3))[:, None]; c = mix(c, c * .25, 1 - smooth(.02, .07, np.minimum(t, 1 - t)))
+    cut = P @ np.array([.8, .6, 0]); return light(mix(c, hx('#a98558') * np.ones((n, 1)), band(cut, .09, .006) * (noise(P, 13, 5) > .45) * .8), x, edge=.8)
+PAINT.update(capuz=cloth('#2b3c58', amt=.36, wear=.8, hemc='#7d97b8', hemw=.005, seed=14), lenco=cloth('#3d2b4e', amt=.40, wear=.8, hemc='#8a6da6', hemw=.004, seed=15), couro_ombro=leather('#7a4426', edge='#c98a52'), papel=paper, tabua=patched, cabo_claro=lambda x: light(lay(len(x['P']), hx('#8a6a48')) * (.62 + .55 * noise(x['P'] * [110, 8, 110], 1, 3))[:, None], x, edge=.6))
+def raw_mana(x): n = len(x['P']); k = .30 + .45 * smooth(-.3, .8, x['N'][:, 1] * .7 + x['N'][:, 0] * .5); return lay(n, hx('#7cc4ff')) * k[:, None], 1.0, k * .8
+PAINT.update(mana=raw_mana, ferro_velho=metal('#59606b', rust=.30, hi='#c9d0da', edge=.6))

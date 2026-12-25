@@ -1,4 +1,4 @@
-"""Espada de recruta e machado de Cravo. O cabo passa pela origem e a lâmina sobe em +Y, como nas armas da KayKit."""
+"""Armas iniciais das classes e machado de Cravo. O cabo passa pela origem e a lâmina sobe em +Y, como nas armas da KayKit."""
 import numpy as np
 import pintura
 from pecas import *
@@ -45,5 +45,64 @@ def axe():
     return P
 
 
+def staff():
+    """Cajado de Freixo: galho torto, forquilha amarrada e uma pedra de mana bruta."""
+    P = []; bot, top = -.90, .86; ys = np.linspace(bot, top, 13); bow = lambda y: np.array([.016 * np.sin(y * 4.1 + .6) - .016 * np.sin(.6), 0, .010 * np.sin(y * 5.3)]) * smooth(.10, .30, abs(y))
+    P.append(loft([ellipse(np.array([0, y, 0]) + bow(y), (1, 0, 0), (0, 0, 1), r, r, 8, 2.0, i * .35) for i, y in enumerate(ys) for r in [.0165 + .003 * abs(np.sin(i * 1.7)) * (abs(y) > .12) + .003 * smooth(.5, .86, y)]], 'cabo_claro', uv=.9))
+    # Forquilha: três galhos que fecham em volta da pedra.
+    t0 = np.array([0, top - .02, 0]) + bow(top); mid = t0 + [0, .155, 0]
+    for a, L, k in ((.3, .27, 1.0), (2.5, .235, .9), (4.4, .20, .85)):
+        o = np.array([np.cos(a), 0, np.sin(a)]); path = [t0 + o * x * k + np.array([0, y * L / .27, 0]) for x, y in ((.004, -.03), (.030, .035), (.058, .100), (.064, .160), (.048, .220), (.016, .270))]; rr = []
+        for i, p in enumerate(path): d = path[min(5, i + 1)] - path[max(0, i - 1)]; s, u, _ = frame(d, o); r = (.0150, .0140, .0120, .0100, .0075, .0025)[i]; rr.append(ellipse(p, s, u, r, r, 6))
+        P.append(fix(loft(rr, 'cabo_claro', uv=.9)))
+    P.append(fix(loft([ellipse(mid + [0, y, 0], (1, 0, 0), (0, 0, 1), r, r * .86, 6) for y, r in ((-.062, .004), (-.024, .032), (.018, .036), (.070, .004))], 'mana', flat=True, uv=1.3, line=.5)))
+    for y0, n in ((-.075, 11), (top - .075, 5)):
+        for i in range(n): y = y0 + i * .0145; c = np.array([0, y, 0]) + bow(y); r = .0185 if y0 < 0 else .0235; P.append(loft([ellipse(c + [0, z, 0], (1, 0, 0), (0, 0, 1), r + g, r + g, 8) for z, g in ((-.0075, -.003), (0, .003), (.0075, -.003))], 'couro_escuro' if y0 < 0 else 'corda', caps=(False, False), uv=.7, line=.5))
+    P.append(tube([(bot - .012, .017, .017), (bot - .008, .023, .023), (bot + .05, .022, .022), (bot + .054, .018, .018)], 'ferro', uv=.7)); return P
+
+
+def dagger():
+    """Presa: lâmina curta e curva como um dente, sem guarda, com cabo de osso enrolado em pano."""
+    P = []; rows = []
+    for t, w, th in ((0, .021, .0060), (.10, .025, .0060), (.40, .023, .0054), (.72, .016, .0042), (.92, .007, .0028), (1, .001, .0010)):
+        y = .068 + .34 * t; x = -.062 * t ** 2.1 + .006 * np.sin(t * 3.1); rows.append(np.array([(x + w, y, 0), (x + w * .45, y, th), (x - w * .35, y, th * .75), (x - w, y, 0), (x - w * .35, y, -th * .75), (x + w * .45, y, -th)]))
+    q = loft(rows, 'lamina_gasta', uv=1.6); q.flat = True; P.append(q)
+    P.append(tube([(.050, .015, .013), (.053, .024, .016), (.070, .025, .015), (.076, .018, .010)], 'ferro', uv=.8)); P.append(tube([(-.075, .0130, .0115), (0, .0150, .0130), (.056, .0135, .0120)], 'couro_escuro'))
+    for y in np.linspace(-.062, .044, 7): P.append(tube([(y - .0075, .0135, .0118), (y, .0172, .0152), (y + .0075, .0135, .0118)], 'lenco', n=7, caps=(False, False), uv=.8))
+    P.append(tube([(-.072, .012, .011), (-.078, .019, .017), (-.092, .018, .016), (-.104, .007, .006)], 'ferro', uv=.8)); return P
+
+
+def hatchet():
+    """Machado de Lenha: ferramenta, não arma. Cabo curvo, cunha de ferro e fio batido."""
+    P = []; ys = np.linspace(-.17, .60, 10); P.append(loft([ellipse((.012 * np.sin((y + .17) * 5.2) - .012 * np.sin(.17 * 5.2), y, 0), (1, 0, 0), (0, 0, 1), .0195 + .006 * smooth(-.10, -.17, y), .0145 + .003 * smooth(-.10, -.17, y), 8, 2.3) for y in ys], 'cabo_claro', uv=.9)); hx_ = .012 * np.sin(.70 * 5.2) - .012 * np.sin(.17 * 5.2)
+    a = np.linspace(1, -1, 9); edge = [(.185 + .030 * np.cos(x * 1.3), .512 + .105 * x - .012) for x in a]; edge[3] = (edge[3][0] - .009, edge[3][1])
+    q = extrude([(-.050, .555), (.030, .560), (.095, .568)] + edge + [(.100, .462), (.030, .478), (-.050, .482)], .040, [.007] * 3 + [.024] * 9 + [.007] * 3, 'ferro_velho', uv=1.3); q.v[:, 2] *= np.interp(q.v[:, 0], [-.05, .03, .20], [1.05, 1.05, .30]); q.v = q.v @ np.diag([-1.0, 1.0, -1.0]) + [hx_, 0, 0]; P.append(fix(q))
+    P.append(box((hx_, .602, 0), I, (.030, .012, .010), 'ferro', bevel=.002, flat=True, line=.3))
+    for i in range(7): y = -.060 + i * .0165; P.append(loft([ellipse((.012 * np.sin((y + z + .17) * 5.2) - .012 * np.sin(.17 * 5.2), y + z, 0), (1, 0, 0), (0, 0, 1), .0200 + g, .0155 + g, 8) for z, g in ((-.0085, -.001), (0, .0030), (.0085, -.001))], 'couro', caps=(False, False), uv=.7, line=.5))
+    return P
+
+
+def shield():
+    """Escudo remendado: tábuas redondas, aro de ferro partido, chapa pregada e corda. A frente é +Z e a mão fica na origem."""
+    P = []; R = .36; z0 = .085; n = 24; t = np.linspace(0, 2 * np.pi, n, endpoint=False); wob = 1 + .018 * np.sin(t * 5 + 1) + np.where(np.abs(t - 1.05) < .2, -.055, 0); C = np.stack([np.cos(t), np.sin(t)], 1) * wob[:, None]
+    lay = lambda k, z: np.concatenate([C * R * k, np.full((n, 1), z)], 1); P.append(loft([lay(.06, z0 - .002), lay(.55, z0 - .008), lay(.985, z0 - .026), lay(.985, z0), lay(.60, z0 + .024), lay(.06, z0 + .034)], 'tabua', uv=.95))
+    rim = lay(1.0, z0 - .013); o = unit(rim * [1, 1, 0]); keep = slice(5, n); P.append(strap(rim[keep], o[keep], .044, .011, 'ferro_velho', uv=.7)); P += [dome(rim[i] * [.955, .955, 1] + [0, 0, .021], (0, 0, 1), .011, .008, 'ferro') for i in range(5, n, 3)]
+    q = loft([ellipse((0, 0, z), (1, 0, 0), (0, 1, 0), r, r, 12) for z, r in ((z0 + .020, .108), (z0 + .034, .104), (z0 + .036, .078), (z0 + .064, .060), (z0 + .080, .026))], 'ferro_velho', uv=1.1); P.append(q)
+    # Remendos: chapa torta pregada, tábua atravessada e a rachadura costurada com corda.
+    a = np.radians(24); M = np.array([[np.cos(a), -np.sin(a), 0], [np.sin(a), np.cos(a), 0], [0, 0, 1]]); pl = np.array([-.175, .145, z0 + .020]); P.append(box(pl, M.T, (.165, .120, .010), 'ferro', bevel=.004, flat=True, uv=1.0))
+    for x in (-.064, .064):
+        for y in (-.042, .042): P.append(dome(pl + M @ np.array([x, y, .005]), (0, 0, 1), .009, .007, 'latao'))
+    b = np.radians(-12); M2 = np.array([[np.cos(b), -np.sin(b), 0], [np.sin(b), np.cos(b), 0], [0, 0, 1]]); pb = np.array([.03, -.205, z0 + .017]); P.append(box(pb, M2.T, (.40, .062, .016), 'cabo_claro', bevel=.004, uv=.9))
+    for x in (-.165, .165): P.append(dome(pb + M2 @ np.array([x, 0, .008]), (0, 0, 1), .010, .008, 'ferro'))
+    for i, y in enumerate(np.linspace(.04, .25, 5)): x = .196 - i * .008; s_ = .030 * (1 if i % 2 else -1); path = np.array([[x - .030, y - s_ * .5, z0 + .010], [x, y, z0 + .030 - .02 * y], [x + .030, y + s_ * .5, z0 + .006]]); d = path[2] - path[0]; P.append(loft([ellipse(p, unit(np.cross(d, (0, 0, 1))), (0, 0, 1), .0065, .0065, 6) for p in path], 'corda', uv=.6, line=.4))
+    # Atrás: travessa, alça de couro para o braço e o cabo.
+    for y in (-.150, .150): P.append(box((0, y, z0 - .018), I, (.50, .050, .018), 'cabo_claro', bevel=.004, uv=.7))
+    P.append(tube([(-.150, .013, .012), (-.075, .0155, .0145), (.075, .0155, .0145), (.150, .013, .012)], 'cabo_claro'))
+    for y in (-.140, .140): P.append(box((0, y, .034), I, (.030, .022, .072), 'ferro', bevel=.003, flat=True, uv=.6))
+    return P
+
+
 def build(finish, out):
     pintura.BRASAS.clear(); finish(sword(True), 'arma_simples', out, size=512, rigid=True, ao_dist=.05); finish(sword(), 'arma_recruta', out, size=512, rigid=True, ao_dist=.05); finish(axe(), 'arma_cravo', out, size=512, rigid=True, ao_dist=.08)
+    pintura.BRASAS.clear()
+    for name, parts in (('arma_cajado', staff()), ('arma_adaga', dagger()), ('arma_machado', hatchet()), ('arma_escudo', shield())): finish(parts, name, out, size=512, rigid=True, ao_dist=.06)

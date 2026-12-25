@@ -16,38 +16,44 @@ Nenhum serviço pago nem gerador de imagem entrou no processo.
 
 | Modelo | Triângulos | Malha leve | Texturas | Arquivo |
 | --- | --- | --- | --- | --- |
-| Trapos da Cerimônia, sem classe | 14.177 | cerca de 6.500 | 1 | 0,86 MB com as peças de classe |
-| Couro de Guarda, vestido no estágio II | 15.997 | cerca de 8.200 | 1 | 0,92 MB com as peças de classe |
+| Trapos da Cerimônia, com peças de classe | até 16.000 | cerca de 7.000 | 1 | 0,95 MB com as peças de classe |
+| Couro de Guarda, vestido no estágio II | 15.997 | cerca de 8.200 | 1 | 1,14 MB com as peças de classe |
 | Espadachim, estágio III | 15.999 | 9.200 | 1 | 0,88 MB, baixado só ao vestir |
 | Cravo, corpo | 20.443 | 9.900 | 1 | 1,16 MB com tudo |
 | Cravo, franja que aparece sem a máscara | 1.556 | 770 | a mesma | |
 | Cravo, máscara | 1.552 | 690 | a mesma | |
-| Duas espadas e machado | cerca de 700 e 1.168 | | 1 cada | 0,21 MB |
+| Armas: duas espadas, machado de Cravo, cajado, adaga, machado de lenha e escudo | de 428 a 1.280 cada | | 1 cada | 0,38 MB |
 
 As malhas usam os 23 ossos e os nomes da KayKit, sem clipe novo, e mais alguns só de balanço (pálpebras, mechas, abas, chaves e correntes), que os clipes não conhecem. A malha leve entra na qualidade baixa.
 
 | Cena | Chamadas antes | Agora | Triângulos antes | Agora |
 | --- | --- | --- | --- | --- |
-| Poço, computador | 86 | 86 | 114.575 | 146.915 |
-| Cravo, computador | 52 | 47 | 89.360 | 178.398 |
-| Poço, celular 844×390 | 71 | 71 | 111.924 | 117.988 |
-| Cravo, celular 844×390 | 38 | 34 | 86.303 | 107.497 |
+| Poço, computador | 86 | 89 | 114.575 | 150.563 |
+| Cravo, computador | 52 | 50 | 89.360 | 182.046 |
+| Poço, celular 844×390 | 71 | 73 | 111.924 | 120.276 |
+| Cravo, celular 844×390 | 38 | 36 | 86.303 | 109.785 |
 
-Em luta, com faíscas, labaredas e cacos na tela, o computador chegou a 94 chamadas e 208.296 triângulos.
+As medidas de agora são com o Guardião, que leva duas peças nas mãos. Em luta, com o Espadachim, faíscas, labaredas e cacos na tela, o computador chegou a 94 chamadas e 208.296 triângulos.
 
 O teto para celular é de 150 chamadas e 250 mil triângulos. Os quadros por segundo em aparelho real ainda não foram medidos: o ambiente de desenvolvimento desenha por software.
 
-O primeiro download soma 11,5 MB.
+O primeiro download soma 11,9 MB, perto do teto de 12 MB. As próximas roupas precisam ser baixadas só quando forem vestidas.
 
 ## Roupas e evolução
 
 Quem começa usa camisa rasgada, corda e pés enfaixados. A armadura veste o corpo inteiro e a classe põe peças por cima; no mesmo lugar, a peça da classe vence. `src/data/wardrobe.ts` decide o modelo e as peças a partir do que o save já guarda: armadura, classe, estágio, caminho e melhoria da arma. O save não mudou.
 
-Cada roupa é um arquivo com os mesmos vértices e várias listas de triângulos (`cinto`, `faixa`, `bainha1`, `bainha2`, `aura`, `vento`), então vestir ou tirar uma peça não aumenta as chamadas de desenho. O número do grupo vai em `_MASCARA.w`, na ordem de `GRUPOS`, em `art/acabamento.py`. Se um traje ainda não foi baixado, aparece o do estágio anterior.
+Cada roupa é um arquivo com os mesmos vértices e várias listas de triângulos (`cinto`, `faixa`, `bainha1`, `bainha2`, `aura`, `vento`, `capuz`, `lenco`, `bainhas`, `ombreira`), então vestir ou tirar uma peça não aumenta as chamadas de desenho. O número do grupo vai em `_MASCARA.w`, na ordem de `GRUPOS`, em `art/acabamento.py`. Se um traje ainda não foi baixado, aparece o do estágio anterior.
 
 No jogo de hoje dá para ver Trapos, o Espadachim no estágio I e o Couro de Guarda, na sala P8. Os estágios II e III estão no Estúdio de arte, em "Roupa e evolução", porque a evolução de classe ainda não existe no jogo. A espada de recruta é lisa e ganha gravação acesa a partir de +4.
 
 ![Do começo ao estágio III](img/evolucao-espadachim.jpg)
+
+No estágio I, o Mago usa capuz caído e bolsa de papéis, o Assassino usa lenço no rosto e duas bainhas em V, e o Guardião usa ombreira de couro e escudo remendado. Cada um tem arma própria no estilo novo (`arma_cajado`, `arma_adaga`, `arma_machado`, `arma_escudo`, em `art/armas.py`) e um porte: cajado em pé, pontas das adagas para baixo, escudo ao lado do corpo. A mão esquerda tem duas malhas, solta (`mao`) e fechada (`punho`), e o grilhão cobre a emenda. "Mostrar lenço no rosto", nas Opções, tira o lenço do Assassino.
+
+Sobre os Trapos só existem as peças do estágio I; as do II pedem o Couro de Guarda. Lâmina Arcana e Ceifador de Fios ainda usam os modelos da KayKit.
+
+![As quatro classes no primeiro estágio](img/classes-estagio-1.jpg)
 
 ## Postura
 

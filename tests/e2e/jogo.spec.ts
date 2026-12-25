@@ -218,6 +218,18 @@ test('trocar de armadura muda a roupa do boneco e o save guarda', async ({ page 
   expect(errors).toEqual([]);
 });
 
+test('Mago, Assassino e Guardião começam com a roupa e a arma da classe', async ({ page }) => {
+  const errors = await boot(page);
+  for (const [id, piece, right, left] of [['mago', 'capuz', 'arma_cajado', ''], ['assassino', 'lenco', 'arma_adaga', 'arma_adaga'], ['guardiao', 'ombreira', 'arma_machado', 'arma_escudo']] as const) {
+    const seen = await page.evaluate(async (id) => {
+      await __game.quick(id); __game.step(200); __game.step(300, { press: ['light'] });
+      const h = __game.game.view.hero; return { model: h.model, pieces: h.pieces, held: h.held.map((x: { name: string }) => x.name) };
+    }, id);
+    expect(seen.model).toBe('descartado'); expect(seen.pieces).toContain(piece); expect(seen.held).toEqual([right, left].filter(Boolean));
+  }
+  expect(errors).toEqual([]);
+});
+
 test('a versão publicada não tem atalhos de teste', async ({ page }) => {
   await page.goto('http://localhost:4198/');
   await page.waitForSelector('.slotrow');

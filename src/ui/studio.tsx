@@ -8,7 +8,7 @@ import { type Cast, type Setup, Studio, type Take, TAKES } from '../render/studi
 import { screen } from './state';
 import { Button, num, Window } from './widgets';
 
-const CASTS: [Cast, string][] = [['heroi', 'Herói'], ['evolucao', 'Evolução'], ['cravo', 'Cravo'], ['duelo', 'Duelo']];
+const CASTS: [Cast, string][] = [['heroi', 'Herói'], ['evolucao', 'Evolução'], ['classes', 'Classes'], ['cravo', 'Cravo'], ['duelo', 'Duelo']];
 const START: Setup = { cast: 'heroi', wear: 0, take: 'parado', compare: false, soft: false, masked: true, camera: 'estudio', light: false, look: { skin: 2, hair: 0, cloth: 0 } };
 
 /** Tela de avaliação dos modelos: visual novo e antigo lado a lado. */

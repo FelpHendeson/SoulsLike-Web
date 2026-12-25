@@ -55,6 +55,8 @@ export class Game {
     const auto = (): Quality => (device.value === 'touch' || (navigator.hardwareConcurrency || 4) <= 4 ? 1 : 2);
     let current = '';
     let visual = '';
+    let cover = settings.value.coverFace;
+    effect(() => { const v = settings.value.coverFace; if (v !== cover) { cover = v; if (this.view.world) this.view.rebuildHero(); } });
     effect(() => { const v = settings.value.visual; if (v !== visual) { visual = v; this.view.setVisual(v); } });
     effect(() => { const q = settings.value.quality; if (q !== current) { current = q; this.view.setQuality(q === 'auto' ? auto() : QUALITY[q]!); } });
     // Com menu aberto o mundo para e o ponteiro volta a aparecer.

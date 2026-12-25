@@ -6,7 +6,7 @@ import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { characterMaterial, inkMaterial, outlineMaterial, sculptedMaterial, type CharacterMaterial } from './materials';
-import { type Carry, readSkeleton, retarget, type Skeletal } from './retarget';
+import { type Carry, type Load, readSkeleton, retarget, type Skeletal } from './retarget';
 
 declare global { interface Window { __ASSETS?: Record<string, string> } }
 
@@ -300,13 +300,15 @@ function carryFor(model: Model, name: string): Carry | undefined {
 }
 export const SWORD_GUARD = 'Guarda';
 /** Clipe para o corpo do modelo: o original na KayKit, adaptado uma vez nos novos. */
-export function clipFor(model: Model, name: string): AnimationClip | undefined {
+export function clipFor(model: Model, name: string, load?: Load): AnimationClip | undefined {
   // Sem escudo, o herói apara com a espada nas duas mãos: a base de duas mãos com pegada curta.
   const swordGuard = name === SWORD_GUARD, clip = clips.get(swordGuard ? '2H_Melee_Idle' : name);
   if (!clip || !isSculpted(model)) return clip;
   const s = sculpted.get(model)!;
-  let made = s.clips.get(name);
-  if (!made) s.clips.set(name, (made = retarget(clip, source, s.skeleton, carryFor(model, name), swordGuard ? -0.095 : undefined)));
+  // Só os clipes fora do golpe mudam com a carga; os outros servem a todas as armas.
+  const own = load && /^(Idle|Walking|Running|Interact|Use_Item)/.test(name) ? load : undefined, key = own ? `${name}|${own}` : name;
+  let made = s.clips.get(key);
+  if (!made) s.clips.set(key, (made = retarget(clip, source, s.skeleton, carryFor(model, name), swordGuard ? -0.095 : undefined, own)));
   return made;
 }
 
