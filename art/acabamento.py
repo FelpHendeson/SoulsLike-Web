@@ -10,7 +10,8 @@ from pintura import PAINT, strands
 
 
 # Grupos que o jogo liga e desliga; a ordem é a mesma de scripts/build-art.mjs.
-GRUPOS = ['corpo', 'franja', 'mascara', 'cinto', 'faixa', 'bainha1', 'bainha2', 'aura', 'vento', 'mao', 'punho', 'capuz', 'lenco', 'bainhas', 'ombreira', 'runas', 'fusos', 'luvamao', 'luvapunho']
+GRUPOS = ['corpo', 'franja', 'mascara', 'cinto', 'faixa', 'bainha1', 'bainha2', 'aura', 'vento', 'mao', 'punho', 'capuz', 'lenco', 'bainhas', 'ombreira', 'runas', 'fusos', 'luvamao', 'luvapunho',
+          'cano', 'nuca', 'cabelo', 'topete', 'colete', 'bracal', 'piro', 'crio', 'sombra', 'touca', 'veneno', 'filtro', 'bastiao', 'elmo', 'paladino', 'runico', 'colhedor']
 def grupo(p): return getattr(p, 'grupo', None) or (p.tag if p.tag in ('franja', 'mascara') else 'corpo')
 
 
@@ -45,7 +46,7 @@ def finish(parts, name, out, size=1024, samples=24, ao_dist=.16, nodes=None, rig
     P, T, N, own, C = np.concatenate(P), np.concatenate(T), np.concatenate(N), np.array(own), np.concatenate(C)
     A, B_, E = (np.concatenate([getattr(p, x) for p in parts]) for x in 'abe')
     # O que o jogo troca sai de cena ao assar: a sombra da máscara ou da faixa não pode ficar no corpo quando ela some.
-    far = np.concatenate([np.full(len(p.v), {'corpo': 0, 'cinto': 0, 'mao': 0, 'mascara': 1, 'franja': 1}.get(grupo(p), GRUPOS.index(grupo(p)))) for p in parts]); PB = P + far[:, None] * np.array([0, 20.0, 0])
+    far = np.concatenate([np.full(len(p.v), {'corpo': 0, 'cinto': 0, 'mao': 0, 'cabelo': 0, 'topete': 0, 'colete': 0, 'bracal': 0, 'cano': 0, 'nuca': 0, 'mascara': 1, 'franja': 1}.get(grupo(p), GRUPOS.index(grupo(p)))) for p in parts]); PB = P + far[:, None] * np.array([0, 20.0, 0])
     # --- UV ---
     for o in list(bpy.data.objects): bpy.data.objects.remove(o)
     me = bpy.data.meshes.new(name); me.from_pydata([(x, -z, y) for x, y, z in PB], [], [tuple(map(int, t)) for t in T]); me.validate(clean_customdata=False); assert len(me.polygons) == len(T), (len(me.polygons), len(T))

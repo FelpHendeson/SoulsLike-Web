@@ -306,3 +306,48 @@ def rotten(base, seed):
     return f
 def ashes(x): c, *_ = glowing(x); k = np.full(len(x['P']), .22); return c * .5, 1.0, k
 PAINT.update(osso_poco=pit_bone, osso_cranio=skull_bone, dente=bone, trapo_poco=rotten('#7c7465', 51), pano_vigia=rotten('#3f3a4c', 53), couro_vigia=leather('#54382a', edge='#a0714c'), pena=cloth('#7a2f34', amt=.2, wear=.4, seed=55), gema_fria=ashes)
+# --- Estágio II das classes ---
+def tinted(f, m):
+    """A mesma pintura, puxada para outra cor."""
+    return lambda x: f(x) * np.array(m)
+def robe(base, trim, amt=.34, seed=60, w=.0060, glow=0.0, inner=None, wear=.4):
+    """Pano bom: dobras fundas e um galão na borda, que pode ter um resto de luz."""
+    c0 = cloth(base, amt=amt, wear=wear, seed=seed)
+    def f(x):
+        P = x['P']; n = len(P); c = c0(x) * (1 - .16 * smooth(.35, 1.0, x['b']) * (np.ptp(x['b']) < 1.2))[:, None]; g = np.maximum(band(x['e'], .017, w), band(x['e'], .017 + w * 2.6, w * .35)) * smooth(.14, .26, noise(P, 34, 8)); t = lay(n, hx(trim)) * (.70 + .5 * smooth(.2, .9, x['ao']))[:, None]; return mix(c, t, g), 1.0, g * glow
+    return f
+def scorched(x):
+    """Manto do Piromante: índigo com galão de bronze, e a barra que ainda queima."""
+    c, _, _ = robe('#23264c', '#a87434', seed=61, w=.0050)(x); P = x['P']; n = len(P); e = x['e']; k = fbm(P, 22, 21); L = np.ptp(x['b']); low = smooth(1.42, 1.30, P[:, 1]) * (.12 + .88 * smooth(.35, .85, x['b'] / L) if L > .05 else 1.0); c = mix(c, c * .20 + hx('#1a0f12') * .5, (1 - smooth(.02, .13, e + (k - .5) * .10)) * low); hot = (1 - smooth(.003, .012 + .022 * k, e)) * smooth(.40, .52, k) * low; sp = smooth(.86, .90, noise(P, 70, 3)) * (1 - smooth(.03, .11, e)) * low; hot = np.maximum(hot, sp * .8); return mix(c, lay(n, hx('#ff7a2f')), hot), 1.0, hot
+def frosted(base):
+    """Manto do Criomante: azul que clareia até a geada da barra."""
+    f0 = robe(base, '#e6f4ff', amt=.24, seed=63, w=.0050, wear=.0)
+    def f(x):
+        c, _, g = f0(x); P = x['P']; n = len(P); y = smooth(.62, .16, P[:, 1] + (fbm(P, 14, 5) - .5) * .20); c = mix(c, lay(n, hx('#b4d2ea')) * (.70 + .35 * smooth(.2, .9, x['ao']))[:, None], y * .85); v = np.abs(fbm(P, 30, 9) - .5); return mix(c, lay(n, hx('#f4fbff')), (1 - smooth(.004, .016, v)) * smooth(.25, .8, y) * .8), 1.0, g * .15
+    return f
+def ice(x):
+    P = x['P']; n = len(P); f = x['N'] @ unit(np.array([.5, .6, .6])); v = band(fbm(P, 26, 9), .5, .020); c = mix(lay(n, hx('#3a7fb4')), lay(n, hx('#d9f4ff')), smooth(-.8, .9, f)); return mix(c, lay(n, hx('#ffffff')), v * .8), 1.0, np.clip(.16 + .30 * smooth(.0, .9, f) + v * .3, 0, .75)
+def smoky(base='#262036', seed=65):
+    """Capa da Sombra: a ponta de cada tira vira fumaça violeta."""
+    f0 = robe(base, '#4a3c6c', amt=.40, seed=seed, w=.0035)
+    def f(x):
+        c, _, _ = f0(x); P = x['P']; n = len(P); L = max(.05, np.ptp(x['b'])); k = smooth(.60, 1.0, x['b'] / L + (fbm(P, 18, 7) - .5) * .35); c = c * (1 - .35 * k)[:, None]; g = k * smooth(.46, .62, fbm(P * [1, .45, 1], 26, 11)); return mix(c, lay(n, hx('#8f5cff')), g * .85), 1.0, g * .55
+    return f
+def broken_plate(x):
+    """Placa branca do Conclave, rachada, com o resto da luz lá dentro."""
+    c = metal('#928d84', rust=.12, hi='#ddd6c8', rustc='#6f5a44', edge=.5)(x); P = x['P']; n = len(P); w = P + (np.stack([noise(P, 16, k) for k in (31, 32, 33)], 1) - .5) * .06; a = np.abs(noise(w, 11, 34) - .5); on = smooth(.42, .58, noise(P, 7, 35)); ln = (1 - smooth(.006, .020, a)) * on; wide = (1 - smooth(.02, .07, a)) * on; c = mix(c, lay(n, hx('#a8843c')), band(x['e'], .010, .006) * .9); c = mix(c, c * .45, wide * .7); return mix(c, lay(n, hx('#ffcf6a')), ln), 1.0, ln * .62
+def half_cross(x):
+    """Tabardo do Paladino: linho claro e metade de uma cruz, com o selo arrancado."""
+    P = x['P']; n = len(P); c = cloth('#93887a', amt=.30, wear=1, seed=67)(x); up = P[:, 1] > 1.0; X_, Y = P[:, 0], np.where(up, P[:, 1] - 1.26, P[:, 1] - .80); g = np.maximum(band(X_, -.004, .021, .12) * smooth(.125, .118, Y) * smooth(-.160, -.150, Y), band(Y, .035, .021, .12) * (X_ < .0) * smooth(-.092, -.086, X_)) * smooth(.14, .30, noise(P, 40, 8)); c = mix(c, lay(n, hx('#6a3a1c')) * (.7 + .5 * x['ao'])[:, None], g); c = mix(c, c * [.52, .44, .42], (1 - smooth(.30, .62, P[:, 1])) * smooth(.30, .62, fbm(P, 13, 6)) * .85); return mix(c, hx('#8b6c34') * np.ones((n, 1)), band(x['e'], .015, .005) * .8)
+def rune_coat(x):
+    """Casaco do Cavaleiro Rúnico: azul da noite, galão de prata e uma linha de letras acesas perto da barra."""
+    c, _, _ = robe('#17223f', '#93a6bf', amt=.30, seed=69, w=.0050)(x); P = x['P']; n = len(P); e = x['e']; u = (P[:, 0] * .9 + P[:, 2] * .5 + P[:, 1] * .8) / .060; k = np.floor(u); t = u - k; r = noise(np.stack([k, k * 0, k * 0], 1), 1, 44); on = (P[:, 1] < 1.0) * (np.ptp(P[:, 1]) > .3); g = on * np.maximum(band(t, .3 + .2 * r, .055) * band(e, .056, .014, .15), band(e, .050 + .012 * r, .0032) * (np.abs(t - .5) < .28)); return mix(c, lay(n, hx('#7fe0ff')), g), 1.0, g * .60
+def flask_glass(h, h2):
+    def f(x): n = len(x['P']); k = smooth(-.5, .9, x['N'][:, 1] * .4 + x['N'][:, 0] * .4 + x['N'][:, 2] * .3); return mix(lay(n, hx(h)), lay(n, hx(h2)), k), 1.0, .40 + .35 * smooth(.2, .7, x['a'] * -1 + 1) * .8
+    return f
+PAINT.update(colete_mago2=tinted(vest, [.62, .60, .92]), colete_assassino2=tinted(vest, [.40, .42, .58]), colete_guardiao2=tinted(vest, [.52, .48, .52]), colete_lamina2=tinted(vest, [.5, .6, .95]), colete_ceifador2=tinted(vest, [.52, .40, .66]),
+             manto_piro=scorched, luva_piro=leather('#5a3020', edge='#c07a3a'), vidro_ambar=flask_glass('#c4501a', '#ffd27a'), vidro_verde=flask_glass('#2f7a3a', '#c8ff8a'), manto_crio=frosted('#34527f'), ombro_crio=robe('#6f8fb3', '#e6f3ff', amt=.24, seed=64, w=.0050, wear=.1), faixa_crio=robe('#24395e', '#cfe6f7', amt=.22, seed=62, w=.0045, wear=.2), gelo=ice, prata=metal('#8a97a8', rust=.04, hi='#f2f8ff', rustc='#4a5564', edge=.8),
+             capa_sombra=smoky(), capuz_sombra=robe('#221c33', '#54447c', amt=.42, seed=66, w=.0035), lenco_sombra=cloth('#1c1828', amt=.36, wear=.5, seed=68), couro_sombra=leather('#2c2939', edge='#6a628c'), luva_sombra=leather('#1f1b28', edge='#4a4260'), ferro_sombra=metal('#4a4a5c', rust=.08, hi='#b8b4d6', rustc='#3a3048', edge=.7),
+             pano_veneno=robe('#26332a', '#6f7c3c', amt=.34, seed=70, w=.0040, wear=.7), couro_veneno=leather('#4a4a2c', edge='#a8a45c'),
+             ferro_bastiao=metal('#474f5e', rust=.18, hi='#a9b6ca', rustc='#5e3d2b', edge=.50), ferro_escuro=metal('#3b404c', rust=.14, hi='#98a4b8', rustc='#5c382c', edge=.6), ambar=metal('#8f5f24', rust=.08, hi='#e0ac54', rustc='#5c3c20', edge=.45), placa_branca=broken_plate, tabardo_paladino=half_cross,
+             casaco_runico=rune_coat, prata_fina=metal('#56647a', rust=.06, hi='#c3d2e6', rustc='#3c4a60', edge=.55), manto_colhedor=robe('#22182e', '#8c44a2', amt=.42, seed=72, w=.0045, glow=.10, wear=.8), faixa_colhedor=robe('#4a2350', '#c86fd0', amt=.3, seed=73, w=.0035), fio_vivo=lambda x: (spun('#a83fc0', '#ff9be8')(x), 1.0, .30))

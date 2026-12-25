@@ -14,8 +14,8 @@ declare global { interface Window { __ASSETS?: Record<string, string> } }
 
 export type Model = 'knight' | 'barbarian' | 'mage' | 'rogue' | 'rogue_hooded' | 'skeleton_minion' | 'skeleton_rogue' | Sculpted;
 /** Personagens modelados para o jogo (pasta art/), de proporção adulta. */
-export type Sculpted = 'descartado' | 'guarda' | 'espadachim' | 'cravo' | 'esquecido' | 'bento' | 'zita' | 'tome' | 'colono' | 'besteiro';
-const SCULPTED: Sculpted[] = ['descartado', 'guarda', 'espadachim', 'cravo', 'esquecido', 'bento', 'zita', 'tome', 'colono', 'besteiro'];
+export type Sculpted = 'descartado' | 'guarda' | 'espadachim' | 'mago2' | 'assassino2' | 'guardiao2' | 'lamina2' | 'ceifador2' | 'cravo' | 'esquecido' | 'bento' | 'zita' | 'tome' | 'colono' | 'besteiro';
+const SCULPTED: Sculpted[] = ['descartado', 'guarda', 'espadachim', 'mago2', 'assassino2', 'guardiao2', 'lamina2', 'ceifador2', 'cravo', 'esquecido', 'bento', 'zita', 'tome', 'colono', 'besteiro'];
 export const isSculpted = (m: Model): m is Sculpted => (SCULPTED as Model[]).includes(m);
 const MODELS: Model[] = ['knight', 'barbarian', 'mage', 'rogue', 'rogue_hooded', 'skeleton_minion', 'skeleton_rogue'];
 export interface Palette { skin?: string; hair?: string; cloth?: string }
@@ -82,7 +82,7 @@ export async function loadAssets(onProgress: (done: number, total: number) => vo
   }
 }
 /** Fora do primeiro download: roupas e pessoas chegam em segundo plano. Até lá vale a roupa anterior ou o modelo antigo. */
-const LATE: Sculpted[] = ['guarda', 'espadachim', 'esquecido', 'bento', 'zita', 'tome', 'colono', 'besteiro'];
+const LATE: Sculpted[] = ['guarda', 'espadachim', 'mago2', 'assassino2', 'guardiao2', 'lamina2', 'ceifador2', 'esquecido', 'bento', 'zita', 'tome', 'colono', 'besteiro'];
 export const isLoaded = (m: Model) => !isSculpted(m) || sculpted.has(m);
 const coming = new Map<Model, Promise<void>>();
 /** Sobe a cada roupa que chega, para as telas abertas se redesenharem. */

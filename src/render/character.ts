@@ -1,5 +1,5 @@
 import { AnimationAction, AnimationMixer, Color, Group, LoopOnce, LoopRepeat, Mesh, type Object3D, Quaternion, Vector3 } from 'three';
-import { dress, type Worn } from '../data/wardrobe';
+import { bareHead, dress, type Worn } from '../data/wardrobe';
 import { CLOTHS, HAIRS, SKINS } from '../data/look';
 import { clipFor, isLoaded, isSculpted, SWORD_GUARD, makeRig, type Model, type Palette, type Rig, weapons } from './assets';
 import { characterMaterial, type CharacterMaterial, inkMaterial, outlineMaterial, sculptedMaterial } from './materials';
@@ -220,8 +220,8 @@ const ART_HANDS: Record<string, { r: string; l?: string; load: Load }> = {
   cajado: { r: 'arma_cajado', load: 'cajado' }, adagas: { r: 'arma_adaga', l: 'arma_adaga', load: 'adagas' }, machado: { r: 'arma_machado', l: 'arma_escudo', load: 'escudo' }, foice: { r: 'arma_foice', load: 'foice' },
 };
 export function makeHero(worn: Worn, family: string | null, look: { skin: number; hair: number; cloth: number }, old = settings.value.visual === 'antigo'): Character {
-  const { classId } = worn, b = BODY[classId ?? 'none']!, look3d = old ? null : [worn, { ...worn, stage: Math.min(2, worn.stage ?? 1) }, { ...worn, armor: 'arm_trapos', stage: 1 }].map(dress).find((d) => isLoaded(d.model))!, model = look3d?.model ?? b.model;
-  const c = new Character(model, 1, { skin: SKINS[look.skin]!, hair: HAIRS[look.hair]!, cloth: CLOTHS[look.cloth]! }, b.hide, true, look3d?.pieces.filter((p) => p !== 'lenco' || settings.value.coverFace));
+  const { classId } = worn, b = BODY[classId ?? 'none']!, look3d = old ? null : [worn, { ...worn, stage: Math.min(2, worn.stage ?? 1) }, { ...worn, stage: 1 }, { ...worn, armor: 'arm_trapos', stage: 1 }].map(dress).find((d) => isLoaded(d.model))!, model = look3d?.model ?? b.model;
+  const c = new Character(model, 1, { skin: SKINS[look.skin]!, hair: HAIRS[look.hair]!, cloth: CLOTHS[look.cloth]! }, b.hide, true, settings.value.coverFace ? look3d?.pieces : bareHead(look3d?.pieces ?? []));
   const art = isSculpted(model) && family ? ART_HANDS[family] : undefined;
   if (art) { c.hold('r', art.r); c.hold('l', art.l ?? null); }
   else if (family === 'espada' && isSculpted(model)) c.hold('r', worn.weapon === 'esp_vidro' ? 'arma_vidro' : (worn.plus ?? 0) >= 4 ? 'arma_recruta' : 'arma_simples');

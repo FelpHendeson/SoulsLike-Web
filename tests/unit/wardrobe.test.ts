@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LOOT } from '../../src/data/placements';
 import type { ClassId } from '../../src/data/types';
-import { dress, LINEUPS, WARDROBE } from '../../src/data/wardrobe';
+import { bareHead, dress, LINEUPS, WARDROBE } from '../../src/data/wardrobe';
 
 describe('roupas', () => {
   it('sem classe veste só a armadura, com o cinto dela', () => {
@@ -21,9 +21,20 @@ describe('roupas', () => {
   it('cada classe tem a sua peça no primeiro estágio, sobre as duas armaduras', () => {
     const of = (classId: ClassId, armor: string, stage = 1) => dress({ classId, armor, stage });
     for (const armor of ['arm_trapos', 'arm_guarda']) expect(new Set((['espadachim', 'mago', 'assassino', 'guardiao', 'lamina', 'ceifador'] as const).map((c) => String(of(c, armor).pieces))).size).toBe(6);
-    expect(of('mago', 'arm_guarda', 2)).toEqual(of('mago', 'arm_guarda')); expect(of('espadachim', 'arm_trapos', 2)).toEqual(of('espadachim', 'arm_trapos'));
+    for (const c of ['mago', 'ceifador'] as const) expect(of(c, 'arm_trapos', 2)).toEqual(of(c, 'arm_trapos')); expect(of('espadachim', 'arm_trapos', 2)).toEqual(of('espadachim', 'arm_trapos'));
   });
-  it('a fila de classes do estúdio mostra todas', () => { expect(LINEUPS.classes.map((i) => WARDROBE[i]!.worn.classId)).toEqual(['espadachim', 'mago', 'assassino', 'guardiao', 'lamina', 'ceifador']); });
+  it('no estágio II cada caminho tem o seu traje, e caminho desconhecido usa o primeiro', () => {
+    const of = (classId: ClassId, branch?: string, stage = 2) => dress({ classId, armor: 'arm_guarda', stage, branch });
+    const paths = [['mago', 'piromante'], ['mago', 'criomante'], ['assassino', 'sombra'], ['assassino', 'venefico'], ['guardiao', 'bastiao'], ['guardiao', 'paladino'], ['lamina', 'runico'], ['ceifador', 'colhedor']] as const;
+    expect(new Set(paths.map(([c, b]) => of(c, b).pieces.join())).size).toBe(8);
+    expect(of('mago', 'hemomante')).toEqual(of('mago', 'piromante')); expect(of('mago', 'toString')).toEqual(of('mago')); expect(of('guardiao', 'paladino', 3)).toEqual(of('guardiao', 'paladino'));
+  });
+  it('sem capuz, elmo e máscara, o rosto aparece e o cabelo volta', () => {
+    const bare = (classId: ClassId, branch: string) => bareHead(dress({ classId, armor: 'arm_guarda', stage: 2, branch }).pieces);
+    for (const [c, b] of [['assassino', 'sombra'], ['assassino', 'venefico'], ['guardiao', 'bastiao']] as const) { const p = bare(c, b); expect(p).toEqual(expect.arrayContaining(['cabelo', 'topete'])); expect(p.filter((x) => /touca|filtro|elmo/.test(x))).toEqual([]); expect(new Set(p).size).toBe(p.length); }
+    expect(bareHead(dress({ classId: 'assassino', armor: 'arm_trapos' }).pieces)).toEqual(['cinto', 'bainhas']);
+  });
+  it('a fila de classes do estúdio mostra todas', () => { expect(LINEUPS.classes.map((i) => WARDROBE[i]!.worn.classId)).toEqual(['espadachim', 'mago', 'assassino', 'guardiao', 'lamina', 'ceifador']); expect(LINEUPS.segundo.map((i) => WARDROBE[i]!.worn.stage)).toEqual(Array(8).fill(2)); });
   it('as roupas do estúdio são todas diferentes e o Couro de Guarda está em P8', () => {
     expect(new Set(WARDROBE.map((w) => JSON.stringify(dress(w.worn)))).size).toBe(WARDROBE.length);
     expect(LOOT.poco!.find((l) => l.gives.some((g) => g.type === 'armor'))?.room).toBe('P8');

@@ -1,12 +1,12 @@
 # Arte do jogo
 
-Etapa atual: as seis classes no primeiro estágio, o Espadachim até o estágio III, Cravo, os três inimigos comuns do Poço os três moradores do Patamar e o cenário.
+Etapa atual: as seis classes nos dois primeiros estágios, o Espadachim até o estágio III, Cravo, os três inimigos comuns do Poço, os três moradores do Patamar e o cenário.
 
 ## Origem
 
 | Arquivo | Fonte | Licença |
 | --- | --- | --- |
-| `descartado.glb` (Trapos), `guarda.glb` (Couro de Guarda), `espadachim.glb` (traje do estágio III), `cravo.glb`, `esquecido.glb` (Guarda Esquecido), `bento.glb`, `zita.glb`, `tome.glb`, `colono.glb`, `besteiro.glb` | Roupa, cabelo, armadura e pintura feitos em `art/`, sobre a malha humana e as variações de corpo do MakeHuman (commit `a8bc2d54`) | CC0 |
+| `descartado.glb` (Trapos), `guarda.glb` (Couro de Guarda), `espadachim.glb` (traje do estágio III), `mago2.glb`, `assassino2.glb`, `guardiao2.glb`, `lamina2.glb`, `ceifador2.glb` (estágio II), `cravo.glb`, `esquecido.glb` (Guarda Esquecido), `bento.glb`, `zita.glb`, `tome.glb`, `colono.glb`, `besteiro.glb` | Roupa, cabelo, armadura e pintura feitos em `art/`, sobre a malha humana e as variações de corpo do MakeHuman (commit `a8bc2d54`) | CC0 |
 | `armas.glb` | Feitas em `art/armas.py` | Do projeto |
 | `cenario.glb` | Peças e pintura feitas em `art/cenario.py` | Do projeto |
 | `patamar.glb` | Peças e pintura feitas em `art/patamar.py` | Do projeto |
@@ -22,6 +22,7 @@ Nenhum serviço pago nem gerador de imagem entrou no processo.
 | Trapos da Cerimônia, com peças de classe | até 16.000 | cerca de 7.000 | 1 | 1,11 MB com as peças de classe |
 | Couro de Guarda, vestido no estágio II | 15.997 | cerca de 8.200 | 1 | 1,29 MB com as peças de classe, fora do primeiro download |
 | Espadachim, estágio III | 15.999 | 9.200 | 1 | 0,88 MB, baixado só ao vestir |
+| Mago, Assassino, Guardião, Lâmina Arcana e Ceifador, estágio II | até 16.000 em cada caminho | | 1 cada | de 0,88 a 1,18 MB cada, em segundo plano |
 | Cravo, corpo | 20.443 | 9.900 | 1 | 1,16 MB com tudo |
 | Cravo, franja que aparece sem a máscara | 1.556 | 770 | a mesma | |
 | Cravo, máscara | 1.552 | 690 | a mesma | |
@@ -63,7 +64,7 @@ No jogo de hoje dá para ver Trapos, o Espadachim no estágio I e o Couro de Gua
 
 ![Do começo ao estágio III](img/evolucao-espadachim.jpg)
 
-No estágio I, o Mago usa capuz caído e bolsa de papéis, o Assassino usa lenço no rosto e duas bainhas em V, e o Guardião usa ombreira de couro e escudo remendado. Cada um tem arma própria no estilo novo (`arma_cajado`, `arma_adaga`, `arma_machado`, `arma_escudo`, em `art/armas.py`) e um porte: cajado em pé, pontas das adagas para baixo, escudo ao lado do corpo. A mão esquerda tem duas malhas, solta (`mao`) e fechada (`punho`), e o grilhão cobre a emenda. "Mostrar lenço no rosto", nas Opções, tira o lenço do Assassino.
+No estágio I, o Mago usa capuz caído e bolsa de papéis, o Assassino usa lenço no rosto e duas bainhas em V, e o Guardião usa ombreira de couro e escudo remendado. Cada um tem arma própria no estilo novo (`arma_cajado`, `arma_adaga`, `arma_machado`, `arma_escudo`, em `art/armas.py`) e um porte: cajado em pé, pontas das adagas para baixo, escudo ao lado do corpo. A mão esquerda tem duas malhas, solta (`mao`) e fechada (`punho`), e o grilhão cobre a emenda. "Mostrar capuz, elmo e máscara", nas Opções, tira o lenço do Assassino e o que cobre a cabeça no estágio II.
 
 Sobre os Trapos só existem as peças do estágio I; as do II pedem o Couro de Guarda.
 
@@ -72,6 +73,27 @@ A Lâmina Arcana usa uma braçadeira de runas no braço da espada e a Espada de 
 Machados e foice têm o gume modelado em -X, e nos golpes a mão avança para +X. Por isso entram virados meia volta (`ONE_EDGE`, em `src/render/character.ts`).
 
 ![As seis classes no primeiro estágio](img/classes-estagio-1.jpg)
+
+## Estágio II
+
+`art/segundo.py` veste as cinco classes sobre o Couro de Guarda. É um arquivo por classe, com um grupo de peças por caminho, então os dois caminhos dividem pintura e malha e não somam chamadas de desenho. Cada caminho tem a cor do próprio brilho (`glow`, em `src/data/wardrobe.ts`).
+
+| Classe | Caminho | Traje |
+| --- | --- | --- |
+| Mago | Piromante | Manto curto de barra em brasa, frascos no cinto e uma luva grossa |
+| Mago | Criomante | Manto claro até o tornozelo, gola alta em pontas e cristais nos ombros |
+| Assassino | Sombra | Capuz justo, máscara e capa que se desfaz em fumaça |
+| Assassino | Venéfico | Máscara com filtros, luvas e bandoleira de frascos |
+| Guardião | Bastião | Elmo aberto, peitoral de placas, saiote de tiras e joelheiras |
+| Guardião | Paladino Quebrado | Peitoral branco remendado com ouro, manto com o selo riscado e colar de chave |
+| Lâmina Arcana | Cavaleiro Rúnico | Casaco comprido com runas na barra e placas nos ombros |
+| Ceifador de Fios | Colhedor | Capa partida em duas pontas, faixa de fios e fusos |
+
+Capuz, elmo e gola alta escondem só as mechas que atravessariam o pano (`cabelo`, `topete`, `nuca`). Do estágio III em diante, essas classes seguem com o traje do II até terem o próprio.
+
+Em 844×390, na sala P9, a mais pesada, o Bastião chegou a 113 chamadas e 203.019 triângulos, e o Criomante a 111 e 200.409.
+
+![Estágio I ao lado do II](img/classes-estagio-2.jpg)
 
 ## Guarda e moradores
 
@@ -145,7 +167,7 @@ O canal alfa da pintura diz quanto a cor escolhida na criação tinge aquele pon
 
 ## Fora deste piloto
 
-Os estágios II e III das outras classes ainda não têm modelo novo. O boneco de treino do Patamar ainda é o antigo. O pano tem dois segmentos por aba e não colide com a arma.
+O estágio III das outras classes e os caminhos proibidos ainda não têm modelo novo. Em movimento rápido, os fios do Colhedor podem atravessar um pouco a capa. O boneco de treino do Patamar ainda é o antigo. O pano tem dois segmentos por aba e não colide com a arma.
 
 ![Espadachim](img/espadachim-antes-depois.jpg)
 

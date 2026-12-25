@@ -185,12 +185,12 @@ export class GameView {
     for (const [id, v] of this.enemies) if (isFolk(v.e.def.id) && v.dead === 0 && v.c && outdated(v.e.def.id, v.c)) { v.c.dispose(); v.mark.removeFromParent(); this.enemies.set(id, this.makeEnemy(v.e)); }
   }
   rebuildHero() {
-    const w = this.world!, want = dress(wornBy(w.save)).model;
+    const w = this.world!, { model: want, glow } = dress(wornBy(w.save));
     if (!isLoaded(want)) void loadLate(want).then(() => { if (this.world === w && isLoaded(want)) this.rebuildHero(); });
     this.hero?.dispose();
     this.hero = makeHero(wornBy(w.save), w.save.hero.classId ? w.stats.family : null, w.save.hero.look);
     const color = w.save.hero.classId ? CLASSES[w.save.hero.classId].color : '#bcd6ff';
-    this.hero.setRim(color, 0.95); if (this.hero.life) this.hero.setGlow(color);
+    this.hero.setRim(color, 0.95); if (this.hero.life) this.hero.setGlow(glow ?? color);
     this.hero.detail(this.quality === 0);
     this.scene.add(this.hero.root);
   }

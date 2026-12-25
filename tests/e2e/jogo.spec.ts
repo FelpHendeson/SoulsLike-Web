@@ -174,10 +174,20 @@ test.describe('celular', () => {
 test('estúdio de arte mostra cada modelo e volta ao título', async ({ page }) => {
   const errors = await boot(page);
   await page.getByRole('button', { name: 'Estúdio de arte' }).click();
-  for (const who of ['Evolução', 'Cravo', 'Guarda', 'Colono', 'Besteiro', 'Moradores', 'Duelo', 'Herói', 'Couro de Guarda', 'III, traje completo']) { await page.getByRole('button', { name: who, exact: true }).click(); await expect(page.locator('.studio .small')).toContainText(/[1-9]\d* chamadas/); }
+  for (const who of ['Evolução', 'Classes II', 'Cravo', 'Guarda', 'Colono', 'Besteiro', 'Moradores', 'Duelo', 'Herói', 'Couro de Guarda', 'III, traje completo', 'II, Piromante', 'II, Colhedor']) { await page.getByRole('button', { name: who, exact: true }).click(); await expect(page.locator('.studio .small')).toContainText(/[1-9]\d* chamadas/); }
   await page.getByRole('button', { name: 'B: suave' }).click();
   await page.getByRole('button', { name: 'Voltar' }).click();
   await page.waitForSelector('.slotrow');
+  expect(errors).toEqual([]);
+});
+
+test('o traje do estágio II chega em segundo plano, pelo que o save guarda', async ({ page }) => {
+  const errors = await boot(page);
+  await page.evaluate(async () => { await __game.quick('assassino'); const { world: w, view } = __game.game; w.save.equipped.armor = 'arm_guarda'; w.save.hero.stages.assassino = { stage: 2, branch: 'sombra' }; view.rebuildHero(); });
+  const hero = () => page.evaluate(() => { const h = __game.game.view.hero; return { model: h.model, hood: h.pieces.includes('touca'), hair: h.pieces.includes('cabelo') }; });
+  await expect.poll(hero, { timeout: 20000 }).toEqual({ model: 'assassino2', hood: true, hair: false });
+  await page.evaluate(() => { __game.settings.value = { ...__game.settings.value, coverFace: false }; __game.step(50); });
+  expect(await hero()).toEqual({ model: 'assassino2', hood: false, hair: true });
   expect(errors).toEqual([]);
 });
 
