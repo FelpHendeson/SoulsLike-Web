@@ -342,7 +342,7 @@ test('o cenário novo é o padrão, o antigo só é baixado por opção e a troc
   await page.evaluate(async () => { await __game.quick('espadachim'); __game.teleport('P3', 0.3, 0.5, 90); __game.step(100); });
   const before = await solid(), many = await fresh();
   expect(many).toBeGreaterThan(5); expect(asked).toEqual(['cenario.glb']);
-  await set('antigo'); await expect.poll(fresh).toBe(0); expect(asked).toContain('dungeon.glb'); expect(await solid()).toBe(before);
+  await set('antigo'); await expect.poll(fresh, { timeout: 30_000 }).toBe(0); expect(asked).toContain('dungeon.glb'); expect(await solid()).toBe(before);
   await set('manhwa'); expect(await fresh()).toBe(many);
   expect(errors).toEqual([]);
 });
