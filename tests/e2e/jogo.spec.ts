@@ -1,0 +1,178 @@
+import { expect, test, type Page } from '@playwright/test';
+
+// Atalhos de src/debug/api.ts; só existem fora da versão publicada.
+declare const __game: any;
+
+async function boot(page: Page) {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/');
+  await page.waitForFunction(() => '__game' in window && document.querySelector('.slotrow'));
+  await page.evaluate(() => { __game.game.auto = false; });
+  return errors;
+}
+const snapshot = (page: Page) => page.evaluate(() => { const s = __game.game.save; return { classId: s.hero.classId, hand: s.wheel.hand, threads: s.hero.threads, level: s.hero.level, deaths: s.stats.deaths, stain: s.world.bloodstain?.threads ?? 0, checkpoint: s.world.checkpoint }; });
+/** Sai e entra de novo pelo título, como quem recarrega a página. */
+async function reload(page: Page) {
+  await page.evaluate(() => __game.game.persist());
+  await boot(page);
+  await page.locator('.slotrow .btn').first().click();
+  await page.waitForSelector('.hud');
+}
+
+test('do prólogo ao sorteio, sem refazer cartas ao recarregar', async ({ page }) => {
+  const errors = await boot(page);
+  await page.getByText('Nova história').first().click();
+  await page.getByLabel('Nome').fill('Zé');
+  await page.getByRole('button', { name: 'Começar' }).click();
+  await page.waitForSelector('.prologue');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.speech')).toContainText('NÃO CONSTA NO CADASTRO');
+  for (let i = 0; i < 3; i++) await page.locator('.speech').click();
+  await expect(page.locator('.card')).toHaveCount(3);
+  const before = await snapshot(page);
+  expect(new Set(before.hand.map((c: { classId: string }) => c.classId)).size).toBe(3);
+  await reload(page);
+  for (let i = 0; i < 3; i++) await page.locator('.speech').click();
+  expect((await snapshot(page)).hand).toEqual(before.hand);
+  await page.getByRole('button', { name: /Trocar as três/ }).click();
+  await expect(page.getByRole('button', { name: 'Troca já usada' })).toBeDisabled();
+  await page.locator('.card').first().click();
+  await expect(page.locator('.draw')).toHaveCount(0);
+  expect((await snapshot(page)).classId).not.toBeNull();
+  expect(errors).toEqual([]);
+});
+
+test('morrer, recuperar a Meada, descansar, subir de nível e recarregar', async ({ page }) => {
+  const errors = await boot(page);
+  await page.evaluate(() => __game.quick('guardiao'));
+  await page.evaluate(() => { const w = __game.game.world; w.save.hero.threads = 500; __game.teleport('P3', 0.3, 0.5, 90); __game.step(100); w.hurtPlayer(9999); __game.step(100); });
+  expect(await snapshot(page)).toMatchObject({ deaths: 1, threads: 0, stain: 500 });
+  const said = await page.evaluate(() => { const old = __game.game.world; for (let i = 0; i < 60 && __game.game.world === old; i++) __game.game.tick(0.1); return __game.state.subtitle.value?.text; });
+  expect(said).toContain('Devolvido');
+  await page.evaluate(() => { __game.game.world.enemies.length = 0; const [x, , z] = __game.game.save.world.bloodstain.pos; const p = __game.game.world.player; p.pos.x = x; p.pos.z = z; __game.step(100); __game.step(600, { press: ['interact'] }); });
+  expect(await snapshot(page)).toMatchObject({ threads: 500, stain: 0 });
+  await page.evaluate(() => { __game.teleport('P4', 0.55, 0.5, 90); __game.step(100); __game.step(200, { press: ['interact'] }); });
+  await expect(page.getByRole('dialog', { name: 'Roca das Grades' })).toBeVisible();
+  await page.getByRole('button', { name: 'Pôr 1 em Vigor' }).click();
+  await page.getByRole('button', { name: /Subir para o nível 2/ }).click();
+  await page.getByRole('button', { name: 'Levantar' }).click();
+  const before = await snapshot(page);
+  expect(before).toMatchObject({ level: 2, checkpoint: 'poco:P4' });
+  await reload(page);
+  expect(await snapshot(page)).toEqual(before);
+  expect(errors).toEqual([]);
+});
+
+test('vencer Cravo, subir ao Patamar, girar a Roda e ver o fim da versão', async ({ page }) => {
+  const errors = await boot(page);
+  await page.evaluate(() => __game.quick('espadachim'));
+  await page.evaluate(() => { __game.teleport('P12', 0.5, 0.25, 0); __game.step(200); const w = __game.game.world; w.hurtEnemy(w.bossActive, 99999, false, false, 0); __game.step(300); });
+  await page.evaluate(() => { __game.teleport('P12', 0.5, 0.86, 0); __game.step(200); __game.step(100, { press: ['interact'] }); });
+  expect(await page.evaluate(() => __game.game.world.level.id)).toBe('patamar');
+  await page.evaluate(() => { __game.teleport('H3', 0.4, 0.5, -90); __game.step(100); __game.step(100, { press: ['interact'] }); });
+  await page.getByRole('button', { name: 'Girar 3' }).click();
+  const tickets = await page.evaluate(() => __game.game.save.tickets);
+  expect(tickets).toBe(0);
+  await expect(page.locator('.results li')).toHaveCount(3, { timeout: 20000 });
+  await page.getByRole('button', { name: 'Fechar' }).click();
+  await page.evaluate(() => { const b = __game.game.world.level.points.find((p: { id: string }) => p.id === 'npc_bento').pos; const p = __game.game.world.player; p.pos = { x: b.x - 1.4, y: b.y, z: b.z }; __game.step(100); __game.step(100, { press: ['interact'] }); });
+  for (let i = 0; i < 2; i++) await page.locator('.speech').click();
+  await expect(page.getByRole('dialog', { name: 'Fim desta versão' })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('gamepad simulado anda, ataca, pausa e navega nos menus', async ({ page }) => {
+  await page.addInitScript(() => {
+    const pad = { id: 'Teste', index: 0, connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) };
+    Object.assign(window, { __pad: pad }); navigator.getGamepads = () => [pad] as never;
+  });
+  const errors = await boot(page);
+  await page.evaluate(() => __game.quick('espadachim'));
+  const r = await page.evaluate(() => {
+    const g = __game.game, pad = (window as never as { __pad: { axes: number[]; buttons: { pressed: boolean }[] } }).__pad, p = g.world.player, x0 = p.pos.x;
+    pad.axes[1] = -1; for (let i = 0; i < 30; i++) g.tick(1 / 60);
+    const moved = p.pos.x - x0; pad.axes[1] = 0;
+    pad.buttons[5]!.pressed = true; g.tick(1 / 60); g.tick(1 / 60);
+    const act = p.act?.type; pad.buttons[5]!.pressed = false; for (let i = 0; i < 60; i++) g.tick(1 / 60);
+    pad.buttons[9]!.pressed = true; g.tick(1 / 60); pad.buttons[9]!.pressed = false; g.tick(1 / 60);
+    return { moved, act };
+  });
+  expect(r.moved).toBeGreaterThan(1.2); expect(r.act).toBe('attack');
+  await expect(page.getByRole('dialog', { name: 'Pausa' })).toBeVisible();
+  const tap = (i: number) => page.evaluate((i) => new Promise<void>((ok) => { const g = __game.game, pad = (window as never as { __pad: { buttons: { pressed: boolean }[] } }).__pad; requestAnimationFrame(() => requestAnimationFrame(() => { pad.buttons[i]!.pressed = true; g.tick(1 / 60); pad.buttons[i]!.pressed = false; g.tick(1 / 60); ok(); })); }), i);
+  await tap(13); await tap(0);
+  await expect(page.locator('[data-screen=character]')).toBeVisible();
+  await tap(5); await expect(page.getByRole('tab', { name: 'Equipamento' })).toHaveAttribute('aria-selected', 'true');
+  await tap(1); await expect(page.locator('[data-screen=character]')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test.describe('celular', () => {
+  test.use({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
+  test('toque anda, gira a câmera, ataca e os botões cabem na tela', async ({ page }) => {
+    const errors = await boot(page);
+    await page.evaluate(() => __game.quick('mago', 'faisca'));
+    const boxes = await page.locator('.tbtn:visible').evaluateAll((l) => l.map((e) => { const b = e.getBoundingClientRect(); return { n: e.getAttribute('aria-label'), x: b.x, y: b.y, r: b.right, b: b.bottom, w: b.width }; }));
+    expect(boxes.length).toBeGreaterThanOrEqual(9);
+    for (const a of boxes) {
+      expect(a.w, a.n!).toBeGreaterThanOrEqual(48);
+      expect(a.x >= 0 && a.y >= 0 && a.r <= 844 && a.b <= 390, a.n!).toBe(true);
+      for (const o of boxes) if (o !== a) expect(Math.hypot((a.x + a.r - o.x - o.r) / 2, (a.y + a.b - o.y - o.b) / 2), `${a.n} e ${o.n}`).toBeGreaterThan((a.w + o.w) / 2 - 3);
+    }
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', pts: [number, number, number][]) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([id, x, y]) => ({ id, x, y })) });
+    const ticks = (n: number) => page.evaluate((n) => { for (let i = 0; i < n; i++) __game.game.tick(1 / 60); return { x: __game.game.world.player.pos.x, yaw: __game.game.view.yaw, act: __game.game.world.player.act?.type }; }, n);
+    const a = await ticks(1);
+    await touch('touchStart', [[1, 150, 280]]); await touch('touchMove', [[1, 150, 220]]);
+    const b = await ticks(30);
+    expect(b.x - a.x).toBeGreaterThan(1.2);
+    await touch('touchStart', [[1, 150, 220], [2, 500, 150]]); for (const x of [530, 560, 590]) { await touch('touchMove', [[1, 150, 220], [2, x, 150]]); await page.waitForTimeout(60); }
+    const c = await ticks(2);
+    expect(c.yaw).toBeLessThan(b.yaw - 0.2);
+    await touch('touchEnd', []);
+    await ticks(30);
+    await page.locator('.t-light').tap();
+    expect((await ticks(2)).act).toBe('attack');
+    expect(errors).toEqual([]);
+  });
+  test('criar a personagem no celular mantém os botões de toque e a câmera parada', async ({ page }) => {
+    const errors = await boot(page);
+    await page.getByText('Nova história').first().tap();
+    const pic = page.locator('.pic canvas');
+    const shot = () => pic.evaluate((c: HTMLCanvasElement) => { const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data; let warm = 0; for (let y = 200; y < 300; y++) for (let x = 180; x < 300; x++) { const i = (y * c.width + x) * 4; if (d[i]! > d[i + 2]! + 40) warm++; } return warm; });
+    await page.waitForTimeout(300);
+    const front = await shot();
+    const b = (await pic.boundingBox())!, cdp = await page.context().newCDPSession(page);
+    const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', x = 0, y = 0) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+    const cx = b.x + b.width / 2, cy = b.y + b.height / 2;
+    await touch('touchStart', cx, cy); for (let i = 1; i <= 13; i++) { await touch('touchMove', cx + i * 20, cy); await page.waitForTimeout(20); } await touch('touchEnd');
+    await page.waitForTimeout(900);
+    // De frente aparece o rosto; meia-volta depois, só o cabelo.
+    expect(front).toBeGreaterThan((await shot()) * 1.5);
+    await page.getByLabel('Nome').tap();
+    await page.keyboard.type('Lipe');
+    await page.getByRole('button', { name: 'Começar' }).tap();
+    await page.waitForSelector('.prologue');
+    // O voltar do Android chega assim ao jogo.
+    await page.evaluate(() => { for (const t of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(t, { code: 'Escape', key: 'Escape' })); });
+    for (let i = 0; i < 3; i++) await page.locator('.speech').tap();
+    await page.locator('.card').first().tap();
+    await expect(page.locator('.draw')).toHaveCount(0);
+    await expect(page.locator('.touch')).toBeVisible();
+    // Uma tecla de verdade esconde os botões; o dedo na tela, mesmo na borda, traz de volta sem atacar nem girar.
+    await page.keyboard.press('KeyT');
+    await expect(page.locator('.touch')).toHaveCount(0);
+    await page.touchscreen.tap(835, 200);
+    await expect(page.locator('.touch')).toBeVisible();
+    const r = await page.evaluate(() => { const g = __game.game, y = g.view.yaw; for (let i = 0; i < 60; i++) g.tick(1 / 60); return { turn: Math.abs(g.view.yaw - y), act: g.world.player.act?.type ?? null }; });
+    expect(r.turn).toBeLessThan(0.05); expect(r.act).toBeNull();
+    expect(errors).toEqual([]);
+  });
+});
+
+test('a versão publicada não tem atalhos de teste', async ({ page }) => {
+  await page.goto('http://localhost:4198/');
+  await page.waitForSelector('.slotrow');
+  expect(await page.evaluate(() => '__game' in window)).toBe(false);
+});

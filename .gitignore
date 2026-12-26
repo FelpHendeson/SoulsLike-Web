@@ -1,0 +1,12 @@
+node_modules
+dist
+dist-single
+.cache
+test-results
+playwright-report
+dist-e2e
+test-results
+dist-app
+android/.gradle
+android/build
+android/app/build

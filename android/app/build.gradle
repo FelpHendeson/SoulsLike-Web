@@ -1,0 +1,36 @@
+import groovy.json.JsonSlurper
+
+plugins { id 'com.android.application' }
+
+def versao = new JsonSlurper().parse(file('../../package.json')).version
+def (maior, menor, ajuste) = versao.tokenize('.')*.toInteger()
+
+android {
+    namespace 'br.com.felphendeson.rodadasalmas'
+    compileSdk 36
+    defaultConfig {
+        // ".teste" separa estes APKs, assinados com a chave pública de teste, de uma futura versão de loja.
+        applicationId 'br.com.felphendeson.rodadasalmas.teste'
+        minSdk 26
+        targetSdk 35
+        versionCode maior * 10000 + menor * 100 + ajuste
+        versionName versao
+    }
+    signingConfigs {
+        teste {
+            storeFile file('teste.keystore')
+            storePassword 'android'
+            keyAlias 'teste'
+            keyPassword 'android'
+        }
+    }
+    buildTypes { release { minifyEnabled false; signingConfig signingConfigs.teste } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    // O jogo é gerado antes com: npm run build -- --mode app
+    sourceSets { main { assets.srcDirs = ['../../dist-app'] } }
+    androidResources { noCompress 'glb', 'woff2' }
+}
+
+tasks.named('preBuild') {
+    doFirst { if (!file('../../dist-app/index.html').exists()) throw new GradleException('Rode antes: npm run build -- --mode app') }
+}

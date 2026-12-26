@@ -1,0 +1,130 @@
+import { AnimationAction, AnimationMixer, Color, Group, LoopOnce, LoopRepeat, Mesh, type Object3D } from 'three';
+import { CLOTHS, HAIRS, SKINS } from '../data/look';
+import { clips, makeRig, type Model, type Palette, type Rig, weapons } from './assets';
+import { characterMaterial, type CharacterMaterial, outlineMaterial } from './materials';
+import { makeScythe } from './procedural';
+
+/** Momento do impacto em cada clipe, como fração da duração. Medido pela velocidade da mão. */
+export const IMPACT: Record<string, [number, number]> = {
+  '1H_Melee_Attack_Slice_Diagonal': [0.35, 0.46], '1H_Melee_Attack_Slice_Horizontal': [0.2, 0.33], '1H_Melee_Attack_Chop': [0.49, 0.57], '1H_Melee_Attack_Stab': [0.2, 0.28],
+  '2H_Melee_Attack_Slice': [0.3, 0.41], '2H_Melee_Attack_Chop': [0.41, 0.54], '2H_Melee_Attack_Spin': [0.25, 0.54], '2H_Melee_Attack_Stab': [0.19, 0.28],
+  Dualwield_Melee_Attack_Slice: [0.45, 0.69], Dualwield_Melee_Attack_Chop: [0.33, 0.47], Dualwield_Melee_Attack_Stab: [0.2, 0.28],
+  Spellcast_Shoot: [0.2, 0.34], Spellcast_Raise: [0.14, 0.3], Spellcast_Long: [0.54, 0.62], '2H_Ranged_Shoot': [0.08, 0.2], Throw: [0.48, 0.57],
+  Block_Attack: [0.36, 0.46], Unarmed_Melee_Attack_Punch_A: [0.24, 0.34], Dodge_Forward: [0.05, 0.3], Cheer: [0.3, 0.5], Use_Item: [0.4, 0.55], Blocking: [0.1, 0.9],
+};
+
+export class Character {
+  readonly root = new Group();
+  readonly rig: Rig;
+  private mixer: AnimationMixer;
+  private actions = new Map<string, AnimationAction>();
+  private current: AnimationAction | null = null;
+  private currentName = '';
+  readonly held: { mesh: Mesh; mat: CharacterMaterial }[] = [];
+  readonly materials: CharacterMaterial[];
+  flash = 0;
+
+  constructor(model: Model, readonly scale = 1, palette: Palette = {}, hide?: RegExp, slim = true) {
+    this.rig = makeRig(model, palette, hide);
+    this.root.add(this.rig.root);
+    this.rig.root.scale.setScalar(scale);
+    this.materials = [this.rig.mat];
+    this.mixer = new AnimationMixer(this.rig.root);
+    if (slim) this.proportion();
+    this.play('Idle', 0);
+  }
+  /** Cabeça menor e pernas mais longas, para sair do infantil. As animações não mexem em escala. */
+  private proportion() {
+    const b = this.rig.bones;
+    b.head?.scale.setScalar(0.64);
+    for (const s of ['l', 'r']) { b[`upperleg${s}`]?.scale.set(0.94, 1.32, 0.94); b[`lowerleg${s}`]?.scale.set(1, 1.24, 1); b[`foot${s}`]?.scale.set(0.95, 0.62, 0.95); }
+    b.chest?.scale.set(1.04, 1.04, 1.04);
+    // O quadril sobe pelo tanto que as pernas cresceram.
+    this.rig.root.children[0]!.position.y = 0.2;
+  }
+  hold(side: 'l' | 'r', name: string | null, scale = 1, tint?: string): Mesh | null {
+    const slot: Object3D = this.rig.bones[`handslot${side}`]!;
+    for (const c of slot.children.slice()) slot.remove(c);
+    if (!name) return null;
+    const made = name === 'foice' ? makeScythe() : null, w = made ? null : weapons.get(name)!;
+    const geo = made ? made.geo : w!.geo;
+    if (!geo.getAttribute('aGlow')) fillWeapon(geo);
+    const mat = characterMaterial(made ? made.map : w!.map);
+    if (tint) mat.u.tint.value.set(tint);
+    const mesh = new Mesh(geo, mat), line = new Mesh(geo, outlineMaterial);
+    mesh.castShadow = true;
+    mesh.add(line);
+    mesh.scale.setScalar(scale);
+    if (/shield/.test(name)) mesh.position.set(0, 0.02, 0.16);
+    slot.add(mesh);
+    this.held.push({ mesh, mat }); this.materials.push(mat);
+    return mesh;
+  }
+  private action(name: string): AnimationAction {
+    let a = this.actions.get(name);
+    if (!a) {
+      const clip = clips.get(name);
+      if (!clip) throw new Error(`Animação ausente: ${name}`);
+      a = this.mixer.clipAction(clip);
+      this.actions.set(name, a);
+    }
+    return a;
+  }
+  /** Troca de clipe com transição curta. */
+  play(name: string, fade = 0.15, speed = 1, loop = true, restart = false) {
+    const a = this.action(name);
+    a.timeScale = speed;
+    if (this.currentName === name && !restart) return;
+    a.reset().setLoop(loop ? LoopRepeat : LoopOnce, Infinity);
+    a.clampWhenFinished = !loop;
+    a.enabled = true;
+    a.play();
+    if (this.current && this.current !== a) { if (fade > 0) { this.current.fadeOut(fade); a.fadeIn(fade); } else this.current.stop(); }
+    this.current = a; this.currentName = name;
+  }
+  /** A regra manda no tempo: o clipe é posicionado pela fase do golpe. */
+  pose(name: string, fraction: number, key = name, fade = 0.07) {
+    if (this.poseKey !== key || this.currentName !== name) { this.play(name, fade, 0, false, true); this.poseKey = key; }
+    this.current!.time = Math.min(0.999, Math.max(0, fraction)) * this.current!.getClip().duration;
+  }
+  private poseKey = '';
+  clearPose() { this.poseKey = ''; }
+  attack(name: string, t: number, windup: number, active: number, recovery: number, key: string) {
+    const [a, b] = IMPACT[name] ?? [0.35, 0.5];
+    // Antecipação: chega depressa à pose armada, segura e solta.
+    const k = Math.min(1, t / windup), wind = k < 0.55 ? (k / 0.55) ** 0.7 * 0.8 : 0.8 + ((k - 0.55) / 0.45) ** 3 * 0.2;
+    const f = t < windup ? a * wind : t < windup + active ? a + (b - a) * ((t - windup) / active) : b + (0.97 - b) * Math.min(1, (t - windup - active) / recovery);
+    this.pose(name, f, key);
+  }
+  update(dt: number) {
+    this.mixer.update(dt);
+    this.flash = Math.max(0, this.flash - dt / 0.09);
+    for (const m of this.materials) m.u.flash.value = this.flash > 0.35 ? 0.85 : this.flash * 0.8;
+  }
+  setRim(color: string | Color, power: number) { for (const m of this.materials) { m.u.rim.value.set(color); m.u.rimPower.value = power; } }
+  set fade(v: number) { for (const m of this.materials) m.u.fade.value = v; this.rig.outline.visible = v <= 0; for (const h of this.held) h.mesh.children[0]!.visible = v <= 0; }
+  bone(name: string) { return this.rig.bones[name]!; }
+  dispose() { this.mixer.stopAllAction(); this.materials.forEach((m) => m.dispose()); this.root.removeFromParent(); }
+}
+import { BufferAttribute, type BufferGeometry } from 'three';
+function fillWeapon(geo: BufferGeometry) {
+  const n = geo.getAttribute('position').count;
+  geo.setAttribute('aGlow', new BufferAttribute(new Float32Array(n), 1));
+  geo.setAttribute('color', new BufferAttribute(new Float32Array(n * 3).fill(1), 3));
+}
+
+const BODY: Record<string, { model: Model; hide?: RegExp; right?: string; left?: string }> = {
+  none: { model: 'rogue' },
+  espadachim: { model: 'rogue' }, mago: { model: 'mage' }, assassino: { model: 'rogue_hooded' },
+  guardiao: { model: 'knight' }, lamina: { model: 'mage', hide: /Hat/ }, ceifador: { model: 'barbarian', hide: /Hat/ },
+};
+export const HANDS: Record<string, { r: string; l?: string; scale?: number }> = {
+  espada: { r: 'sword_1handed', scale: 1.15 }, espadao: { r: 'sword_2handed', scale: 1.15 }, machado: { r: 'axe_1handed', l: 'shield_round', scale: 1.1 },
+  adagas: { r: 'dagger', l: 'dagger', scale: 1.15 }, cajado: { r: 'staff' }, foice: { r: 'foice' },
+};
+export function makeHero(classId: string | null, family: string | null, look: { skin: number; hair: number; cloth: number }): Character {
+  const b = BODY[classId ?? 'none']!;
+  const c = new Character(b.model, 1, { skin: SKINS[look.skin]!, hair: HAIRS[look.hair]!, cloth: CLOTHS[look.cloth]! }, b.hide);
+  if (family) { const h = HANDS[family]!; c.hold('r', h.r, h.scale ?? 1, classId === 'lamina' ? '#bfeaff' : undefined); c.hold('l', h.l ?? null, h.scale ?? 1); }
+  return c;
+}
