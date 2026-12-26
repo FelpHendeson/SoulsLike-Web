@@ -11,6 +11,8 @@ import { Icon } from './icons';
 import { banner, hint, layers, rev, subtitle, toasts } from './state';
 import { num } from './widgets';
 
+/** Efeitos com tempo que vale mostrar. */
+const BUFF: Record<string, string> = { desperta: 'Espada Desperta', brado: 'Brado', montanha: 'Montanha', vento: 'Vento', firmamento: 'Céu Aberto' };
 const MARKERS = 6, NUMBERS = 14;
 const set = (e: HTMLElement | null | undefined, k: string, v: string) => { if (e && e.dataset[k] !== v) { e.dataset[k] = v; e.style.setProperty(`--${k}`, v); } };
 const text = (e: HTMLElement | null | undefined, v: string) => { if (e && e.textContent !== v) e.textContent = v; };
@@ -23,7 +25,7 @@ export function Hud() {
   const w = game.world, s = game.save;
   useEffect(() => {
     const q = <T extends HTMLElement>(sel: string) => root.current!.querySelector<T>(sel);
-    const el = { hp: q('.hp'), st: q('.st'), en: q('.en'), hpText: q('.hp b'), flask: q('.flask b'), knife: q('.knife b'), threads: q('.threads b'), gain: q('.threads i'), boss: q('.boss'), bossHp: q('.boss .bar'), bossPost: q('.boss .post'), prompt: q('.prompt'), promptText: q('.prompt span'), low: q('.low') };
+    const el = { hp: q('.hp'), st: q('.st'), en: q('.en'), hpText: q('.hp b'), flask: q('.flask b'), knife: q('.knife b'), threads: q('.threads b'), gain: q('.threads i'), boss: q('.boss'), bossHp: q('.boss .bar'), bossPost: q('.boss .post'), prompt: q('.prompt'), promptText: q('.prompt span'), low: q('.low'), bossName: q('.boss span'), buffs: q('.buffs') };
     const skills = [...root.current!.querySelectorAll<HTMLElement>('.skill')], marks = [...root.current!.querySelectorAll<HTMLElement>('.mark')], nums = [...root.current!.querySelectorAll<HTMLElement>('.dmg')];
     const trail = { hp: 1, boss: 1, wait: 0, bossWait: 0 }, marked = new Map<number, number>();
     let shown = game.save?.hero.threads ?? 0, gain = 0, gainT = 0, n = 0;
@@ -47,6 +49,8 @@ export function Hud() {
       text(el.hpText, `${Math.max(0, Math.ceil(p.hp))}`);
       text(el.flask, String(p.flasks)); text(el.knife, String(w.save.items.consumables.faca ?? 0));
       set(el.low, 'v', hp > 0 && hp < 0.3 ? '1' : '0');
+      const left = (ms: number) => ` ${Math.ceil(ms / 1000)} s`;
+      text(el.buffs, [...Object.entries(p.buffs).filter(([id, ms]) => ms > 0 && BUFF[id]).map(([id, ms]) => BUFF[id] + left(ms)), ...(p.clones ? [`Sombras${left(p.clones.ms)}`] : []), ...(p.shell ? [`Runas ${Math.ceil(p.shell.hp)}`] : []), ...(p.stored > 0.02 ? [`Troco +${Math.round(p.stored * 100)}%`] : [])].join('  '));
       // Fios: o total corre até o valor novo.
       const total = w.save.hero.threads;
       if (total !== Math.round(shown) ) { if (total > shown && gainT <= 0) { gain = total - Math.round(shown); gainT = 2; } shown += (total - shown) * Math.min(1, dt * 7); if (Math.abs(total - shown) < 1) shown = total; }
@@ -61,6 +65,7 @@ export function Hud() {
       const b = w.bossActive;
       show(el.boss, !!b);
       if (b) {
+        text(el.bossName, `${b.def.name}, ${b.def.title}`);
         const v = b.hp / b.def.hp;
         if (v < trail.boss) { trail.bossWait += dt; if (trail.bossWait > 0.8) trail.boss = Math.max(v, trail.boss - dt * 0.35); } else { trail.boss = v; trail.bossWait = 0; }
         set(el.bossHp, 'v', v.toFixed(3)); set(el.bossHp, 't', trail.boss.toFixed(3)); set(el.bossPost, 'v', (b.state === 'broken' ? 1 : b.posture / b.def.posture).toFixed(3)); el.bossPost!.classList.toggle('hot', b.posture > b.def.posture * 0.75 || b.state === 'broken');
@@ -74,6 +79,9 @@ export function Hud() {
         if (!e || !at) return;
         m.style.transform = `translate(${at.x.toFixed(1)}px,${at.y.toFixed(1)}px)`;
         set(m, 'v', (e.hp / e.def.hp).toFixed(3)); set(m, 'p', (e.state === 'broken' ? 1 : e.posture / e.def.posture).toFixed(3));
+        text(m.lastElementChild as HTMLElement, e.def.elite ? e.def.name : '');
+        const cold = e.status.gelo, poison = e.status.veneno, fill = (x: typeof cold) => (x ? (x.activeMs > 0 ? 1 : x.value / x.limit) : 0);
+        set(m, 'g', fill(cold).toFixed(2)); set(m, 'tox', fill(poison).toFixed(2)); set(m, 'nc', fill(poison) > fill(cold) ? '#a8ff5a' : '#9fe0ff');
         const corte = e.status.corte, fogo = e.status.queimadura;
         set(m, 'c', corte ? (corte.activeMs > 0 ? 1 : corte.value / corte.limit).toFixed(2) : '0'); set(m, 'q', fogo ? (fogo.activeMs > 0 ? 1 : fogo.value / fogo.limit).toFixed(2) : '0');
       });
@@ -100,6 +108,7 @@ export function Hud() {
         <div class="bar hp"><b /></div>
         <div class="bar st" />
         <div class="bar en" />
+        <div class="buffs" />
       </div>
       <div class="threads"><i /><svg viewBox="0 0 24 24" width="18" aria-hidden="true"><path d="M4 7c8-6 14 1 9 5s-8-4-1-5 11 8 3 12" fill="none" stroke="#F7E3A1" stroke-width="2" stroke-linecap="round" /></svg><b /></div>
       <div class="quick">
@@ -107,8 +116,8 @@ export function Hud() {
         <div class="slot knife"><Icon id="item" /><b /><kbd>{glyph('item')}</kbd></div>
       </div>
       {device.value !== 'touch' && <div class="skills">{s.hero.skills.map((id, i) => <div class={`slot skill ${id ? '' : 'none'}`} key={i}>{id && <><Icon id={id} /><b>{SKILLS[id]!.energy}</b></>}<kbd>{glyph(`skill${i + 1}`)}</kbd></div>)}</div>}
-      <div class="boss" hidden><span>Cravo, o Carcereiro que Não Subiu</span><div class="bar" /><div class="post" /></div>
-      {Array.from({ length: MARKERS }, (_, i) => <div class="mark" hidden key={i}><i /><u /><s /></div>)}
+      <div class="boss" hidden><span /><div class="bar" /><div class="post" /></div>
+      {Array.from({ length: MARKERS }, (_, i) => <div class="mark" hidden key={i}><i /><u /><s /><em /><b class="who" /></div>)}
       {Array.from({ length: NUMBERS }, (_, i) => <div class="dmg" hidden key={i} />)}
       <div class="prompt" hidden><kbd>{glyph('interact')}</kbd><span /></div>
       <Messages />

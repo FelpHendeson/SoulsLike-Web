@@ -24,9 +24,10 @@ const EDGE: Record<string, [number, number, number, number, string]> = {
   arma_cravo: [0.1, 0.62, 0.36, 0.98, '#ff7a2f'], arma_simples: [0, 0.3, 0, 1.06, '#FFC24A'], arma_recruta: [0, 0.3, 0, 1.06, '#FFC24A'],
   arma_adaga: [0, 0.1, -0.05, 0.4, '#B06BFF'], arma_machado: [0.05, 0.42, 0.2, 0.6, '#FF9A4A'],
   arma_vidro: [0, 0.3, 0, 1.06, '#7FE0FF'], arma_foice: [0.12, 1.0, 0.7, 0.66, '#D66BFF'], arma_guarda: [0, 0.3, 0, 0.9, '#B9C8E6'],
+  arma_osso: [0, 0.2, 0, 0.9, '#9dffc0'], arma_lanca: [0, 0.7, 0, 1.3, '#9dffc0'], arma_femur: [0, 0.6, 0, 1.05, '#ffcf9a'], arma_conta: [0, 0.7, 0, 1.15, '#9dffc0'], arma_costela: [0.12, 1.0, 0.7, 0.66, '#D66BFF'],
 };
 /** Armas de um gume só, modeladas com ele em -X. Nos golpes a mão avança para +X, então elas entram viradas. */
-const ONE_EDGE = /^arma_(cravo|machado|foice)$/;
+const ONE_EDGE = /^arma_(cravo|machado|foice|costela)$/;
 
 export class Character {
   readonly root = new Group();
@@ -219,10 +220,12 @@ export const HANDS: Record<string, { r: string; l?: string; scale?: number }> = 
 const ART_HANDS: Record<string, { r: string; l?: string; load: Load }> = {
   cajado: { r: 'arma_cajado', load: 'cajado' }, adagas: { r: 'arma_adaga', l: 'arma_adaga', load: 'adagas' }, machado: { r: 'arma_machado', l: 'arma_escudo', load: 'escudo' }, foice: { r: 'arma_foice', load: 'foice' },
 };
+/** Armas com desenho próprio, que chega em segundo plano. Até lá, vale a da família. */
+export const OWN_LOOK: Record<string, string> = { caj_rosario: 'arma_rosario', foi_osso: 'arma_costela' };
 export function makeHero(worn: Worn, family: string | null, look: { skin: number; hair: number; cloth: number }, old = settings.value.visual === 'antigo'): Character {
   const { classId } = worn, b = BODY[classId ?? 'none']!, look3d = old ? null : [worn, { ...worn, stage: Math.min(2, worn.stage ?? 1) }, { ...worn, stage: 1 }, { ...worn, armor: 'arm_trapos', stage: 1 }].map(dress).find((d) => isLoaded(d.model))!, model = look3d?.model ?? b.model;
   const c = new Character(model, 1, { skin: SKINS[look.skin]!, hair: HAIRS[look.hair]!, cloth: CLOTHS[look.cloth]! }, b.hide, true, settings.value.coverFace ? look3d?.pieces : bareHead(look3d?.pieces ?? []));
-  const art = isSculpted(model) && family ? ART_HANDS[family] : undefined;
+  const base = isSculpted(model) && family ? ART_HANDS[family] : undefined, own = OWN_LOOK[worn.weapon ?? ''], art = base && own && weapons.has(own) ? { ...base, r: own } : base;
   if (art) { c.hold('r', art.r); c.hold('l', (art.l && look3d?.shield) ?? art.l ?? null); }
   else if (family === 'espada' && isSculpted(model)) c.hold('r', worn.weapon === 'esp_vidro' ? 'arma_vidro' : (worn.plus ?? 0) >= 4 ? 'arma_recruta' : 'arma_simples');
   else if (family) { const h = HANDS[family]!; c.hold('r', h.r, h.scale ?? 1, classId === 'lamina' ? '#bfeaff' : undefined); c.hold('l', h.l ?? null, h.scale ?? 1); }

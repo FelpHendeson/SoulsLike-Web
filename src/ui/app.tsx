@@ -2,6 +2,7 @@ import { useEffect } from 'preact/hooks';
 import { game } from '../game/game';
 import { device } from '../input/input';
 import { settings } from '../platform/settings';
+import { EvolveScene, Forge, Lift } from './evolve';
 import { Hud } from './hud';
 import { CharacterMenu, Confirm, Credits, Dialog, End, Options, Pause, Roca, TextBox } from './menus';
 import { Prologue } from './prologue';
@@ -22,6 +23,9 @@ function View({ l }: { l: Layer }) {
     case 'options': return <Options />;
     case 'credits': return <Credits />;
     case 'end': return <End />;
+    case 'evolve': return <EvolveScene />;
+    case 'forge': return <Forge />;
+    case 'lift': return <Lift />;
     case 'dialog': return <Dialog />;
     case 'draw': return <Draw />;
     case 'confirm': return confirm.value && <Confirm c={confirm.value} />;

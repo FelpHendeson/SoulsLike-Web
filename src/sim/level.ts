@@ -1,4 +1,4 @@
-import { FIXED, LOOT, POINTS, SCATTER, type Loot, type Point, type PropRule } from '../data/placements';
+import { FIXED, LOOT, POINTS, SCATTER, TRAPS, type Loot, type Point, type PropRule } from '../data/placements';
 import { hash, Rng, type V3 } from './math';
 
 export const TILE = 4;
@@ -15,11 +15,12 @@ export interface PlacedPoint extends Point { pos: V3 }
 export interface Level {
   id: string; name: string; spawn: string; boss: string | null;
   rooms: Record<string, Room>; doors: Door[]; walls: Wall[]; props: Prop[]; loot: PlacedLoot[]; points: PlacedPoint[];
+  traps: { id: string; room: string; pos: V3; half: number; offset: number }[];
 }
 
 export const WALL_HEIGHT = 4;
-/** Fiadas de parede visíveis acima do piso mais alto. */
-const rowsFor = (level: string, room: string) => (room === 'P12' ? 3 : level === 'patamar' ? 2 : 2);
+/** Fiadas de parede visíveis acima do piso mais alto. As arenas têm uma a mais. */
+const rowsFor = (arena: boolean) => (arena ? 3 : 2);
 
 export function floorAt(room: Room, x: number, z: number): number {
   if (!room.ramp) return room.y;
@@ -73,10 +74,10 @@ export function buildLevel(raw: RawLevel): Level {
   }
   for (const d of doors) d.y = floorAt(rooms[d.a]!, d.x, d.z);
 
-  return { id: raw.id, name: raw.name, spawn: raw.spawn, boss: raw.boss, rooms, doors, walls: buildWalls(raw.id, rooms, doors), ...place(raw.id, rooms, doors) };
+  return { id: raw.id, name: raw.name, spawn: raw.spawn, boss: raw.boss, rooms, doors, walls: buildWalls(raw.boss, rooms, doors), ...place(raw.id, rooms, doors) };
 }
 
-function buildWalls(levelId: string, rooms: Record<string, Room>, doors: Door[]): Wall[] {
+function buildWalls(arena: string | null, rooms: Record<string, Room>, doors: Door[]): Wall[] {
   // Cada borda vira trechos de 2 m; trechos repetidos por salas vizinhas se fundem em um só.
   const cells = new Map<string, { along: 'x' | 'z'; line: number; s: number; y0: number; y1: number; rooms: string[] }>();
   const add = (room: Room, along: 'x' | 'z', line: number, lo: number, hi: number) => {
@@ -85,7 +86,7 @@ function buildWalls(levelId: string, rooms: Record<string, Room>, doors: Door[])
       const [x, z] = along === 'x' ? [s + 1, line] : [line, s + 1];
       const f = floorAt(room, x, z);
       const y0 = Math.floor(f / WALL_HEIGHT) * WALL_HEIGHT;
-      const y1 = Math.ceil(f / WALL_HEIGHT) * WALL_HEIGHT + WALL_HEIGHT * rowsFor(levelId, room.id);
+      const y1 = Math.ceil(f / WALL_HEIGHT) * WALL_HEIGHT + WALL_HEIGHT * rowsFor(room.id === arena);
       const c = cells.get(key);
       if (c) { c.y0 = Math.min(c.y0, y0); c.y1 = Math.max(c.y1, y1); c.rooms.push(room.id); } else cells.set(key, { along, line, s, y0, y1, rooms: [room.id] });
     }
@@ -153,7 +154,8 @@ function place(levelId: string, rooms: Record<string, Room>, doors: Door[]) {
       }
     }
   }
-  return { loot, points, props };
+  const traps = (TRAPS[levelId] ?? []).map((t, i) => ({ id: `${t.room}!${i}`, room: t.room, half: t.half, offset: t.offset, pos: inRoom(rooms[t.room]!, t.at) }));
+  return { loot, points, props, traps };
 }
 
 /** Caminho de portas entre duas salas; as salas são convexas, então isso basta para a IA. */

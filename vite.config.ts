@@ -38,7 +38,7 @@ export default defineConfig(({ mode }) => {
         registerType: 'autoUpdate',
         workbox: { globPatterns: ['**/*.{js,css,html,glb,woff2,svg,png}'], maximumFileSizeToCacheInBytes: 8e6,
           // Estas roupas e pessoas, o cenário do Patamar e o antigo ficam fora do primeiro download e são guardados quando chegam.
-          globIgnores: ['**/{guarda,espadachim,mago2,assassino2,guardiao2,lamina2,ceifador2,mago3,assassino3,guardiao3,lamina3,ceifador3,cinzas,costelas,treino,esquecido,bento,zita,tome,colono,besteiro,dungeon,patamar}.glb'], runtimeCaching: [{ urlPattern: /(guarda|espadachim|mago2|assassino2|guardiao2|lamina2|ceifador2|mago3|assassino3|guardiao3|lamina3|ceifador3|cinzas|costelas|treino|esquecido|bento|zita|tome|colono|besteiro|dungeon|patamar)\.glb$/, handler: 'StaleWhileRevalidate' }] },
+          globIgnores: ['**/{guarda,espadachim,mago2,assassino2,guardiao2,lamina2,ceifador2,mago3,assassino3,guardiao3,lamina3,ceifador3,cinzas,costelas,treino,esquecido,bento,zita,tome,colono,besteiro,ossario,lanceiro,acolita,portaosso,catraca,armas2,ossos,dungeon,patamar}.glb'], runtimeCaching: [{ urlPattern: /(guarda|espadachim|mago2|assassino2|guardiao2|lamina2|ceifador2|mago3|assassino3|guardiao3|lamina3|ceifador3|cinzas|costelas|treino|esquecido|bento|zita|tome|colono|besteiro|ossario|lanceiro|acolita|portaosso|catraca|armas2|ossos|dungeon|patamar)\.glb$/, handler: 'StaleWhileRevalidate' }] },
         manifest: {
           name: 'Roda das Almas', short_name: 'Roda das Almas', lang: 'pt-BR', description: 'Soulslike 3D no navegador.',
           display: 'fullscreen', orientation: 'landscape', background_color: '#17131F', theme_color: '#17131F',

@@ -21,6 +21,8 @@ const list: WeaponDef[] = [
   { id: 'mac_carcereiro', name: 'Tranca de Cravo', family: 'machado', base: 76, text: 'Bloquear gasta 15% menos Fôlego.', bonus: { blockStamina: 0.85 } },
   { id: 'ada_presas', name: 'Presas Gêmeas', family: 'adagas', base: 38, text: 'Rápidas. Quase não quebram postura.' },
   { id: 'caj_freixo', name: 'Cajado de Freixo', family: 'cajado', base: 46, text: 'Dispara mana a até 14 m.' },
+  { id: 'caj_rosario', name: 'Rosário de Fichas', family: 'cajado', base: 45, text: 'O terceiro golpe solta três projéteis com metade do dano cada.', bonus: { beads: 3 } },
   { id: 'foi_tecelao', name: 'Foice de Tecelão', family: 'foice', base: 84, text: 'Corta fio. Corta o resto também.' },
+  { id: 'foi_osso', name: 'Fêmur Longo', family: 'foice', base: 82, text: 'Golpes críticos curam 6% da vida.', bonus: { critHeal: 0.06 } },
 ];
 export const WEAPONS: Record<string, WeaponDef> = Object.fromEntries(list.map((w) => [w.id, w]));

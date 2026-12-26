@@ -1,4 +1,4 @@
-"""Uso: python3 art/construir.py [descartado|guarda|espadachim|mago2|assassino2|guardiao2|lamina2|ceifador2|mago3|assassino3|guardiao3|lamina3|ceifador3|cinzas|costelas|treino|cravo|esquecido|bento|zita|tome|colono|besteiro|armas ...]  Precisa do módulo bpy 5.x, numpy, scipy e pillow."""
+"""Uso: python3 art/construir.py [descartado|guarda|espadachim|mago2|assassino2|guardiao2|lamina2|ceifador2|mago3|assassino3|guardiao3|lamina3|ceifador3|cinzas|costelas|treino|cravo|esquecido|bento|zita|tome|colono|besteiro|ossario|lanceiro|acolita|portaosso|catraca|armas|armas2|ossos ...]  Precisa do módulo bpy 5.x, numpy, scipy e pillow."""
 import os
 import sys
 import time
@@ -21,8 +21,14 @@ def main(names):
             import gente; B, P = gente.build(n); finish(P, n, OUT, nodes=B.nodes())
         elif n in ('colono', 'besteiro'):
             import ossos; B, P = ossos.build(n); finish(P, n, OUT, nodes=B.nodes())
+        elif n in ('ossario', 'lanceiro', 'acolita', 'portaosso', 'catraca'):
+            import contados; B, P = contados.build(n); finish(P, n, OUT, nodes=B.nodes())
         elif n == 'armas':
             import armas; armas.build(finish, OUT)
+        elif n == 'ossos':
+            import ossario_cena; ossario_cena.build(finish, OUT)
+        elif n == 'armas2':
+            import armas; armas.build2(finish, OUT)
         print(n, round(time.time() - t, 1), 's', flush=True)
 
-main(sys.argv[1:] or ['descartado', 'guarda', 'espadachim', 'mago2', 'assassino2', 'guardiao2', 'lamina2', 'ceifador2', 'mago3', 'assassino3', 'guardiao3', 'lamina3', 'ceifador3', 'cinzas', 'costelas', 'treino', 'cravo', 'esquecido', 'bento', 'zita', 'tome', 'colono', 'besteiro', 'armas'])
+main(sys.argv[1:] or ['descartado', 'guarda', 'espadachim', 'mago2', 'assassino2', 'guardiao2', 'lamina2', 'ceifador2', 'mago3', 'assassino3', 'guardiao3', 'lamina3', 'ceifador3', 'cinzas', 'costelas', 'treino', 'cravo', 'esquecido', 'bento', 'zita', 'tome', 'colono', 'besteiro', 'ossario', 'lanceiro', 'acolita', 'portaosso', 'catraca', 'armas', 'armas2', 'ossos'])

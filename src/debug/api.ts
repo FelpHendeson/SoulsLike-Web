@@ -22,6 +22,13 @@ export function install() {
       game.start(0, s);
       return game.persist();
     },
+    /** Estágio e caminho da classe em uso, com as técnicas novas nos espaços. */
+    evolve(stage: 1 | 2 | 3, path: string, skills: (string | null)[] = []) {
+      const s = game.save!;
+      s.hero.stages[s.hero.classId!] = { stage, branch: path };
+      skills.forEach((id, i) => { if (id) s.hero.skills[i] = id; });
+      game.changed(true);
+    },
     teleport(room: string, fx = 0.5, fz = 0.5, yaw?: number) {
       const w = game.world!, r = w.level.rooms[room]!, x = r.x0 + (r.x1 - r.x0) * fx, z = r.z0 + (r.z1 - r.z0) * fz, p = w.player;
       p.pos = { x, y: floorAt(r, x, z) + 0.02, z }; p.prev = { ...p.pos };

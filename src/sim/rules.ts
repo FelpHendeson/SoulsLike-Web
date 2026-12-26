@@ -1,4 +1,5 @@
 import { CLASSES } from '../data/classes';
+import { pathOf } from '../data/evolution';
 import { ARMORS } from '../data/items';
 import { SKILLS } from '../data/skills';
 import type { Attr, EnergyKind, FamilyDef, Family } from '../data/types';
@@ -17,6 +18,9 @@ export interface Stats {
   family: Family; fam: FamilyDef; flaskMax: number; flaskHeal: number; flaskEnergy: number;
   dodgeCost: number; dodgeExtra: number; parryPosture: number; blockStamina: number; critMul: number;
   parryWindow: number; dodgeInvulnEnd: number;
+  /** Passivas da evolução ligadas: o caminho no estágio II e o mesmo nome com 3 no III. */
+  traits: Set<string>;
+  postureMul: number; heavyMul: number; shotTaken: number;
 }
 export const giftScale = (level: number) => 1 + 0.15 * level;
 
@@ -40,7 +44,7 @@ export function computeStats(save: Save, attrs: Record<Attr, number> = save.hero
   return {
     maxHp: Math.round(maxHp),
     maxSt: 100 + 3 * (attrs.folego - 10) + (has('folego_fundo') ? Math.round(gv) : 0),
-    maxEn: 100 + 3 * (attrs.espirito - 10),
+    maxEn: 100 + 3 * (attrs.espirito - 10) + (armor.energy ?? 0),
     stRegen: 45 * (has('folego_fundo') ? 1.1 : 1),
     energyKind: cls?.energy ?? 'aura',
     enRegen: cls?.energy === 'mana' ? 3 : 0,
@@ -60,12 +64,24 @@ export function computeStats(save: Save, attrs: Record<Attr, number> = save.hero
     critMul: save.hero.classId === 'assassino' ? 3.6 : 3,
     parryWindow: journey ? 220 : 160,
     dodgeInvulnEnd: journey ? 400 : 320,
+    traits: traitsOf(save),
+    postureMul: save.equipped.rings.includes('car_ferro') ? 1.12 : 1,
+    heavyMul: save.equipped.rings.includes('car_gume') ? 1.1 : 1,
+    shotTaken: 1 - (armor.shots ?? 0),
   };
 }
 
-/** Técnicas que cabem nos quatro espaços: as da classe e o Dom ativo equipado. */
+/** Estágio e caminho da classe em uso. */
+export function stageOf(save: Save): { stage: number; branch: string } {
+  const id = save.hero.classId, at = id ? save.hero.stages[id] : undefined;
+  return at && at.stage > 1 ? { stage: at.stage, branch: pathOf(id!, at.branch).id } : { stage: 1, branch: '' };
+}
+function traitsOf(save: Save) { const { stage, branch } = stageOf(save); return new Set(stage >= 3 ? [branch, `${branch}3`] : stage === 2 ? [branch] : []); }
+
+/** Técnicas liberadas: as do primeiro estágio, as da evolução e o Dom ativo equipado. Podem passar de quatro. */
 export function availableSkills(save: Save): string[] {
-  const own = save.hero.classId ? CLASSES[save.hero.classId].skills : [];
+  const id = save.hero.classId, { stage, branch } = stageOf(save), path = id && stage > 1 ? pathOf(id, branch) : null;
+  const own = [...(id ? CLASSES[id].skills : []), ...(path ? [path.second.skill] : []), ...(path && stage > 2 ? [path.third.skill] : [])];
   const gift = save.hero.gift ? GIFTS[save.hero.gift]?.skill : undefined;
   return gift ? [...own, gift] : [...own];
 }

@@ -180,6 +180,21 @@ Móveis de parede ficam rentes a ela, e o que é alto fica acima da cabeça. Os 
 
 ![Patamar, antes e depois](img/patamar-antes-depois.jpg)
 
+## Ossuário
+
+Inimigos em `art/contados.py`, cenário em `art/ossario_cena.py`, armas de osso em `armas2`. Tudo chega em segundo plano (`ossos.glb` tem 411 KB) e fica fora do primeiro download.
+
+| Vista em 844×390 | Triângulos |
+| --- | --- |
+| O2 | 233 mil |
+| O3 | 244 mil |
+| O6 | 192 mil |
+| O7 | 186 mil |
+| O9 | 188 mil |
+| Luta com a Catraca | 230 mil |
+
+Nenhuma dessas vistas passou de 137 chamadas de desenho. Em 1280×720, a O2 chega a 306 mil triângulos.
+
 ## Postura
 
 Parado e andando, os braços pendem ao lado do corpo e a espada fica baixa. Correndo, os cotovelos fecham. Sem escudo, a defesa é com a espada nas duas mãos. Isso acontece ao adaptar os clipes; tempos, alcances e colisões continuam iguais.

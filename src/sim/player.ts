@@ -15,20 +15,21 @@ const BUFFERED: Action[] = ['light', 'heavy', 'dodge', 'flask', 'item', 'skill1'
 export function weaponAttack(w: World, combo: number, heavy: boolean): Attack {
   const f = w.stats.fam;
   const windup = heavy ? f.windup * HEAVY.windup : f.windup;
-  const twin = w.stats.family === 'adagas' && !heavy && combo === 2;
+  const twin = w.stats.family === 'adagas' && !heavy && combo === 2, reach = w.player.buffs.desperta ? 0.5 : 0;
+  const beads = combo === 2 && !heavy ? WEAPONS[w.save.equipped.weapon]?.bonus?.beads : undefined;
   return {
     id: heavy ? 'pesado' : `leve${combo + 1}`,
     clip: heavy ? f.heavyClip : f.clips[combo]!,
     windup, active: f.active, recovery: heavy ? f.recovery * HEAVY.recovery : f.recovery,
-    motion: heavy ? f.heavy : f.light[combo]!,
+    motion: heavy ? f.heavy : beads ? 0.5 : f.light[combo]!,
     posture: (heavy ? 25 : 10) * f.postureMul,
     kind: heavy ? 'heavy' : 'light',
     stamina: heavy ? f.staminaHeavy : f.staminaLight,
     lunge: w.stats.family === 'cajado' ? 0 : heavy ? 1.1 : 0.7,
     hits: twin ? 2 : 1,
     shape: w.stats.family === 'cajado'
-      ? { type: 'projectile', look: 'arcane', speed: 18, radius: heavy ? 0.5 : 0.28, range: f.range, aim: 8 }
-      : { type: 'arc', range: f.range + (heavy ? 0.3 : 0), angle: heavy ? 90 : combo === 2 ? 100 : 130 },
+      ? { type: 'projectile', look: 'arcane', speed: 18, radius: heavy ? 0.5 : 0.28, range: f.range, aim: 8, ...(beads && { count: beads, spread: 14 }) }
+      : { type: 'arc', range: f.range + reach + (heavy ? 0.3 : 0), angle: heavy ? 90 : combo === 2 ? 100 : 130 },
   };
 }
 /** Um golpe crítico só cabe perto de um inimigo exposto ou de costas e distraído. */
@@ -39,7 +40,7 @@ export function critTarget(w: World): Enemy | null {
     if (Math.abs(angleDiff(p.yaw, yawTo(p.pos, e.pos))) > 80 * DEG && p.lock !== e.id) continue;
     if (!w.reaches(p.pos, e)) continue;
     if (e.state === 'broken') return e;
-    if (!e.aware && e.def.id !== 'boneco' && dist2d(e.pos, p.pos) < 1.9 + e.radius && Math.abs(angleDiff(e.yaw, yawTo(e.pos, p.pos))) > 110 * DEG) return e;
+    if (!e.aware && !e.def.elite && e.def.id !== 'boneco' && dist2d(e.pos, p.pos) < 1.9 + e.radius && Math.abs(angleDiff(e.yaw, yawTo(e.pos, p.pos))) > 110 * DEG) return e;
   }
   return null;
 }
@@ -59,6 +60,9 @@ export function updatePlayer(w: World, intent: Intent, dt: number) {
   if (p.sinceHurt > 1500 && !p.cooldowns.circulo) p.spellReady = true;
   for (const m of [p.cooldowns, p.buffs]) for (const k in m) { m[k]! -= dt; if (m[k]! <= 0) delete m[k]; }
   if (p.counter) { p.counter.ms -= dt; if (p.counter.ms <= 0) releaseCounter(w); }
+  if (p.clones && (p.clones.ms -= dt) <= 0) p.clones = null;
+  if (p.mending) { const n = Math.min(p.mending.left, p.mending.perMs * dt); p.hp = Math.min(s.maxHp, p.hp + n); p.mending.left -= n; if (p.mending.left <= 0) { p.mending = null; p.hp = Math.round(p.hp); } }
+  if (p.shell && (p.shell.ms -= dt) <= 0) w.burstShell();
   if (s.enRegen) w.gainEnergy((s.enRegen * dt) / 1000);
 
   // Fôlego: volta 500 ms depois do último gasto e mais devagar com a guarda erguida.
@@ -80,7 +84,8 @@ export function updatePlayer(w: World, intent: Intent, dt: number) {
   if (p.buffer?.action === 'dodge' && intent.pressed.has('dodge') && !w.inCombat() && mag > 0.3 && !act) p.buffer = null;
 
   if (act) {
-    if (act.type !== 'attack' || act.charging === 0) act.t += dt;
+    // Corrente de Ar: só os golpes de arma aceleram.
+    if (act.type !== 'attack' || act.charging === 0) act.t += dt * (act.type === 'attack' && !act.skill && p.buffs.vento ? 1.2 : 1);
     switch (act.type) {
       case 'dead': w.moveActor(p, 0, 0, dt); return;
       case 'rest': return;
@@ -211,6 +216,7 @@ function start(w: World, a: Action, intent: Intent, wantYaw: number, mag: number
   if (victim) { w.spend(8); victim.freeze = Math.max(victim.freeze, 300); p.act = { type: 'crit', t: 0, target: victim.id, dealt: false }; p.yaw = yawTo(p.pos, victim.pos); return; }
   const combo = !heavy && p.comboTtl > 0 ? p.comboNext : 0;
   const atk = weaponAttack(w, combo, heavy);
+  if (s.traits.has('sombra') && p.sinceAct >= 2000) p.ambush = true;
   w.spend(atk.stamina!);
   p.act = { type: 'attack', atk, t: 0, combo, heavy, charging: 0, charged: false, skill: null, hitIds: new Map(), fired: false, yaw: aimYaw(w, atk, intent, wantYaw, mag), crit: false };
 }
@@ -233,6 +239,7 @@ function startSkill(w: World, slot: number, intent: Intent) {
   p.energy -= sk.energy;
   if (sk.cooldown) p.cooldowns[id] = sk.cooldown;
   p.guarding = false;
+  if (w.stats.traits.has('sombra') && p.sinceAct >= 2000 && sk.motion > 0) p.ambush = true;
   p.act = { type: 'attack', atk, t: 0, combo: 0, heavy: sk.kind === 'heavy', charging: 0, charged: false, skill: id, hitIds: new Map(), fired: false, yaw: aimYaw(w, atk, intent, p.yaw, 0), crit: false };
   w.emit({ t: 'skill', name: sk.name, id });
 }
@@ -285,8 +292,7 @@ function runAttack(w: World, act: AttackAct, intent: Intent, dt: number, wantYaw
     }
     act.charging = 0;
   }
-  const a = act.atk;
-  let vx = 0, vz = 0;
+  let a = act.atk, vx = 0, vz = 0;
   const lungeFrom = a.windup * 0.6, lungeTo = a.windup + a.active;
   if (a.lunge && act.t > lungeFrom && act.t < lungeTo) {
     const gap = lock ? dist2d(lock.pos, p.pos) - lock.radius - p.radius : 9;
@@ -298,8 +304,10 @@ function runAttack(w: World, act: AttackAct, intent: Intent, dt: number, wantYaw
     act.fired = true;
     w.emit({ t: 'swing', id: 0, atk: a, charged: act.charged });
     fire(w, act, lock);
+    a = act.atk; // o disparo pode ter reforçado o golpe
     if (!act.skill && !act.heavy) { p.comboNext = (act.combo + 1) % 3; }
-    if (act.skill && w.save.hero.classId === 'lamina') p.spellHits = 3;
+    if (act.skill && w.save.hero.classId === 'lamina') { p.spellHits = 3; if (w.stats.traits.has('runico3')) p.buffs.firmamento = 6000; }
+    p.sinceAct = 0;
   }
   const dash = a.effects?.find((f) => f.type === 'dash');
   if (dash?.type === 'dash' && active) {
@@ -315,6 +323,7 @@ function runAttack(w: World, act: AttackAct, intent: Intent, dt: number, wantYaw
       w.strikeEnemy(e, a, { spell: !!act.skill, charged: act.charged });
     }
     w.breakInside(a.shape, p.pos, p.yaw);
+    if (act.heavy || act.skill) w.scatterBones(a.shape, p.pos, p.yaw);
   }
   if (act.t >= a.windup + a.active) p.comboTtl = 700;
   if (act.t >= a.windup + a.active + a.recovery) { p.act = null; p.sinceAct = 0; }
@@ -326,12 +335,19 @@ function fire(w: World, act: AttackAct, lock: Enemy | null) {
   const p = w.player;
   // O aprimoramento do Dom entra antes do disparo, para valer também nos projéteis. O lobo aplica o dele ao surgir.
   if (act.skill?.startsWith('dom_') && act.atk.motion > 0 && act.atk.id !== 'dom_lobo') act.atk = { ...act.atk, motion: act.atk.motion * w.giftPower() };
+  if (act.atk.motion > 0) {
+    let more = 1;
+    if (p.ambush) { more *= 1.4; p.ambush = false; }
+    if (act.heavy && !act.skill && p.stored > 0) { more *= 1 + p.stored; p.stored = 0; w.emit({ t: 'effect', id: 'devolve', pos: { ...p.pos }, radius: 1.6 }); }
+    if (more > 1) act.atk = { ...act.atk, motion: act.atk.motion * more };
+  }
   const a = act.atk;
+  if (act.heavy && !act.skill && w.stats.traits.has('aura')) w.shoot('player', p, { id: 'meia_onda', clip: '', windup: 0, active: 0, recovery: 0, motion: 0.5, posture: 8, kind: 'light', shape: { type: 'projectile', look: 'crescent', speed: 14, radius: 0.8, range: 4, pierce: true } }, p.yaw, true, lock?.pos);
   if (a.shape.type === 'projectile') {
     const aim = (a.shape.aim ?? 0) * DEG, near = lock ?? nearestInFront(w, p.yaw, a.shape.range, a.shape.aim ?? 0);
     let yaw = p.yaw;
     if (near) yaw += clamp(angleDiff(yaw, yawTo(p.pos, near.pos)), -aim, aim);
-    w.shoot('player', p, act.charged ? { ...a, motion: w.stats.fam.charged } : a, yaw, !!act.skill, near?.pos);
+    w.shoot('player', p, act.charged ? { ...a, motion: (a.motion / w.stats.fam.heavy) * w.stats.fam.charged } : a, yaw, !!act.skill, near?.pos);
   }
   if (a.shape.type === 'circle') w.emit({ t: 'effect', id: a.id, pos: { ...p.pos }, radius: a.shape.radius });
   for (const fx of a.effects ?? []) {
@@ -359,14 +375,32 @@ function fire(w: World, act: AttackAct, lock: Enemy | null) {
         for (const e of w.enemies) if (e.hp > 0 && dist2d(e.pos, p.pos) < fx.range && w.sees(e, p)) w.alert(e, false);
         w.emit({ t: 'effect', id: 'brado', pos: { ...p.pos }, radius: fx.range / 2 });
         break;
-      case 'buff': p.buffs[fx.id] = fx.ms; break;
+      case 'buff': p.buffs[fx.id] = fx.ms; w.emit({ t: 'effect', id: fx.id === 'brado' ? 'eco' : fx.id, pos: { ...p.pos }, radius: 1.8 }); break;
       case 'pay': { const cost = Math.floor(p.hp * fx.hpFraction); p.hp = Math.max(1, p.hp - cost); w.gainEnergy(fx.energy); w.emit({ t: 'effect', id: 'divida', pos: { ...p.pos }, radius: 1 }); break; }
       case 'summon': w.wolves = [{ id: w.newId(), pos: { x: p.pos.x + 1, y: p.pos.y, z: p.pos.z }, prev: { ...p.pos }, yaw: p.yaw, ms: fx.ms, bite: 400, every: fx.every, motion: a.motion * w.giftPower() }]; break;
       case 'slow':
         for (const e of w.enemies) if (dist2d(e.pos, p.pos) < fx.range) e.slow = { ms: fx.ms, amount: Math.min(0.8, (e.def.boss ? fx.bossAmount : fx.amount) * w.giftPower()) };
         w.emit({ t: 'effect', id: 'relogio', pos: { ...p.pos }, radius: fx.range });
         break;
-      case 'counter': p.counter = { ms: fx.ms, stored: 0, cap: fx.cap * w.giftPower() }; w.emit({ t: 'effect', id: 'devolucao', pos: { ...p.pos }, radius: 1.4 }); break;
+      case 'counter': p.counter = { ms: fx.ms, stored: 0, cap: fx.cap * w.giftPower(), ...(fx.reply && { reply: fx.reply }) }; w.emit({ t: 'effect', id: fx.reply ? 'postura_vento' : 'devolucao', pos: { ...p.pos }, radius: 1.4 }); break;
+      case 'zone': {
+        const e = fx.on === 'target' ? visibleLock(w) ?? nearestInFront(w, p.yaw, fx.range ?? 10, 70) : null, d = e ? dist2d(e.pos, p.pos) : 0;
+        // Sem alvo, cai alguns passos à frente, ou aos pés se houver parede.
+        const ahead = (m: number) => ({ x: p.pos.x + Math.sin(p.yaw) * m, y: p.pos.y, z: p.pos.z + Math.cos(p.yaw) * m });
+        const at = e && d <= (fx.range ?? 10) ? { ...e.pos } : ahead(fx.on === 'self' ? 1 : w.physics.blocked({ ...p.pos, y: p.pos.y + 1 }, { ...ahead(5), y: p.pos.y + 1 }) ? 0 : 4.5);
+        w.addZone(fx, a.id, at, p.yaw);
+        break;
+      }
+      case 'clones': p.clones = { ms: fx.ms, count: fx.count, share: fx.share }; w.emit({ t: 'effect', id: 'sombra', pos: { ...p.pos }, radius: 2 }); break;
+      case 'heal': p.mending = { left: w.stats.maxHp * fx.fraction, perMs: (w.stats.maxHp * fx.fraction) / fx.ms }; break;
+      case 'shell': p.shell = { hp: Math.round(w.stats.maxHp * fx.fraction), ms: fx.ms, motion: fx.motion, posture: fx.posture, radius: fx.radius }; w.emit({ t: 'effect', id: 'runa', pos: { ...p.pos }, radius: 1.6 }); break;
+      case 'link': {
+        const near = w.enemies.filter((e) => e.hp > 0 && e.state !== 'asleep' && dist2d(e.pos, p.pos) < fx.range && w.reaches(p.pos, e)).sort((x, y) => dist2d(x.pos, p.pos) - dist2d(y.pos, p.pos)).slice(0, fx.count);
+        for (const e of w.enemies) e.linked = 0;
+        for (const e of near) { e.linked = fx.ms; w.alert(e); }
+        p.link = fx.share;
+        break;
+      }
       default: break;
     }
   }

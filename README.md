@@ -2,7 +2,7 @@
 
 Soulslike 3D para navegador, em português, com história de isekai e visual de manhwa. Roda no computador (teclado e mouse ou gamepad) e no celular (toque).
 
-Esta versão vai do prólogo ao primeiro chefe: Poço dos Descartados, Cravo e o refúgio do Patamar. São seis classes, 19 Dons e sorteio só com itens do jogo.
+Esta versão vai do prólogo à segunda chefe: Poço dos Descartados, Cravo, o refúgio do Patamar, o Ossuário dos Contados e Sóror Catraca. As classes evoluem na Roca. São seis classes, 19 Dons e sorteio só com itens do jogo.
 
 ![Luta contra Cravo](docs/img/cravo.jpg)
 
@@ -51,7 +51,13 @@ npm run e2e        # navegador: história, morte, chefe, gamepad e toque
 | `scripts` | Geração dos modelos compactados e dos ícones. |
 | `art` | Escultura e pintura dos personagens e do cenário, em Python com Blender. |
 
-As decisões que se afastam das specs estão em [docs/decisoes.md](docs/decisoes.md).
+## Documentação
+
+| Documento | O que tem |
+| --- | --- |
+| [docs/specs](docs/specs/README.md) | A especificação do jogo inteiro: história, combate, classes, mapas, sistemas, arte, arquitetura e plano. |
+| [docs/decisoes.md](docs/decisoes.md) | Onde a implementação decidiu ou mudou algo em relação às specs. |
+| [docs/arte.md](docs/arte.md) | Origem, medidas e orçamento dos modelos 3D. |
 
 ## Personagens e cenário novos
 
@@ -64,7 +70,7 @@ python3 art/construir.py            # ou só um: python3 art/construir.py cravo
 python3 art/cenario.py              # Poço: paredes, pisos e objetos; não precisa do MakeHuman
 python3 art/patamar.py              # Patamar
 npm run art                         # malha leve, compressão e public/assets
-npm run art -- cenario patamar      # só os cenários
+npm run art -- cenario patamar ossos # só os cenários; armas2 são as armas de osso
 ```
 
 Origem, medidas e orçamento estão em [docs/arte.md](docs/arte.md). O **Estúdio de arte**, na tela inicial, mostra o modelo novo e o antigo lado a lado.

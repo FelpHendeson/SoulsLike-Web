@@ -201,7 +201,7 @@ const KEY_NAMES: Record<string, string> = { Mouse0: 'Clique', Mouse2: 'Clique di
 export const keyName = (code: string) => KEY_NAMES[code] ?? code.replace(/^Key|^Digit/, '').replace('Arrow', 'Seta ');
 const PAD_NAMES = { xbox: ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'L3', 'R3', '↑', '↓', '←', '→'], ps: ['✕', '○', '□', '△', 'L1', 'R1', 'L2', 'R2', 'Share', 'Options', 'L3', 'R3', '↑', '↓', '←', '→'] };
 export const padButton = (i: number) => PAD_NAMES[padName.value][i] ?? `B${i}`;
-const TOUCH_NAMES: Record<string, string> = { light: 'Ataque', heavy: 'Ataque, segurando,', guard: 'Guarda', dodge: 'Esquiva', lock: 'Mira', flask: 'Cantil', interact: 'o botão da mão', item: 'Faca', move: 'o lado esquerdo da tela', look: 'o lado direito' };
+const TOUCH_NAMES: Record<string, string> = { light: 'Ataque', heavy: 'Ataque (segurando)', guard: 'Guarda', dodge: 'Esquiva', lock: 'Mira', flask: 'Cantil', interact: 'o botão da mão', item: 'Faca', move: 'o lado esquerdo da tela', look: 'o lado direito' };
 /** Nome do botão de uma ação no aparelho em uso agora. */
 export function glyph(a: string): string {
   if (device.value === 'touch') return TOUCH_NAMES[a] ?? a;
