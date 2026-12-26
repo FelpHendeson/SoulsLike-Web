@@ -51,7 +51,13 @@ npm run e2e        # navegador: história, morte, chefe, gamepad e toque
 | `scripts` | Geração dos modelos compactados e dos ícones. |
 | `art` | Escultura e pintura dos personagens e do cenário, em Python com Blender. |
 
-As decisões que se afastam das specs estão em [docs/decisoes.md](docs/decisoes.md).
+## Documentação
+
+| Documento | O que tem |
+| --- | --- |
+| [docs/specs](docs/specs/README.md) | A especificação do jogo inteiro: história, combate, classes, mapas, sistemas, arte, arquitetura e plano. |
+| [docs/decisoes.md](docs/decisoes.md) | Onde a implementação decidiu ou mudou algo em relação às specs. |
+| [docs/arte.md](docs/arte.md) | Origem, medidas e orçamento dos modelos 3D. |
 
 ## Personagens e cenário novos
 

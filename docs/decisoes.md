@@ -1,6 +1,6 @@
 # Decisões de desenvolvimento
 
-As specs ficam no Notion do autor e não foram copiadas para cá, porque este repositório é público. Este arquivo registra o que a implementação decidiu ou mudou.
+As specs estão em [docs/specs](specs/README.md), copiadas do Notion do autor. Este arquivo registra o que a implementação decidiu ou mudou.
 
 ## Escopo desta versão (marcos 0 a 5)
 
