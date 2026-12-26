@@ -489,6 +489,7 @@ export class World {
       else if (g.type === 'consumable') s.items.consumables[g.id] = Math.min(CONSUMABLES[g.id]!.max, (s.items.consumables[g.id] ?? 0) + g.n);
       else if (g.type === 'weapon') { if (!s.items.weapons.some((w) => w.id === g.id)) s.items.weapons.push({ id: g.id, plus: 0 }); }
       else if (g.type === 'ring') { if (!s.items.rings.includes(g.id)) s.items.rings.push(g.id); }
+      else if (g.type === 'armor') { if (!s.items.armors.includes(g.id)) s.items.armors.push(g.id); }
       else if (g.type === 'key') s.items.keys.push(g.id);
       else if (g.type === 'memory') s.world.memories.push(g.id);
       else { s.items.flaskMax = Math.min(FLASK.max, s.items.flaskMax + 1); this.player.flasks++; }

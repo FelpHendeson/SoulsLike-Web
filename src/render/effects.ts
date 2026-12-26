@@ -1,6 +1,6 @@
-import { AdditiveBlending, BufferAttribute, BufferGeometry, CircleGeometry, Color, DynamicDrawUsage, Group, Mesh, MeshBasicMaterial, NormalBlending, PlaneGeometry, Points, RingGeometry, type Scene, ShaderMaterial, Sprite, type Vector3Like, TorusGeometry, Vector3, CylinderGeometry, OctahedronGeometry } from 'three';
+import { AdditiveBlending, BufferAttribute, BufferGeometry, CircleGeometry, Color, DynamicDrawUsage, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, NormalBlending, PlaneGeometry, Points, Quaternion, RingGeometry, type Scene, ShaderMaterial, Sprite, SpriteMaterial, type Vector3Like, TorusGeometry, Vector3, CylinderGeometry, OctahedronGeometry } from 'three';
 import type { HitShape, ProjectileLook } from '../data/types';
-import { dangerMaterial, glowTexture, slashMaterial } from './materials';
+import { blazeTexture, crackTexture, dangerMaterial, glowTexture, impactTexture, slashMaterial } from './materials';
 import { glow } from './procedural';
 
 const MAX = 700;
@@ -40,6 +40,47 @@ class Particles {
   }
 }
 
+const CHIPS = 150;
+/** Cacos lapidados: losangos de faces claras e escuras que voam, quicam e somem. Um desenho só para todos. */
+class Chips {
+  readonly mesh: InstancedMesh;
+  private s = Array.from({ length: CHIPS }, () => ({ p: new Vector3(), v: new Vector3(), q: new Quaternion(), axis: new Vector3(1, 0, 0), spin: 0, size: 0, t: 0, max: 1, grav: 0, floor: 0 }));
+  private at = 0;
+  budget = 1;
+  /** Onde está a câmera: caco colado nela encolhe, para não tapar a luta. */
+  readonly eye = new Vector3(0, 99, 0);
+  constructor() {
+    const g = new OctahedronGeometry(1).scale(0.55, 1, 0.3), n = g.getAttribute('position').count, tone = new Float32Array(n * 3), shade = [1.25, 0.8, 1, 0.5, 0.65, 0.95, 0.45, 0.75];
+    for (let i = 0; i < n; i++) tone.fill(shade[Math.floor(i / 3) % 8]!, i * 3, i * 3 + 3);
+    g.setAttribute('color', new BufferAttribute(tone, 3));
+    this.mesh = new InstancedMesh(g, new MeshBasicMaterial({ vertexColors: true }), CHIPS);
+    for (let i = 0; i < CHIPS; i++) { this.mesh.setMatrixAt(i, m4.makeScale(0, 0, 0)); this.mesh.setColorAt(i, c0); }
+    this.mesh.frustumCulled = false; this.mesh.visible = false;
+  }
+  spawn(x: number, y: number, z: number, vx: number, vy: number, vz: number, color: string, size: number, life: number, grav = 14, floor = -99) {
+    const i = this.at, s = this.s[i]!; this.at = (i + 1) % CHIPS;
+    s.p.set(x, y, z); s.v.set(vx, vy, vz); s.axis.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize(); s.q.setFromAxisAngle(s.axis, Math.random() * 6); s.spin = grav > 0 ? 6 + Math.random() * 14 : 1.2; if (grav <= 0) { s.q.identity(); s.axis.set(0, 1, 0); }
+    s.size = size; s.t = 0; s.max = life; s.grav = grav; s.floor = floor;
+    this.mesh.setColorAt(i, c0.set(color).multiplyScalar(1.3)); this.mesh.instanceColor!.needsUpdate = true; this.mesh.visible = true;
+  }
+  update(dt: number) {
+    if (!this.mesh.visible) return;
+    let any = false;
+    this.s.forEach((s, i) => {
+      if (s.size <= 0) return;
+      s.t += dt; const k = s.t / s.max;
+      if (k >= 1) { s.size = 0; this.mesh.setMatrixAt(i, m4.makeScale(0, 0, 0)); return; }
+      any = true;
+      s.v.y -= s.grav * dt; s.p.addScaledVector(s.v, dt);
+      if (s.p.y < s.floor + s.size * 0.3 && s.v.y < 0) { s.p.y = s.floor + s.size * 0.3; s.v.y *= -0.35; s.v.x *= 0.6; s.v.z *= 0.6; s.spin *= 0.5; }
+      s.q.premultiply(dq.setFromAxisAngle(s.axis, s.spin * dt));
+      this.mesh.setMatrixAt(i, m4.compose(s.p, s.q, sc.setScalar(s.size * Math.min(1, k * 12) * Math.min(1, (1 - k) * 3) * Math.min(1, Math.max(0, s.p.distanceTo(this.eye) - 0.9)))));
+    });
+    this.mesh.instanceMatrix.needsUpdate = true; this.mesh.visible = any;
+  }
+}
+const m4 = new Matrix4(), dq = new Quaternion(), sc = new Vector3(), c0 = new Color();
+
 interface Live { obj: Mesh | Group; t: number; dur: number; tick: (k: number, o: Mesh | Group) => void; end?: () => void }
 const slashGeo = new Map<string, BufferGeometry>();
 /** Setor de anel do tamanho exato da área que causa dano. */
@@ -61,15 +102,16 @@ function sector(range: number, angle: number): BufferGeometry {
   return g;
 }
 const plane = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0, 0, -0.5).rotateY(Math.PI); // cresce para +z
+const floorPlane = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
 const ring = new RingGeometry(0.86, 1, 48).rotateX(-Math.PI / 2), disc = new CircleGeometry(1, 32).rotateX(-Math.PI / 2);
-const c0 = new Color();
 
 export class Effects {
   readonly group = new Group();
   readonly particles = new Particles();
+  readonly chips = new Chips();
   private live: Live[] = [];
   private shots = new Map<number, Group>();
-  constructor(scene: Scene) { this.group.add(this.particles.points); scene.add(this.group); }
+  constructor(scene: Scene) { this.group.add(this.particles.points, this.chips.mesh); scene.add(this.group); }
 
   private push(obj: Mesh | Group, dur: number, tick: Live['tick'], end?: () => void) { this.group.add(obj); this.live.push({ obj, t: 0, dur, tick, end }); tick(0, obj); }
   slash(pos: Vector3Like, yaw: number, shape: HitShape, color: string, o: { flip?: boolean; tilt?: number; height?: number; strong?: boolean } = {}) {
@@ -86,6 +128,31 @@ export class Effects {
       m.position.set(pos.x, pos.y + (o.height ?? 0.9), pos.z); m.rotation.y = yaw;
       this.push(m, 0.3, (k) => { m.scale.set(shape.width * 1.5 * (1 - k * 0.7), 1, shape.length * Math.min(1, 0.5 + k * 3)); mat.opacity = 1 - k; }, () => mat.dispose());
     }
+  }
+  /** Cacos em leque a partir de um golpe. */
+  shatter(pos: Vector3Like, yaw: number, color: string[], n: number, power = 1, floor = pos.y - 1.1, spread = 1.9) {
+    n = Math.round(n * this.particles.budget);
+    for (let i = 0; i < n; i++) { const a = yaw + (Math.random() - 0.5) * spread, v = (1.6 + Math.random() * 5) * power; this.chips.spawn(pos.x, pos.y, pos.z, Math.sin(a) * v, 1.5 + Math.random() * 4.5 * power, Math.cos(a) * v, color[i % color.length]!, (0.045 + Math.random() * 0.085) * (0.7 + power * 0.4), 0.5 + Math.random() * 0.6, 15, floor); }
+  }
+  /** Caco solto que sobe devagar em volta de quem tem poder. */
+  drift(pos: Vector3Like, color: string, radius: number, size = 0.09) { const a = Math.random() * 6.3, r = radius * (0.7 + Math.random() * 0.5); this.chips.spawn(pos.x + Math.cos(a) * r, pos.y + 0.3 + Math.random() * 1.6, pos.z + Math.sin(a) * r, Math.cos(a + 1.5) * 0.25, 0.45 + Math.random() * 0.4, Math.sin(a + 1.5) * 0.25, color, size * (0.6 + Math.random() * 0.7), 1.6 + Math.random(), 0); }
+  /** Estouro de impacto em nanquim, tingido só no clarão de trás. */
+  impact(pos: Vector3Like, color: string, size: number, dur = 0.15) {
+    const back = glow(color, size * 1.5), mat = new SpriteMaterial({ map: impactTexture, transparent: true, depthWrite: false, depthTest: false, fog: false, rotation: Math.random() * 6.3 }), s = new Sprite(mat), g = new Group();
+    s.renderOrder = 8; g.add(back, s); g.position.set(pos.x, pos.y, pos.z);
+    this.push(g, dur, (k) => { s.scale.setScalar(size * (0.55 + 0.45 * (1 - (1 - k) ** 3))); mat.opacity = k < 0.6 ? 1 : 1 - (k - 0.6) / 0.4; back.material.opacity = 0.4 * (1 - k); }, () => { mat.dispose(); back.material.dispose(); });
+  }
+  /** Labareda que irrompe do chão. */
+  blaze(pos: Vector3Like, height: number, delay = 0, tint = '#ffffff') {
+    const mat = new SpriteMaterial({ map: blazeTexture, color: tint, transparent: true, depthWrite: false, fog: false }), s = new Sprite(mat), g = new Group(), side = Math.random() < 0.5 ? -1 : 1, dur = 0.46 + Math.random() * 0.12;
+    s.center.set(0.5, 0); g.add(s); g.position.set(pos.x, pos.y, pos.z);
+    this.push(g, delay + dur, (q) => { const k = Math.max(0, (q * (delay + dur) - delay) / dur); s.visible = q * (delay + dur) >= delay; const up = Math.min(1, k * 4.5), end = Math.max(0, (k - 0.55) / 0.45); s.scale.set(height * 0.72 * side * (0.75 + 0.25 * up) * (1 - end * 0.75), Math.max(0.01, height * (up * 1.08 - 0.08 * Math.sin(k * 20)) * (1 - end * 0.35)), 1); s.position.y = end * height * 0.3; mat.opacity = 1 - end ** 3; }, () => mat.dispose());
+  }
+  /** Marca acesa no chão, que esfria. */
+  scorch(pos: Vector3Like, size: number, dur = 1.4) {
+    const mat = new MeshBasicMaterial({ map: crackTexture, transparent: true, depthWrite: false, blending: AdditiveBlending }), m = new Mesh(floorPlane, mat);
+    m.position.set(pos.x, pos.y + 0.09, pos.z); m.rotation.y = Math.random() * 6.3;
+    this.push(m, dur, (k) => { m.scale.setScalar(size * Math.min(1, 0.4 + k * 9)); mat.color.setRGB(1.5 * (1 - k * 0.6), 1 - k * 0.8, 1 - k); mat.opacity = 1 - k ** 2; }, () => mat.dispose());
   }
   ringBurst(pos: Vector3Like, radius: number, color: string, dur = 0.4, fill = true) {
     const mat = new MeshBasicMaterial({ color, transparent: true, blending: AdditiveBlending, depthWrite: false });
@@ -158,7 +225,7 @@ export class Effects {
     for (const [id, g] of this.shots) if (!seen.has(id)) { this.pop(g.position, SHOT_COLOR[(g.userData.look as ProjectileLook)], 1.1, 0.15); g.removeFromParent(); this.shots.delete(id); }
   }
   update(dt: number) {
-    this.particles.update(dt);
+    this.particles.update(dt); this.chips.update(dt);
     for (const l of this.live) { l.t += dt; l.tick(Math.min(1, l.t / l.dur), l.obj); }
     this.live = this.live.filter((l) => { if (l.t < l.dur) return true; l.obj.removeFromParent(); l.end?.(); return false; });
   }

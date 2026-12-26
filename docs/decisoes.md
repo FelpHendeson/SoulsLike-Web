@@ -22,8 +22,27 @@ As specs ficam no Notion do autor e não foram copiadas para cá, porque este re
 
 - A criação mostra a personagem de frente e deixa girar, a pedido de quem testou; a ideia original era nunca mostrar o rosto.
 - Os personagens KayKit são de cabeça grande. No carregamento, a cabeça cai para 64%, as pernas crescem e a capa fica mais estreita. Continuam estilizados, sem parecer infantis.
+- O herói, Cravo, os inimigos comuns e os moradores têm modelo próprio, adulto. Em Opções dá para voltar ao visual antigo.
+- Escala, alcance, colisão, tempos e saves não mudaram com os modelos novos. Os clipes são os mesmos: `src/render/retarget.ts` recalcula quadril, pernas e a mão esquerda no cabo para a perna mais longa.
+- Movimento busca sensação de vida, não realismo: sobreposição, exagero e pano com atraso vêm de uma camada por cima dos clipes (`src/render/life.ts`).
+- O nível de acabamento veio de referências em blocos trazidas por quem testou; delas ficaram silhueta, brilho, luz no chão e tamanho dos efeitos. O estilo continua manhwa.
+- Dois acabamentos no mesmo modelo: manhwa (sombra em planos, padrão) e suave (sombra contínua).
+- Os inimigos sem modelo novo aparecem ao lado dos novos em proporção antiga. É esperado nesta etapa.
 - O instante do impacto de cada animação foi medido pela velocidade da arma no clipe.
 - Cada sala desenha só o que tem linha livre até ela.
+
+## Roupas
+
+- As seis classes têm a peça do estágio I. A cor dela é a da classe, apagada; a cor escolhida pelo jogador segue na calça e na camisa.
+- O Couro de Guarda (defesa 14) entrou na sala P8 do Poço, para a roupa mudar antes do primeiro chefe.
+- No estágio II cada caminho tem silhueta e cor de brilho próprias, por cima do Couro de Guarda. Sobre os Trapos continua a peça do estágio I.
+- O estágio III muda a silhueta inteira, de costas principalmente, e o nome do caminho no save não muda.
+- As armaduras do Ossuário usam os códigos `arm_cinzas`, `arm_costelas` e `arm_treino`. Só têm aparência; defesa e lugar entram com a zona.
+- A armadura muda o corpo e a classe assina por cima. A aparência sai do que o save já guarda.
+- O gume dos machados de Cravo e do Guardião foi virado para o lado do golpe. É só imagem: alcance e tempo não mudaram.
+- O menu do personagem mostra o boneco girando. As janelas altas agora rolam dentro da tela do celular.
+- O cenário novo troca só a imagem: as peças têm as medidas das antigas e a colisão não mudou. O antigo volta no visual antigo e só é baixado nessa hora.
+- O Patamar tem peças próprias, baixadas depois do título para não pesar no primeiro download. A Roda da Nona Zita não gira mais: está quebrada e só balança.
 
 ## Dados preparados para crescer
 

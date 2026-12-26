@@ -2,7 +2,7 @@ import { effect } from '@preact/signals';
 import { audio } from '../audio/audio';
 import { HINTS, LINES } from '../data/dialogues';
 import { ENEMIES } from '../data/enemies';
-import { CONSUMABLES, KEYS, MEMORIES, RINGS } from '../data/items';
+import { ARMORS, CONSUMABLES, KEYS, MEMORIES, RINGS } from '../data/items';
 import patamar from '../data/levels/patamar.json';
 import poco from '../data/levels/poco.json';
 import type { Grant } from '../data/placements';
@@ -10,7 +10,8 @@ import { WEAPONS } from '../data/weapons';
 import { device, glyph, Input } from '../input/input';
 import { type Slot, writeSave } from '../platform/saves';
 import { settings } from '../platform/settings';
-import { loadAssets } from '../render/assets';
+import { loadAssets, loadLate } from '../render/assets';
+import { loadFolk, PIT } from '../render/people';
 import { GameView, type Quality } from '../render/gameview';
 import { buildLevel, type Level } from '../sim/level';
 import { initPhysics } from '../sim/physics';
@@ -52,8 +53,14 @@ export class Game {
     for (const ev of ['pointerdown', 'keydown'] as const) addEventListener(ev, () => audio.unlock(), { capture: true });
     document.addEventListener('visibilitychange', () => audio.suspend(document.hidden));
     await Promise.all([initPhysics(), loadAssets((d, t) => { progress.value = d / t; })]);
+    // O que aparece logo na primeira zona vem em segundo plano, com o título já na tela.
+    setTimeout(() => void loadFolk(PIT).then(() => loadLate('guarda')), 1500);
     const auto = (): Quality => (device.value === 'touch' || (navigator.hardwareConcurrency || 4) <= 4 ? 1 : 2);
     let current = '';
+    let visual = '';
+    let cover = settings.value.coverFace;
+    effect(() => { const v = settings.value.coverFace; if (v !== cover) { cover = v; if (this.view.world) this.view.rebuildHero(); } });
+    effect(() => { const v = settings.value.visual; if (v !== visual) { visual = v; this.view.setVisual(v); } });
     effect(() => { const q = settings.value.quality; if (q !== current) { current = q; this.view.setQuality(q === 'auto' ? auto() : QUALITY[q]!); } });
     // Com menu aberto o mundo para e o ponteiro volta a aparecer.
     effect(() => {
@@ -132,6 +139,8 @@ export class Game {
     if (!this.auto) return;
     this.tick(dt);
   };
+  /** Um menu está usando o motor gráfico para desenhar o boneco, com o fundo fechado por cima da cena. */
+  covered = false;
   tick(dt: number) {
     this.input.poll(dt);
     audio.update();
@@ -139,6 +148,7 @@ export class Game {
     if (screen.value !== 'game' || !w) return;
     const paused = layers.value.length > 0;
     if (paused) {
+      if (this.covered) return;
       // Atrás de um menu basta um quadro de vez em quando.
       this.idle += dt;
       if (this.idle < (layers.value.at(-1) === 'dialog' ? 0.03 : 0.25)) return;
@@ -247,6 +257,7 @@ export class Game {
 function announce(g: Grant) {
   if (g.type === 'ticket') toast(g.n > 1 ? `${g.n} Fichas do Destino` : 'Ficha do Destino', { text: 'A Roda do Patamar aceita.', color: '#FFC24A' });
   else if (g.type === 'weapon') toast(WEAPONS[g.id]!.name, { text: WEAPONS[g.id]!.text, color: '#58B7FF' });
+  else if (g.type === 'armor') toast(ARMORS[g.id]!.name, { text: `Defesa ${ARMORS[g.id]!.defense}. Vista no menu do personagem.`, color: '#E0A15A' });
   else if (g.type === 'ring') toast(RINGS[g.id]!.name, { text: `${RINGS[g.id]!.text} Equipe no menu do personagem.`, color: RINGS[g.id]!.color });
   else if (g.type === 'consumable') toast(`${CONSUMABLES[g.id]!.name} ×${g.n}`, { text: CONSUMABLES[g.id]!.text });
   else if (g.type === 'key') toast(KEYS[g.id]!.name, { text: KEYS[g.id]!.text });

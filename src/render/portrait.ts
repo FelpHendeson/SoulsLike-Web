@@ -23,6 +23,7 @@ export class Portrait {
   show(c: Character) {
     this.who?.dispose();
     this.who = c;
+    if (c.life) c.life.look = this.cam.position;
     this.scene.add(c.root);
     this.draw(0);
   }

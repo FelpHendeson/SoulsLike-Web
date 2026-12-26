@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CLASSES } from '../../src/data/classes';
 import { ENEMIES } from '../../src/data/enemies';
-import { CONSUMABLES, KEYS, MEMORIES, RINGS } from '../../src/data/items';
+import { ARMORS, CONSUMABLES, KEYS, MEMORIES, RINGS } from '../../src/data/items';
 import { BOSS_LOOT, LOOT, SPAWNS } from '../../src/data/placements';
 import { SKILLS } from '../../src/data/skills';
 import { WEAPONS } from '../../src/data/weapons';
@@ -14,7 +14,7 @@ describe('dados', () => {
     for (const c of Object.values(CLASSES)) { expect(WEAPONS[c.weapon]).toBeDefined(); c.skills.forEach((s) => expect(SKILLS[s], s).toBeDefined()); }
     for (const g of Object.values(GIFTS)) { expect(!!g.skill).toBe(g.type === 'ativo'); if (g.skill) expect(SKILLS[g.skill], g.skill).toBeDefined(); }
     const gives = [...Object.values(LOOT).flat().flatMap((l) => l.gives), ...Object.values(BOSS_LOOT).flat()];
-    const tables = { weapon: WEAPONS, ring: RINGS, key: KEYS, memory: MEMORIES, consumable: CONSUMABLES } as Record<string, Record<string, unknown>>;
+    const tables = { weapon: WEAPONS, armor: ARMORS, ring: RINGS, key: KEYS, memory: MEMORIES, consumable: CONSUMABLES } as Record<string, Record<string, unknown>>;
     for (const g of gives) if ('id' in g) expect(tables[g.type]![g.id], g.id).toBeDefined();
   });
   it('as chances somam 100', () => {

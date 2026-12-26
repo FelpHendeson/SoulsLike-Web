@@ -49,9 +49,26 @@ npm run e2e        # navegador: história, morte, chefe, gamepad e toque
 | `src/ui` | Telas e HUD em Preact. |
 | `src/game` | Ciclo da partida, que liga tudo. |
 | `scripts` | Geração dos modelos compactados e dos ícones. |
+| `art` | Escultura e pintura dos personagens e do cenário, em Python com Blender. |
 
 As decisões que se afastam das specs estão em [docs/decisoes.md](docs/decisoes.md).
 
+## Personagens e cenário novos
+
+Os personagens novos, as armas deles e o cenário são gerados por código. Os arquivos prontos já estão em `public/assets`; só precisa disto quem for mudar a arte:
+
+```sh
+pip install bpy==5.3.1 numpy scipy pillow
+git clone --depth 1 https://github.com/makehumancommunity/makehuman .cache/makehuman
+python3 art/construir.py            # ou só um: python3 art/construir.py cravo
+python3 art/cenario.py              # Poço: paredes, pisos e objetos; não precisa do MakeHuman
+python3 art/patamar.py              # Patamar
+npm run art                         # malha leve, compressão e public/assets
+npm run art -- cenario patamar      # só os cenários
+```
+
+Origem, medidas e orçamento estão em [docs/arte.md](docs/arte.md). O **Estúdio de arte**, na tela inicial, mostra o modelo novo e o antigo lado a lado.
+
 ## Licenças de terceiros
 
-Modelos e animações dos pacotes KayKit, de Kay Lousberg (CC0). Fontes Chakra Petch e Alegreya Sans (SIL OFL). As licenças dos modelos estão em `public/assets/licenses`.
+Modelos e animações dos pacotes KayKit, de Kay Lousberg (CC0). Malha humana de base e variações de corpo do MakeHuman (CC0). Fontes Chakra Petch e Alegreya Sans (SIL OFL). As licenças dos modelos estão em `public/assets/licenses`.

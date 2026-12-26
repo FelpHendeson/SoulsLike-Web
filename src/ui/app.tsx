@@ -7,6 +7,7 @@ import { CharacterMenu, Confirm, Credits, Dialog, End, Options, Pause, Roca, Tex
 import { Prologue } from './prologue';
 import { confirm, fatal, layers, progress, screen, textBox } from './state';
 import { Create, draft, Title } from './title';
+import { StudioView } from './studio';
 import { Touch } from './touch';
 import { Button, Window } from './widgets';
 import { Draw, Wheel } from './wheel';
@@ -37,6 +38,7 @@ export function App() {
       {on === 'title' && <Title />}
       {on === 'create' && <Create />}
       {on === 'prologue' && draft.save && <Prologue save={draft.save} done={() => { const n = draft.save!; draft.save = null; game.start(draft.slot, n); void game.persist(); }} />}
+      {on === 'studio' && <StudioView />}
       {on === 'game' && <Hud />}
       {on === 'game' && device.value === 'touch' && !layers.value.length && <Touch />}
       {layers.value.map((l) => <View l={l} key={l} />)}

@@ -140,7 +140,7 @@ test.describe('celular', () => {
     const errors = await boot(page);
     await page.getByText('Nova história').first().tap();
     const pic = page.locator('.pic canvas');
-    const shot = () => pic.evaluate((c: HTMLCanvasElement) => { const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data; let warm = 0; for (let y = 200; y < 300; y++) for (let x = 180; x < 300; x++) { const i = (y * c.width + x) * 4; if (d[i]! > d[i + 2]! + 40) warm++; } return warm; });
+    const shot = () => pic.evaluate((c: HTMLCanvasElement) => { const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data; let warm = 0; for (let y = 140; y < 205; y++) for (let x = 200; x < 280; x++) { const i = (y * c.width + x) * 4; if (d[i]! > d[i + 2]! + 40) warm++; } return warm; });
     await page.waitForTimeout(300);
     const front = await shot();
     const b = (await pic.boundingBox())!, cdp = await page.context().newCDPSession(page);
@@ -169,6 +169,148 @@ test.describe('celular', () => {
     expect(r.turn).toBeLessThan(0.05); expect(r.act).toBeNull();
     expect(errors).toEqual([]);
   });
+});
+
+test('estúdio de arte mostra cada modelo e volta ao título', async ({ page }) => {
+  test.setTimeout(180_000); // abre quase todos os modelos, um por um
+  const errors = await boot(page);
+  await page.getByRole('button', { name: 'Estúdio de arte' }).click();
+  for (const who of ['Evolução', 'Classes II', 'Classes III', 'Armaduras', 'Cravo', 'Guarda', 'Colono', 'Besteiro', 'Moradores', 'Duelo', 'Herói', 'Couro de Guarda', 'III, traje completo', 'II, Piromante', 'II, Colhedor', 'III, Arquimago do Sol Morto', 'III, Fim da Linha', 'Manto de Cinzas', 'Treino, Assassino I']) { await page.getByRole('button', { name: who, exact: true }).click(); await expect(page.locator('.studio .small')).toContainText(/[1-9]\d* chamadas/); }
+  await page.getByRole('button', { name: 'B: suave' }).click();
+  await page.getByRole('button', { name: 'Voltar' }).click();
+  await page.waitForSelector('.slotrow');
+  expect(errors).toEqual([]);
+});
+
+test('o traje do estágio II chega em segundo plano, pelo que o save guarda', async ({ page }) => {
+  const errors = await boot(page);
+  await page.evaluate(async () => { await __game.quick('assassino'); const { world: w, view } = __game.game; w.save.equipped.armor = 'arm_guarda'; w.save.hero.stages.assassino = { stage: 2, branch: 'sombra' }; view.rebuildHero(); });
+  const hero = () => page.evaluate(() => { const h = __game.game.view.hero; return { model: h.model, hood: h.pieces.includes('touca'), hair: h.pieces.includes('cabelo') }; });
+  await expect.poll(hero, { timeout: 20000 }).toEqual({ model: 'assassino2', hood: true, hair: false });
+  // Evoluir de novo: o traje do III também chega sozinho, e até lá o herói segue com o do II.
+  await page.evaluate(() => { const { world: w, view } = __game.game; w.save.hero.stages.assassino = { stage: 3, branch: 'sombra' }; view.rebuildHero(); });
+  expect((await hero()).model).toMatch(/^assassino[23]$/); await expect.poll(async () => (await hero()).model, { timeout: 20000 }).toBe('assassino3');
+  await page.evaluate(() => { const { world: w, view } = __game.game; w.save.hero.stages.assassino = { stage: 2, branch: 'sombra' }; view.rebuildHero(); });
+  await page.evaluate(() => { __game.settings.value = { ...__game.settings.value, coverFace: false }; __game.step(50); });
+  expect(await hero()).toEqual({ model: 'assassino2', hood: false, hair: true });
+  expect(errors).toEqual([]);
+});
+
+test('a máscara de Cravo cai na fase 2 e o visual troca durante a luta', async ({ page }) => {
+  const errors = await boot(page);
+  const seen = await page.evaluate(async () => {
+    await __game.quick('espadachim'); __game.teleport('P12', 0.5, 0.35, 90); __game.step(400);
+    const w = __game.game.world, view = __game.game.view, e = w.enemies.find((x: any) => x.def.boss), set = (v: string) => { __game.settings.value = { ...__game.settings.value, visual: v }; __game.step(100); };
+    const state = () => { const c = [...view.enemies.values()].find((x: any) => x.e === e).c; return { hero: view.hero.model, boss: c.model, mask: c.masked }; };
+    const before = state();
+    set('antigo'); const old = state(); set('manhwa');
+    e.hp = e.def.hp * 0.5; e.state = 'chase'; __game.step(600);
+    return { before, old, after: state(), phase: e.phase };
+  });
+  expect(seen.before).toMatchObject({ hero: 'descartado', boss: 'cravo', mask: true });
+  expect(seen.old).toMatchObject({ hero: 'rogue', boss: 'barbarian' });
+  expect(seen.phase).toBe(2);
+  expect(seen.after).toMatchObject({ boss: 'cravo', mask: false });
+  expect(errors).toEqual([]);
+});
+
+test('o Guarda e os moradores usam o modelo novo e voltam ao antigo pela opção', async ({ page }) => {
+  const errors = await boot(page);
+  const set = (visual: string) => page.evaluate((v) => { __game.settings.value = { ...__game.settings.value, visual: v }; __game.step(100); }, visual);
+  const guard = () => page.evaluate(() => { const v = __game.game.view, w = __game.game.world, e = w.enemies.find((x: any) => x.def.id === 'guarda'); return ([...v.enemies.values()] as any[]).find((x) => x.e === e)?.c.model; });
+  const town = () => page.evaluate(() => ['npc_bento', 'npc_zita', 'npc_tome'].map((id) => __game.game.view.npcs.get(id)?.c.model));
+  await page.evaluate(async () => { await __game.quick('espadachim'); __game.teleport('P5', 0.5, 0.5, 0); __game.step(200); });
+  // Os modelos chegam em segundo plano; até lá aparecem os antigos.
+  await expect.poll(guard).toBe('esquecido');
+  await set('antigo'); expect(await guard()).toBe('knight');
+  await set('manhwa'); expect(await guard()).toBe('esquecido');
+  await page.evaluate(() => { __game.game.travel('patamar:H1'); __game.step(200); });
+  await expect.poll(town).toEqual(['bento', 'zita', 'tome']);
+  await set('antigo'); expect(await town()).toEqual(['barbarian', 'mage', 'rogue']);
+  expect(errors).toEqual([]);
+});
+
+test('os esqueletos do Poço usam o modelo novo, a besta aponta para o alvo e o visual antigo continua', async ({ page }) => {
+  const errors = await boot(page);
+  const set = (visual: string) => page.evaluate((v) => { __game.settings.value = { ...__game.settings.value, visual: v }; __game.step(100); }, visual);
+  const pit = () => page.evaluate(() => { const all = [...__game.game.view.enemies.values()] as any[]; return ['colono', 'besteiro'].map((id) => [...new Set(all.filter((x) => x.c && x.e.def.id === id).map((x) => x.c.model))].join()); });
+  await page.evaluate(async () => { await __game.quick('espadachim'); __game.teleport('P7', 0.5, 0.5, 0); __game.step(200); });
+  await expect.poll(pit).toEqual(['colono', 'besteiro']);
+  // Quanto a ponta da besta segue a frente do corpo, na pose de mira.
+  const aim = await page.evaluate(() => {
+    const v = ([...__game.game.view.enemies.values()] as any[]).find((x) => x.e.def.id === 'besteiro'), c = v.c;
+    c.clearPose(); c.life.look = null; c.play('2H_Ranged_Aiming', 0); for (let i = 0; i < 40; i++) c.update(1 / 30); c.root.updateMatrixWorld(true);
+    const m = c.held.find((h: any) => /besta/.test(h.name)).mesh.matrixWorld.elements, y = c.root.rotation.y;
+    return (m[8] * Math.sin(y) + m[10] * Math.cos(y)) / Math.hypot(m[8], m[9], m[10]);
+  });
+  expect(aim).toBeGreaterThan(0.9);
+  await set('antigo'); expect(await pit()).toEqual(['skeleton_minion', 'skeleton_rogue']);
+  await set('manhwa'); expect(await pit()).toEqual(['colono', 'besteiro']);
+  expect(errors).toEqual([]);
+});
+
+test('o cenário novo é o padrão, o antigo só é baixado por opção e a troca não mexe na luta', async ({ page }) => {
+  const asked: string[] = []; page.on('request', (r) => { if (/dungeon|cenario/.test(r.url())) asked.push(r.url().replace(/.*\//, '')); });
+  const errors = await boot(page);
+  const set = (visual: string) => page.evaluate((v) => { __game.settings.value = { ...__game.settings.value, visual: v }; __game.step(100); }, visual);
+  // Peças do cenário que levam a sombra assada: só existem no jogo de peças novo.
+  const fresh = () => page.evaluate(() => { let n = 0; __game.game.view.scene.traverse((o: any) => { if (o.isMesh && o.geometry.getAttribute('aAO')) n++; }); return n; });
+  const solid = () => page.evaluate(() => { const w = __game.game.world; return JSON.stringify([w.level.walls, w.level.rooms, w.player.hp, w.enemies.length]); });
+  await page.evaluate(async () => { await __game.quick('espadachim'); __game.teleport('P3', 0.3, 0.5, 90); __game.step(100); });
+  const before = await solid(), many = await fresh();
+  expect(many).toBeGreaterThan(5); expect(asked).toEqual(['cenario.glb']);
+  await set('antigo'); await expect.poll(fresh).toBe(0); expect(asked).toContain('dungeon.glb'); expect(await solid()).toBe(before);
+  await set('manhwa'); expect(await fresh()).toBe(many);
+  expect(errors).toEqual([]);
+});
+
+test('o Patamar ganha as peças próprias quando elas chegam e volta ao antigo pela opção', async ({ page }) => {
+  const errors = await boot(page);
+  const set = (visual: string) => page.evaluate((v) => { __game.settings.value = { ...__game.settings.value, visual: v }; __game.step(100); }, visual);
+  const kit = () => page.evaluate(() => { const k = __game.game.view.level.kit; return k.town ? 'patamar' : k.fresh ? 'poco' : 'antigo'; });
+  await page.evaluate(async () => { await __game.quick('espadachim'); __game.step(100); });
+  expect(await kit()).toBe('poco');
+  await page.evaluate(() => { __game.game.travel('patamar:H1'); __game.step(200); });
+  await expect.poll(kit).toBe('patamar');
+  // Bento, Zita, a Roda, a Roca e o elevador continuam ao alcance.
+  const near = await page.evaluate(() => { const w = __game.game.world; return w.level.points.filter((p: any) => { const g = w.level.rooms[p.room]; return p.pos.x > g.x0 && p.pos.x < g.x1 && p.pos.z > g.z0 && p.pos.z < g.z1; }).length; });
+  expect(near).toBe(6);
+  await set('antigo'); await expect.poll(kit).toBe('antigo');
+  await set('manhwa'); expect(await kit()).toBe('patamar');
+  expect(errors).toEqual([]);
+});
+
+test('trocar de armadura muda a roupa do boneco e o save guarda', async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  const errors = await boot(page);
+  await page.evaluate(async () => { await __game.quick('espadachim'); __game.step(100); __game.game.world.grant([{ type: 'armor', id: 'arm_guarda' }], false, __game.game.world.player.pos); __game.state.open('character'); });
+  const look = () => page.evaluate(() => { const g = __game.game; return { model: g.view.hero.model, pieces: g.view.hero.pieces, armor: g.save.equipped.armor, def: g.world.stats.def, covered: g.covered }; });
+  const before = await look();
+  expect(before).toMatchObject({ model: 'descartado', pieces: ['faixa', 'bainha1'], armor: 'arm_trapos' });
+  await page.getByRole('tab', { name: 'Equipamento' }).click();
+  await expect(page.locator('.wear canvas')).toBeVisible();
+  await expect.poll(async () => (await look()).covered).toBe(true);
+  await page.getByRole('button', { name: /Couro de Guarda/ }).click();
+  // A roupa chega em segundo plano; até lá o boneco segue com a anterior.
+  await expect.poll(async () => (await look()).model).toBe('guarda');
+  const after = await look();
+  expect(after).toMatchObject({ model: 'guarda', pieces: ['faixa', 'bainha1'], armor: 'arm_guarda' });
+  expect(after.def).toBe(before.def + 4);
+  await page.getByRole('tab', { name: 'Atributos' }).click();
+  await expect.poll(async () => (await look()).covered).toBe(false);
+  expect(errors).toEqual([]);
+});
+
+test('as outras classes começam com a roupa e a arma da classe', async ({ page }) => {
+  const errors = await boot(page);
+  for (const [id, piece, right, left] of [['mago', 'capuz', 'arma_cajado', ''], ['assassino', 'lenco', 'arma_adaga', 'arma_adaga'], ['guardiao', 'ombreira', 'arma_machado', 'arma_escudo'], ['lamina', 'runas', 'arma_vidro', ''], ['ceifador', 'fusos', 'arma_foice', '']] as const) {
+    const seen = await page.evaluate(async (id) => {
+      await __game.quick(id); __game.step(200); __game.step(300, { press: ['light'] });
+      const h = __game.game.view.hero; return { model: h.model, pieces: h.pieces, held: h.held.map((x: { name: string }) => x.name) };
+    }, id);
+    expect(seen.model).toBe('descartado'); expect(seen.pieces).toContain(piece); expect(seen.held).toEqual([right, left].filter(Boolean));
+  }
+  expect(errors).toEqual([]);
 });
 
 test('a versão publicada não tem atalhos de teste', async ({ page }) => {
