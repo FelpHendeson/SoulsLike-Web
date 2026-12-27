@@ -9,7 +9,7 @@ import { Prologue } from './prologue';
 import { confirm, fatal, layers, progress, screen, textBox } from './state';
 import { Create, draft, Title } from './title';
 import { StudioView } from './studio';
-import { Touch } from './touch';
+import { Arrange, Touch } from './touch';
 import { Button, Window } from './widgets';
 import { Draw, Wheel } from './wheel';
 import type { Layer } from './state';
@@ -26,6 +26,7 @@ function View({ l }: { l: Layer }) {
     case 'evolve': return <EvolveScene />;
     case 'forge': return <Forge />;
     case 'lift': return <Lift />;
+    case 'arrange': return <Arrange />;
     case 'dialog': return <Dialog />;
     case 'draw': return <Draw />;
     case 'confirm': return confirm.value && <Confirm c={confirm.value} />;
