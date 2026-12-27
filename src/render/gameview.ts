@@ -15,13 +15,13 @@ import type { World } from '../sim/world';
 import { DODGE_MS } from '../sim/player';
 import { settings } from '../platform/settings';
 import { Character, fillWeapon, makeHero, OWN_LOOK, wornBy } from './character';
-import { isLoaded, loadBoneArms, loadBoneKit, loadLate, looseMask, loadOldKit, loadTownKit, sceneryKit, weapons } from './assets';
+import { isLoaded, loadBoneArms, loadBoneKit, loadLate, looseMask, loadOldBodies, loadOldKit, oldLook, loadTownKit, sceneryKit, weapons } from './assets';
 import { type Folk, isFolk, loadFolk, makeFolk, outdated, CRYPT, PIT, TOWN } from './people';
 import { Shell, TALLY, Wheels, Zones } from './powers';
 import { Effects } from './effects';
 import { inkMaterial, setFinish, sculptedMaterial } from './materials';
 import { LevelView, themeOf } from './levelview';
-import { glow, inked, makeMask, makeWolf, toon } from './procedural';
+import { glow, inked, makeMask, makeWolf, runWolf, toon } from './procedural';
 
 const STATUS_COLOR = { queimadura: '#FF7A2F', corte: '#D66BFF', gelo: '#9FE0FF', veneno: '#A8FF5A' } as const;
 /** Cor do anel de cada poder que não segue a cor da classe. */
@@ -113,8 +113,9 @@ export class GameView {
   /** Troca de visual nas opções: refaz só quem muda de modelo, sem tocar na partida. */
   setVisual(v: 'manhwa' | 'suave' | 'antigo') {
     setFinish(v === 'suave');
+    if (v === 'antigo' && !oldLook()) { void loadOldBodies().then(() => { if (oldLook()) this.setVisual('antigo'); }); return; }
     if (!this.world) return;
-    if ((v === 'antigo') !== this.agedLevel) this.dressLevel();
+    if (oldLook() !== this.agedLevel) this.dressLevel();
     this.rebuildHero();
     for (const [id, x] of this.enemies) if (x.e.def.boss || isFolk(x.e.def.id)) { this.dropView(id, x); }
     this.fallen?.g.removeFromParent(); this.fallen = null;
@@ -161,7 +162,7 @@ export class GameView {
   }
   /** Monta a zona com as peças do visual escolhido e acerta luz e neblina. */
   private dressLevel() {
-    const world = this.world!, old = settings.value.visual === 'antigo', theme = themeOf(world.level.id, old && !sceneryKit(true).fresh);
+    const world = this.world!, old = oldLook(), theme = themeOf(world.level.id, old && !sceneryKit(true).fresh);
     this.agedLevel = old;
     this.level?.dispose();
     this.scene.fog = new FogExp2(theme.fog, theme.density);
@@ -169,9 +170,9 @@ export class GameView {
     this.hemi.color.set(theme.sky); this.hemi.groundColor.set(theme.ground); this.hemi.intensity = theme.skyPower;
     this.sun.color.set(theme.sun); this.sun.intensity = theme.sunPower;
     this.level = new LevelView(this.scene, world.level, world, old);
-    if (old) void loadOldKit().then((came) => { if (came && this.world === world && settings.value.visual === 'antigo') this.dressLevel(); });
-    else if (world.level.id === 'ossuario') void loadBoneKit().then((came) => { if (came && this.world === world && settings.value.visual !== 'antigo') this.dressLevel(); });
-    else if (world.level.id === 'patamar') void loadTownKit().then((came) => { if (came && this.world === world && settings.value.visual !== 'antigo') this.dressLevel(); });
+    if (old) void loadOldKit().then((came) => { if (came && this.world === world && oldLook()) this.dressLevel(); });
+    else if (world.level.id === 'ossuario') void loadBoneKit().then((came) => { if (came && this.world === world && !oldLook()) this.dressLevel(); });
+    else if (world.level.id === 'patamar') void loadTownKit().then((came) => { if (came && this.world === world && !oldLook()) this.dressLevel(); });
   }
   private agedLevel = false;
   private settle(who: Folk, at: { x: number; y: number; z: number }, yaw: number) {
@@ -182,10 +183,11 @@ export class GameView {
   }
   /** Baixa quem falta. Quem é desta zona vem primeiro; os moradores vêm em seguida, antes de o jogador subir ao Patamar. */
   private bringFolk() {
-    if (settings.value.visual === 'antigo') return;
+    if (oldLook()) return;
     const w = this.world;
     const here = this.npcs.size ? TOWN : w?.level.id === 'ossuario' ? CRYPT : PIT, next = here === PIT ? TOWN : here === TOWN ? CRYPT : [];
-    void Promise.all([loadFolk(here), here === TOWN ? loadBoneArms() : null]).then(() => { if (this.world === w) this.refreshFolk(); return Promise.all([loadFolk(next), here === PIT ? Promise.all([loadTownKit(), loadBoneArms()]) : here === TOWN ? loadBoneKit() : null]); });
+    const fresh = () => { if (this.world === w) this.refreshFolk(); };
+    void Promise.all([...here.map((f) => loadFolk([f]).then(fresh)), here === TOWN ? loadBoneArms().then(fresh) : null]).then(() => { return Promise.all([loadFolk(next), here === PIT ? Promise.all([loadTownKit(), loadBoneArms()]) : here === TOWN ? loadBoneKit() : null]); });
   }
   /** O modelo novo chegou depois da zona montada: troca quem ainda está com o antigo. */
   private refreshFolk() {
@@ -231,7 +233,7 @@ export class GameView {
     const s = e.def.scale;
     if (isFolk(e.def.id)) { c = makeFolk(e.def.id, s); c.detail(this.quality === 0); }
     else if (e.def.id === 'cravo') {
-      if (settings.value.visual === 'antigo') {
+      if (oldLook()) {
         c = new Character('barbarian', s, { cloth: '#4a2d35', skin: '#b9b3a6', hair: '#2b2630' }, /Hat/);
         c.hold('r', 'axe_2handed', 1.2);
         c.materials[0]!.u.tint.value.set('#d6cfd8');
@@ -246,7 +248,7 @@ export class GameView {
       }
     } else {
       dummy = new Group();
-      const straw = settings.value.visual === 'antigo' ? undefined : weapons.get('arma_boneco');
+      const straw = oldLook() ? undefined : weapons.get('arma_boneco');
       if (straw) {
         if (!straw.geo.getAttribute('aGlow')) fillWeapon(straw.geo);
         const mesh = new Mesh(straw.geo, sculptedMaterial(straw.map)), line = new Mesh(straw.geo, inkMaterial);
@@ -601,7 +603,8 @@ export class GameView {
     for (const x of w.wolves) {
       let g = this.wolves.get(x.id);
       if (!g) { g = makeWolf(); this.wolves.set(x.id, g); this.scene.add(g); }
-      g.position.set(lerp(x.prev.x, x.pos.x, alpha), x.pos.y + Math.abs(Math.sin(this.time * 9)) * 0.12, lerp(x.prev.z, x.pos.z, alpha)); g.rotation.y = x.yaw;
+      g.position.set(lerp(x.prev.x, x.pos.x, alpha), x.pos.y, lerp(x.prev.z, x.pos.z, alpha)); g.rotation.y = x.yaw;
+      const pace = Math.min(1, Math.hypot(x.pos.x - x.prev.x, x.pos.z - x.prev.z) * 12); runWolf(g, this.time, pace);
       if (Math.random() < 0.3) this.effects.rise(x.pos, '#6b5aa8', 1, 0.4);
     }
   }

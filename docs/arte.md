@@ -199,6 +199,8 @@ Nenhuma dessas vistas passou de 137 chamadas de desenho. Em 1280×720, a O2 cheg
 
 `art/prologo.py` tem Marga (com o bebê), a criança, Aurel e Othon. Os painéis 5 a 9 de `src/render/panels.ts` usam esses modelos. A criança é modelada em tamanho adulto e reduzida em `people.ts` (`KID`), para os clipes servirem; ela serve a Aurel e ao herói, com outra paleta. Os braços que apontam ou seguram algo são posicionados por `reach`, em dois ossos.
 
+O Lobo de Fumaça é feito em código (`makeWolf` e `runWolf`, em `procedural.ts`), com patas de duas juntas.
+
 Os quatro chegam em segundo plano, enquanto se cria o personagem. `loadPanel` espera o modelo antes de desenhar o quadro.
 
 ![Prólogo, antes e depois](img/prologo-antes-depois.jpg)

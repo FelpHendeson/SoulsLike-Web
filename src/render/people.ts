@@ -1,5 +1,4 @@
-import { settings } from '../platform/settings';
-import { isLoaded, loadBoneArms, loadLate, type Sculpted, weapons } from './assets';
+import { hasOldBodies, isLoaded, loadBoneArms, loadLate, oldLook, type Sculpted, weapons } from './assets';
 import { Character } from './character';
 import type { Load } from './retarget';
 
@@ -25,14 +24,20 @@ const ARM: Partial<Record<Folk, { r: string; glow: string; two?: boolean; load?:
 };
 const ready = (who: Folk) => isLoaded(MODEL[who]) && (!ARM[who] || weapons.has(ARM[who]!.r));
 /** Verdadeiro se quem está em cena ainda usa o modelo antigo e o novo já chegou. */
-export const outdated = (who: Folk, c: Character) => settings.value.visual !== 'antigo' && c.model !== MODEL[who] && ready(who);
+export const outdated = (who: Folk, c: Character) => !oldLook() && c.model !== MODEL[who] && ready(who);
 
-/** O modelo novo, se já chegou; até lá, ou no visual antigo, o da KayKit. */
-export function makeFolk(who: Folk, scale = 1, old = settings.value.visual === 'antigo'): Character {
+/** Quem ainda não chegou aparece como um vulto, no corpo do herói, até o modelo dele chegar. */
+function shade(who: Folk, scale: number): Character {
+  const c = new Character('descartado', who === 'crianca' ? scale * KID : scale);
+  c.shade();
+  return c;
+}
+/** O modelo novo, se já chegou, ou o vulto dele. No visual antigo, o da KayKit. */
+export function makeFolk(who: Folk, scale = 1, old = oldLook()): Character {
   const arm = ARM[who];
   if (!old && ready(who)) {
     if (arm) { const c = new Character(MODEL[who], scale); c.hold('r', arm.r); if (arm.two || arm.load) c.carry(!!arm.two, arm.load); c.setGlow(arm.glow); return c; }
-    if (who === 'colono') { const c = new Character('colono', scale); c.setGlow('#ffb347'); return c; }
+    if (who === 'colono') { const c = new Character('colono', scale); c.setGlow('#ffb347'); c.materials[0]!.u.tint.value.setScalar(1.3); return c; }
     if (who === 'besteiro') { const c = new Character('besteiro', scale); c.hold('r', 'arma_besta'); c.carry(false, 'besta'); c.setGlow('#ff5a3c'); return c; }
     if (who === 'guarda') {
       const c = new Character('esquecido', scale);
@@ -47,6 +52,7 @@ export function makeFolk(who: Folk, scale = 1, old = settings.value.visual === '
     if (who === 'othon') return new Character('othon', scale, { skin: '#e2bfa6', hair: '#eeeaf2' });
     return new Character('tome', 1, { skin: '#a87450', hair: '#2a2430' });
   }
+  if (!old || !hasOldBodies()) return shade(who, scale);
   if (who === 'colono') { const c = new Character('skeleton_minion', scale); c.materials[0]!.u.glow.value.set('#ffb347'); c.materials[0]!.u.tint.value.set('#d9e2cf'); return c; }
   if (who === 'besteiro') { const c = new Character('skeleton_rogue', scale); c.hold('r', 'Skeleton_Crossbow', 1.15); c.materials[0]!.u.glow.value.set('#ff5a3c'); return c; }
   if (arm) {

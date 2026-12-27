@@ -286,7 +286,9 @@ test('a máscara de Cravo cai na fase 2 e o visual troca durante a luta', async 
     const w = __game.game.world, view = __game.game.view, e = w.enemies.find((x: any) => x.def.boss), set = (v: string) => { __game.settings.value = { ...__game.settings.value, visual: v }; __game.step(100); };
     const state = () => { const c = [...view.enemies.values()].find((x: any) => x.e === e).c; return { hero: view.hero.model, boss: c.model, mask: c.masked }; };
     const before = state();
-    set('antigo'); const old = state(); set('manhwa');
+    // Os bonecos antigos só são baixados agora, a pedido.
+    set('antigo'); for (let i = 0; i < 200 && state().hero !== 'rogue'; i++) await new Promise((r) => setTimeout(r, 100));
+    const old = state(); set('manhwa');
     e.hp = e.def.hp * 0.5; e.state = 'chase'; __game.step(600);
     return { before, old, after: state(), phase: e.phase };
   });
@@ -303,13 +305,13 @@ test('o Guarda e os moradores usam o modelo novo e voltam ao antigo pela opção
   const guard = () => page.evaluate(() => { const v = __game.game.view, w = __game.game.world, e = w.enemies.find((x: any) => x.def.id === 'guarda'); return ([...v.enemies.values()] as any[]).find((x) => x.e === e)?.c.model; });
   const town = () => page.evaluate(() => ['npc_bento', 'npc_zita', 'npc_tome'].map((id) => __game.game.view.npcs.get(id)?.c.model));
   await page.evaluate(async () => { await __game.quick('espadachim'); __game.teleport('P5', 0.5, 0.5, 0); __game.step(200); });
-  // Os modelos chegam em segundo plano; até lá aparecem os antigos.
+  // Os modelos chegam em segundo plano; até lá aparecem vultos.
   await expect.poll(guard).toBe('esquecido');
-  await set('antigo'); expect(await guard()).toBe('knight');
+  await set('antigo'); await expect.poll(guard, { timeout: 30_000 }).toBe('knight');
   await set('manhwa'); expect(await guard()).toBe('esquecido');
   await page.evaluate(() => { __game.game.travel('patamar:H1'); __game.step(200); });
   await expect.poll(town, { timeout: 30_000 }).toEqual(['bento', 'zita', 'tome']);
-  await set('antigo'); expect(await town()).toEqual(['barbarian', 'mage', 'rogue']);
+  await set('antigo'); await expect.poll(town, { timeout: 30_000 }).toEqual(['barbarian', 'mage', 'rogue']);
   expect(errors).toEqual([]);
 });
 
@@ -327,7 +329,7 @@ test('os esqueletos do Poço usam o modelo novo, a besta aponta para o alvo e o 
     return (m[8] * Math.sin(y) + m[10] * Math.cos(y)) / Math.hypot(m[8], m[9], m[10]);
   });
   expect(aim).toBeGreaterThan(0.9);
-  await set('antigo'); expect(await pit()).toEqual(['skeleton_minion', 'skeleton_rogue']);
+  await set('antigo'); await expect.poll(pit, { timeout: 30_000 }).toEqual(['skeleton_minion', 'skeleton_rogue']);
   await set('manhwa'); expect(await pit()).toEqual(['colono', 'besteiro']);
   expect(errors).toEqual([]);
 });
@@ -400,4 +402,21 @@ test('a versão publicada não tem atalhos de teste', async ({ page }) => {
   await page.goto('http://localhost:4198/');
   await page.waitForSelector('.slotrow');
   expect(await page.evaluate(() => '__game' in window)).toBe(false);
+});
+
+test.describe('rede', () => {
+  // O pedido que passa pelo service worker escaparia da falha simulada.
+  test.use({ serviceWorkers: 'block' });
+  test('sem rede no primeiro pedido, o modelo tenta de novo, e os bonecos antigos não são baixados', async ({ page }) => {
+    const asked: string[] = []; let fail = 2;
+    await page.route(/assets\/colono\.glb/, (r) => (fail-- > 0 ? r.abort() : r.continue()));
+    page.on('request', (r) => { const m = /assets\/(\w+)\.glb/.exec(r.url()); if (m) asked.push(m[1]!); });
+    await boot(page);
+    await page.evaluate(async () => { await __game.quick('espadachim'); __game.teleport('P3', 0.5, 0.5, 0); __game.step(100); });
+    const colono = () => page.evaluate(() => ([...__game.game.view.enemies.values()] as any[]).find((x) => x.e.def.id === 'colono')?.c.model);
+    expect(await colono()).toBe('descartado');
+    await expect.poll(colono, { timeout: 40_000 }).toBe('colono');
+    expect(asked.filter((n) => n === 'colono')).toHaveLength(3);
+    expect(asked).not.toContain('knight');
+  });
 });

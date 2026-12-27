@@ -11,7 +11,7 @@ import { WEAPONS } from '../data/weapons';
 import { device, glyph, Input } from '../input/input';
 import { type Slot, writeSave } from '../platform/saves';
 import { settings } from '../platform/settings';
-import { loadAssets, loadBoneArms, loadLate } from '../render/assets';
+import { loadAssets, loadBoneArms, loadLate, oldLook } from '../render/assets';
 import { CRYPT, loadFolk, PIT, TOWN } from '../render/people';
 import { wornBy } from '../render/character';
 import { dress } from '../data/wardrobe';
@@ -82,7 +82,7 @@ export class Game {
   // --- Partida ---
   /** Entra na partida com os modelos da zona já na mão, para ninguém aparecer com o visual antigo. Se a rede falhar, entra assim mesmo. */
   async enter(slot: Slot, save: Save) {
-    const at = save.world.checkpoint, zone = at ? ROCAS[at]!.level : 'poco', cast = settings.value.visual === 'antigo' ? [] : zone === 'poco' ? PIT : zone === 'patamar' ? TOWN : CRYPT;
+    const at = save.world.checkpoint, zone = at ? ROCAS[at]!.level : 'poco', cast = oldLook() ? [] : zone === 'poco' ? PIT : zone === 'patamar' ? TOWN : CRYPT;
     progress.value = 1; screen.value = 'loading';
     await Promise.race([Promise.all([loadFolk(cast), cast === TOWN ? loadBoneArms() : null, loadLate(dress(wornBy(save)).model)]), new Promise((r) => setTimeout(r, 8000))]);
     this.start(slot, save);

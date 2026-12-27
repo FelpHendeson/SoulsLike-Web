@@ -1,7 +1,6 @@
 import { AmbientLight, BackSide, BoxGeometry, Color, ConeGeometry, CylinderGeometry, DirectionalLight, FogExp2, Mesh, MeshBasicMaterial, NoToneMapping, PerspectiveCamera, PlaneGeometry, PointLight, Scene, Quaternion, SphereGeometry, TorusGeometry, Vector3, type WebGLRenderer } from 'three';
 import { HAIRS, CLOTHS, SKINS } from '../data/look';
-import { settings } from '../platform/settings';
-import { isLoaded } from './assets';
+import { oldLook, isLoaded } from './assets';
 import { Character, makeHero } from './character';
 import { type Folk, loadFolk, makeFolk } from './people';
 import { glow, inked, makeWheel, toon } from './procedural';
@@ -23,7 +22,7 @@ interface Shot { scene: Scene; cam: PerspectiveCamera; lines?: 'fall' | 'focus';
 type Look = { skin: number; hair: number; cloth: number };
 /** Quem entra em cada quadro, além do herói: a tela espera estes modelos antes de desenhar. */
 const CAST: Record<number, Folk[]> = { 5: ['marga'], 6: ['crianca'], 7: ['aurel'], 8: ['othon'], 9: ['aurel'] };
-export const loadPanel = (art: number) => loadFolk(settings.value.visual === 'antigo' ? [] : CAST[art] ?? []);
+export const loadPanel = (art: number) => loadFolk(oldLook() ? [] : CAST[art] ?? []);
 const still = (c: Character, clip: string, f: number) => { c.pose(clip, f, 'painel', 0); c.update(0.001); return c; };
 
 /** Um ponto do corpo em repouso, levado pelo osso até a pose de agora. */
@@ -53,7 +52,7 @@ function build(i: number, look: Look): Shot {
   const sun = (c: string, k: number, x: number, y: number, z: number) => { const l = new DirectionalLight(c, k); l.position.set(x, y, z); scene.add(l); };
   const box = (w: number, h: number, d: number, c: string, x: number, y: number, z: number) => { const m = inked(new BoxGeometry(w, h, d), toon(c)); m.position.set(x, y, z); scene.add(m); return m; };
   const put = (c: Character, x: number, y: number, z: number, yaw: number) => { c.root.position.set(x, y, z); c.root.rotation.y = yaw; scene.add(c.root); cast.push(c); return c; };
-  const standing = (who: Folk) => (settings.value.visual !== 'antigo' && isLoaded(who as 'marga') ? 'Idle' : 'Blocking');
+  const standing = (who: Folk) => (!oldLook() && isLoaded(who as 'marga') ? 'Idle' : 'Blocking');
   const you = (scale = 1) => { const c = makeHero({ classId: null, armor: 'arm_trapos' }, null, look); c.root.scale.setScalar(scale); return c; };
   let lines: Shot['lines'], tone = '#17131F';
   switch (i) {
@@ -108,7 +107,7 @@ function build(i: number, look: Look): Shot {
       box(3.6, 11, 3, '#fff6e6', 2, 2, 32); for (const x of [-0.6, 4.6]) { box(1.2, 13, 1.2, '#fff6e6', x, 3, 31); const t = inked(new ConeGeometry(1, 3, 6), toon('#d9a441')); t.position.set(x, 11, 31); scene.add(t); }
       const w = makeWheel(1.7, true); w.group.position.set(2, 9.2, 30.4); scene.add(w.group);
       const roof = box(7, 0.4, 4, '#a14e3a', 0, -0.2, 0); roof.rotation.x = 0.16;
-      const fresh = settings.value.visual !== 'antigo' && isLoaded('crianca');
+      const fresh = !oldLook() && isLoaded('crianca');
       const me = fresh ? new Character('crianca', 0.66, { skin: SKINS[look.skin]!, hair: HAIRS[look.hair]!, cloth: CLOTHS[look.cloth]! }) : you(0.62);
       still(put(me, fresh ? -0.42 : -0.75, fresh ? -0.04 : 0.1, 0.2, 0.1), 'Sit_Floor_Idle', 0.2); const pal = still(put(makeFolk('crianca'), fresh ? 0.42 : 0.65, fresh ? -0.04 : 0.1, 0.2, -0.35), 'Sit_Floor_Idle', 0.7);
       if (fresh) pal.bone('head').rotateY(-0.75);

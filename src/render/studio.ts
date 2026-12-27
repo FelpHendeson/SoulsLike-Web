@@ -5,7 +5,7 @@ import { dress, LINEUPS, WARDROBE } from '../data/wardrobe';
 import { FAMILIES, HEAVY, WEAPONS } from '../data/weapons';
 import type { Family } from '../data/types';
 import { clamp } from '../sim/math';
-import { loadLate, sceneryKit } from './assets';
+import { hasOldBodies, loadOldBodies, loadLate, sceneryKit } from './assets';
 import { Character, makeHero } from './character';
 import { CRYPT, type Folk, loadFolk, makeFolk, PIT, TALE, TOWN } from './people';
 import { ENEMIES } from '../data/enemies';
@@ -85,13 +85,14 @@ export class Studio {
   /** A arma e a cor com que a classe começa. */
   private kit(wear: number) { const { worn } = WARDROBE[wear]!, def = CLASSES[worn.classId ?? 'espadachim']; return { family: WEAPONS[def.weapon]!.family, color: dress(worn).glow ?? def.color }; }
   private boss(old: boolean, masked: boolean) {
-    if (old) { const c = new Character('barbarian', 1.45, { cloth: '#4a2d35', skin: '#b9b3a6', hair: '#2b2630' }, /Hat/); c.hold('r', 'axe_2handed', 1.2); return c; }
+    if (old && hasOldBodies()) { const c = new Character('barbarian', 1.45, { cloth: '#4a2d35', skin: '#b9b3a6', hair: '#2b2630' }, /Hat/); c.hold('r', 'axe_2handed', 1.2); return c; }
     const c = new Character('cravo', 1.45, { skin: '#c99a7c', hair: '#2f2b38' });
     c.hold('r', 'arma_cravo'); c.detail(this.setup.light, masked);
     return c;
   }
   private build() {
     if (this.setup.take !== 'andar' && this.setup.take !== 'correr') for (const a of this.actors) if (a.c.life) a.c.life.drift = 0;
+    if (this.setup.compare && !hasOldBodies()) void loadOldBodies().then(() => { if (hasOldBodies()) this.built = ''; });
     const s = this.setup, key = JSON.stringify([s.cast, s.wear, s.compare, s.look]);
     setFinish(s.soft);
     if (key !== this.built) {

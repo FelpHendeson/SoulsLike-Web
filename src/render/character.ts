@@ -1,7 +1,7 @@
 import { AnimationAction, AnimationMixer, Color, Group, LoopOnce, LoopRepeat, Mesh, type Object3D, Quaternion, Vector3 } from 'three';
 import { bareHead, dress, type Worn } from '../data/wardrobe';
 import { CLOTHS, HAIRS, SKINS } from '../data/look';
-import { clipFor, isLoaded, isSculpted, SWORD_GUARD, makeRig, type Model, type Palette, type Rig, weapons } from './assets';
+import { hasOldBodies, oldLook, clipFor, isLoaded, isSculpted, SWORD_GUARD, makeRig, type Model, type Palette, type Rig, weapons } from './assets';
 import { characterMaterial, type CharacterMaterial, inkMaterial, outlineMaterial, sculptedMaterial } from './materials';
 import type { Save } from '../sim/save';
 import { Life } from './life';
@@ -79,6 +79,8 @@ export class Character {
     // O quadril sobe pelo tanto que as pernas cresceram.
     this.rig.root.children[0]!.position.y = 0.2;
   }
+  /** Vulto: o corpo quase preto, só com o recorte de luz. */
+  shade() { this.rig.mat.u.tint.value.set('#0d0a14'); }
   /** Malha leve para a qualidade baixa, e a máscara de quem tem. */
   detail(light: boolean, masked = this.masked) { if (light === this.light && masked === this.masked) return; this.light = light; this.masked = masked; this.reshape(); }
   private reshape() { this.rig.shape?.(this.light, this.model === 'cravo' ? [this.masked ? 'mascara' : 'franja'] : [...this.pieces, this.fist ? 'punho' : 'mao', ...(this.pieces.includes('fusos') ? [this.fist ? 'luvapunho' : 'luvamao'] : [])]); }
@@ -224,8 +226,8 @@ const ART_HANDS: Record<string, { r: string; l?: string; load?: Load }> = {
 };
 /** Armas com desenho próprio, que chega em segundo plano. Até lá, vale a da família. */
 export const OWN_LOOK: Record<string, string> = { caj_rosario: 'arma_rosario', foi_osso: 'arma_costela' };
-export function makeHero(worn: Worn, family: string | null, look: { skin: number; hair: number; cloth: number }, old = settings.value.visual === 'antigo'): Character {
-  const { classId } = worn, b = BODY[classId ?? 'none']!, look3d = old ? null : [worn, { ...worn, stage: Math.min(2, worn.stage ?? 1) }, { ...worn, stage: 1 }, { ...worn, armor: 'arm_trapos', stage: 1 }].map(dress).find((d) => isLoaded(d.model))!, model = look3d?.model ?? b.model;
+export function makeHero(worn: Worn, family: string | null, look: { skin: number; hair: number; cloth: number }, aged = oldLook()): Character {
+  const old = aged && hasOldBodies(), { classId } = worn, b = BODY[classId ?? 'none']!, look3d = old ? null : [worn, { ...worn, stage: Math.min(2, worn.stage ?? 1) }, { ...worn, stage: 1 }, { ...worn, armor: 'arm_trapos', stage: 1 }].map(dress).find((d) => isLoaded(d.model))!, model = look3d?.model ?? b.model;
   const c = new Character(model, 1, { skin: SKINS[look.skin]!, hair: HAIRS[look.hair]!, cloth: CLOTHS[look.cloth]! }, b.hide, true, settings.value.coverFace ? look3d?.pieces : bareHead(look3d?.pieces ?? []));
   const base = isSculpted(model) && family ? ART_HANDS[family] : undefined, own = OWN_LOOK[worn.weapon ?? ''], art = base && own && weapons.has(own) ? { ...base, r: own } : base;
   if (art) { c.hold('r', art.r); c.hold('l', (art.l && look3d?.shield) ?? art.l ?? null); }
