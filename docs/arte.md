@@ -203,6 +203,8 @@ Os quatro chegam em segundo plano, enquanto se cria o personagem. `loadPanel` es
 
 ![Prólogo, antes e depois](img/prologo-antes-depois.jpg)
 
+![Boneco de treino, antes e depois](img/boneco-antes-depois.jpg)
+
 O Badalo (`arma_badalo`) está em `armas`, e o boneco de treino do Patamar (`arma_boneco`), em `armas2`.
 
 ## Postura
