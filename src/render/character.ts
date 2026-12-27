@@ -133,6 +133,8 @@ export class Character {
     const move = manner?.[name] ?? moveFor(name);
     if (!move) throw new Error(`Movimento ausente: ${name}`);
     if (PACED.test(move)) return { move, arms: this.guarding ? { move: GUARD[kind], l: 1, r: 1 } : /torto|arrasta/.test(move) && !this.held.length ? null : CARRY[kind] };
+    // Mirando, a besta sobe ao ombro; à toa, descansa atravessada no corpo.
+    if (move === 'mira') return { move, arms: CARRY.besta };
     if (move !== 'repouso') return { move, arms: null };
     if (kind === 'besta') return { move: 'mira', arms: null };
     if (name === '2H_Melee_Idle' || kind === 'duas') return { move, arms: CARRY.duas };
