@@ -228,7 +228,7 @@ export class Game {
       case 'postureBreak': rumble(0.7, 200); break;
       case 'message': toast(e.text, { ms: 2200 }); break;
       case 'loot': e.gives.forEach((g) => announce(g)); break;
-      case 'hint': { const h = HINTS[e.room]; if (h) showHint(h.replace(/\{(\w+)\}/g, (_, a: string) => glyph(a)), 12000); if (ROOM_LINES[e.room]) say(ROOM_LINES[e.room]!); break; }
+      case 'hint': { const h = HINTS[e.room]; if (h) showHint(h.replace(/\{(\w+)\}/g, (_, a: string) => glyph(a)), 12000); if (ROOM_LINES[e.room] && !s.world.flags[`said_${e.room}`]) { s.world.flags[`said_${e.room}`] = true; say(ROOM_LINES[e.room]!); } break; }
       case 'threads': if (!s.world.flags.said_fios) { s.world.flags.said_fios = true; toast('Você ganhou Fios', { text: 'Gaste em uma Roca para subir de nível. Se morrer, eles ficam no lugar da queda.', color: '#F7E3A1', ms: 7000 }); } break;
       case 'secondChance': showBanner({ title: 'Segunda Chance', tone: 'zona' }, 1600); break;
       case 'rest': { const lines = this.restTalk(s); setTimeout(() => { if (this.world !== w) return; if (lines) talk(lines, () => open('roca')); else open('roca'); }, e.first ? 900 : 350); if (e.first) toast('Roca acesa', { text: 'Se morrer, você volta para cá.', color: '#F7E3A1' }); break; }
@@ -292,7 +292,7 @@ export class Game {
 }
 function announce(g: Grant) {
   if (g.type === 'ticket') toast(g.n > 1 ? `${g.n} Fichas do Destino` : 'Ficha do Destino', { text: 'Vale um giro na Roda da Nona Zita, no Patamar. Cada giro dá um Dom.', color: '#FFC24A' });
-  else if (g.type === 'weapon') toast(WEAPONS[g.id]!.name, { text: `Arma nova. ${WEAPONS[g.id]!.text}`, color: '#58B7FF' });
+  else if (g.type === 'weapon') toast(WEAPONS[g.id]!.name, { text: `${WEAPONS[g.id]!.text} Para usar, abra Personagem e depois Equipamento.`, color: '#58B7FF' });
   else if (g.type === 'armor') toast(ARMORS[g.id]!.name, { text: `Defesa ${ARMORS[g.id]!.defense}. Para vestir, abra Personagem e depois Equipamento.`, color: '#E0A15A' });
   else if (g.type === 'ring') toast(RINGS[g.id]!.name, { text: `${RINGS[g.id]!.text} Para usar, abra Personagem e depois Equipamento.`, color: RINGS[g.id]!.color });
   else if (g.type === 'consumable') toast(`${CONSUMABLES[g.id]!.name} ×${g.n}`, { text: CONSUMABLES[g.id]!.text });

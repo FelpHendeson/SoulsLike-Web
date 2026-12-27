@@ -1,14 +1,16 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { chat, type Choice, HINTS, type Line, LINES, MEMORY_TALKS, ROOM_LINES } from '../../src/data/dialogues';
 import { GUIDE } from '../../src/data/guide';
 import { MEMORIES } from '../../src/data/items';
 import { PANELS } from '../../src/data/prologue';
 import { SKILLS } from '../../src/data/skills';
 import { GIFTS } from '../../src/data/wheel';
+import { initPhysics } from '../../src/sim/physics';
 import { newSave } from '../../src/sim/save';
 import { objective, recap } from '../../src/sim/story';
 import { advance, answer, dialog, talk } from '../../src/ui/state';
-import { levels } from './helpers';
+import { World } from '../../src/sim/world';
+import { levels, run, saveWith } from './helpers';
 
 const flat = (l: Line[]): Line[] => l.flatMap((x) => [x, ...(x.choices ?? []).flatMap((c: Choice) => flat(c.then ?? []))]);
 const chats = (['zita', 'bento', 'tome'] as const).flatMap((n) => [true, false].flatMap((v) => chat(n, { catraca: v, zita: v })));
@@ -57,5 +59,16 @@ describe('objetivo', () => {
     step(() => { w.level = 'ossuario'; w.lit.push('ossuario:O1'); }); step(() => { w.bossesDown.push('catraca'); }); step(() => { w.flags.bento_contrapeso = true; });
     expect(new Set(seen).size).toBe(seen.length);
     expect(recap(s).length).toBeGreaterThan(6);
+  });
+});
+
+beforeAll(initPhysics);
+describe('dicas', () => {
+  it('a dica da sala em que se morreu aparece de novo na volta', () => {
+    const s = saveWith(), hints = (w: World) => run(w, 200).filter((e) => e.t === 'hint').length;
+    const w = new World(levels.poco, s, 1);
+    expect(hints(w)).toBe(1); expect(hints(w)).toBe(0);
+    w.killPlayer(); expect(hints(w)).toBe(0);
+    expect(hints(new World(levels.poco, s, 1))).toBe(1);
   });
 });

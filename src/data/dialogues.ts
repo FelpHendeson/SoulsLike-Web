@@ -89,7 +89,8 @@ export const LINES: Record<string, Line[]> = {
   // Tomé.
   tome: [
     tome('Olha a freguesia nova! Loja do Tomé, a melhor do Patamar. E a única.'),
-    tome('Só falta mercadoria. Caiu toda no Poço, e eu caí junto. Volta outro dia que eu invento um desconto.'),
+    tome('Só não vendo o que está na estante: é de gente que prometeu voltar para buscar.'),
+    tome('A mercadoria mesmo caiu no Poço, e eu caí junto. Volta outro dia que eu invento um desconto.'),
   ],
   tomeAfter: [tome('Você passou pela Sóror? Então me diz: o meu nome estava naquela conta?'), tome('...Não, não diz. Leva o silêncio de graça.')],
 
@@ -146,11 +147,13 @@ export const HINTS: Record<string, string> = {
   P2: 'Atacar: {light}. Golpe pesado, mais lento e mais forte: {heavy}. Treine no barril.',
   P3: 'Este inimigo está de costas. Chegue por trás e ataque: golpe pelas costas causa muito mais dano.',
   P4: 'A roda de fiar é uma Roca, seu ponto de descanso. Para acender: {interact}.',
-  P5: 'Esquivar: {dodge}. Defender: {guard}. Defender no instante exato do golpe apara e desequilibra o inimigo.',
+  P5: 'Esquivar: {dodge}. Defender: {guard}.',
+  P6: 'Usar técnica: {skill1} ou {skill2}. Gasta a barra de Mana ou de Aura.',
   P7: 'Besteiros atiram de longe. Use os pilares para se proteger. Travar a mira: {lock}.',
+  P8: 'Curar com o Cantil: {flask}. Beber leva um instante, então se afaste do inimigo antes.',
   P9: 'Alguns corpos no chão estão fingindo. Ataque antes que se levantem.',
   P10: 'A grade desta sala abre um atalho de volta à primeira Roca.',
-  P11: 'Losango vermelho no inimigo: esse golpe não dá para defender. Esquive.',
+  P11: 'Defender no instante exato do golpe apara e desequilibra o inimigo. Com losango vermelho não dá para defender: esquive.',
   O2: 'Esqueleto derrubado com golpe leve se levanta. Termine com golpe pesado, técnica ou crítico. Pesado: {heavy}.',
   O3: 'A Acólita fica atrás e fortalece os outros. Derrube ela primeiro.',
   O6: 'Os espinhos sobem em ritmo fixo e ferem qualquer um. Dá para atrair inimigos até eles.',

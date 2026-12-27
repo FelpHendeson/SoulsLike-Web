@@ -41,7 +41,7 @@ export function Pause() {
           <Button onClick={() => open('options')}>Opções</Button>
           {canFullscreen() && <Button onClick={toggleFullscreen}>Tela cheia</Button>}
           <Button onClick={() => { textBox.value = { title: 'Copiar o save', value: JSON.stringify(s) }; open('text'); }}>Copiar o save</Button>
-          <Button kind="quiet" onClick={() => ask('Voltar ao título? Seu progresso está salvo. Você recomeça na última Roca em que descansou.', 'Voltar ao título', () => game.quit())}>Sair para o título</Button>
+          <Button kind="quiet" onClick={() => ask(`Voltar ao título? Seu progresso está salvo. ${s.world.lit.length ? 'Você recomeça na última Roca em que descansou.' : 'Você ainda não acendeu uma Roca, então recomeça no início do Poço.'}`, 'Voltar ao título', () => game.quit())}>Sair para o título</Button>
         </div>
         <ControlsHelp />
       </Window>

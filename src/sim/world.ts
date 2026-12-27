@@ -628,6 +628,7 @@ export class World {
     w.bloodstain = lost > 0 ? { level: this.level.id, pos: [p.safe.x, p.safe.y, p.safe.z], threads: lost } : null;
     this.save.hero.threads = kept;
     this.save.stats.deaths++;
+    if (this.room) w.flags[`hint_${this.room.id}`] = false; // a dica volta na próxima visita
     if (boss) w.flags[`deaths_${boss}`] = Number(w.flags[`deaths_${boss}`] ?? 0) + 1;
     this.emit({ t: 'playerDead', boss });
     this.emit({ t: 'save', reason: 'morte' });
@@ -688,7 +689,7 @@ export class World {
     const r = roomAt(this.level, p.pos.x, p.pos.z, p.pos.y);
     if (!r) return;
     if (r !== this.room) this.room = r;
-    if (!this.save.world.flags[`hint_${r.id}`] && this.level.id !== 'patamar') { this.save.world.flags[`hint_${r.id}`] = true; this.emit({ t: 'hint', room: r.id }); }
+    if (p.hp > 0 && !this.save.world.flags[`hint_${r.id}`] && this.level.id !== 'patamar') { this.save.world.flags[`hint_${r.id}`] = true; this.emit({ t: 'hint', room: r.id }); }
     const bossRoom = this.level.boss === r.id && this.enemies.find((e) => e.def.boss && e.hp > 0);
     if (!bossRoom) { if (p.grounded && p.hp > 0) p.safe = { ...p.pos }; return; }
     if (this.bossActive) return;
