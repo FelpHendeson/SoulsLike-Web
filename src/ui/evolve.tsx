@@ -10,7 +10,7 @@ import { WEAPONS } from '../data/weapons';
 import { dress, type Worn } from '../data/wardrobe';
 import { game } from '../game/game';
 import { canRedo, evolve, nextStep, redo } from '../sim/evolve';
-import { FORGE_MAX, forge, forgeStep, scrapOf } from '../sim/forge';
+import { FORGE_MAX, forge, forgeStep, moveCost, movePlus, scrapOf } from '../sim/forge';
 import { computeStats, stageOf } from '../sim/rules';
 import { arrived, isLoaded, loadLate } from '../render/assets';
 import { makeHero, wornBy } from '../render/character';
@@ -110,6 +110,9 @@ export function Forge() {
   void rev.value;
   const s = game.save!, attack = (id: string, plus: number) => computeStats({ ...s, equipped: { ...s.equipped, weapon: id }, items: { ...s.items, weapons: s.items.weapons.map((w) => (w.id === id ? { ...w, plus } : w)) } }).attack;
   const hit = (id: string) => { if (!forge(s, id)) { audio.click('no'); return; } audio.snap(); game.input.rumble(0.7, 140); game.changed(id === s.equipped.weapon); toast(`${WEAPONS[id]!.name} +${s.items.weapons.find((w) => w.id === id)!.plus}`, { text: 'Bento aprova com a sobrancelha.', color: '#E0A15A' }); };
+  // A melhoria que dá para passar adiante é a da arma em uso.
+  const donor = s.items.weapons.find((w) => w.id === s.equipped.weapon && w.plus > 0);
+  const move = (from: string, to: string) => ask(`Passar a melhoria de ${WEAPONS[from]!.name} para ${WEAPONS[to]!.name}? As duas armas trocam de nível.`, 'Passar', () => { if (!movePlus(s, from, to)) { audio.click('no'); return; } audio.snap(); s.equipped.weapon = to; game.changed(true); toast(`${WEAPONS[to]!.name} +${s.items.weapons.find((w) => w.id === to)!.plus}`, { text: 'Já está na sua mão.', color: '#E0A15A' }); });
   return (
     <div class="layer" data-layer data-screen="forge">
       <Window wide title="Bigorna do Bento" onClose={() => close('forge')} aside={<span class="count">{num(s.hero.threads)} Fios, {scrapOf(s)} Limalha{scrapOf(s) === 1 ? '' : 's'}</span>}>
@@ -119,6 +122,7 @@ export function Forge() {
           return (
             <div class="item forge" key={w.id}>
               <b>{d.name}{w.plus ? ` +${w.plus}` : ''}</b><i>Ataque {num(now)}{step && <span class="up"> {num(attack(w.id, step.to))}</span>}{s.equipped.weapon === w.id ? ' · em uso' : ''}</i>
+              {donor && s.equipped.weapon !== w.id && moveCost(s, donor.id, w.id) !== null && <Button kind="quiet" disabled={s.hero.threads < moveCost(s, donor.id, w.id)!} onClick={() => move(donor.id, w.id)}>{`Receber o +${donor.plus} de ${WEAPONS[donor.id]!.name}: ${num(moveCost(s, donor.id, w.id)!)} Fios`}</Button>}
               {step ? <Button first={i === 0} kind={step.ready ? 'main' : undefined} disabled={!step.ready} onClick={() => hit(w.id)}>{step.ready ? `Forjar +${step.to}: ${num(step.threads)} Fios e ${step.scrap} Limalhas` : !step.hasScrap ? `Faltam Limalhas (${scrapOf(s)} de ${step.scrap})` : `Faltam Fios (${num(step.threads)})`}</Button> : <em>No limite</em>}
             </div>
           );

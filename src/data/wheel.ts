@@ -31,7 +31,7 @@ const list: GiftDef[] = [
   { id: 'segunda_chance', name: 'Segunda Chance', rank: 'S', type: 'passivo', text: 'Uma vez por descanso, um golpe fatal deixa você com 1 de vida.', value: 1500 },
   { id: 'copista', name: 'Copista', rank: 'S', type: 'ativo', text: 'Repete o último golpe usado por um inimigo.', value: 2.5, skill: 'dom_copista' },
   { id: 'gravidade', name: 'Queda Livre', rank: 'S', type: 'ativo', text: 'Ergue os inimigos e os derruba.', value: 3, skill: 'dom_gravidade' },
-  { id: 'sem_registro', name: 'Sem Registro', rank: 'SSS', type: 'passivo', text: 'Metade dos Fios fica com você ao morrer. Cada chefe vencido dá 3% de dano.', value: 0.03 },
+  { id: 'sem_registro', name: 'Sem Registro', rank: 'SSS', type: 'passivo', text: 'Metade dos Fios fica com você ao morrer. 6% mais dano, e outros 3% por chefe vencido, até 15%.', value: 0.03 },
   { id: 'devolucao', name: 'Devolução', rank: 'SSS', type: 'ativo', text: 'Anula todo dano por um instante e devolve o dobro.', value: 8, skill: 'dom_devolucao' },
 ];
 export const GIFTS: Record<string, GiftDef> = Object.fromEntries(list.map((g) => [g.id, g]));

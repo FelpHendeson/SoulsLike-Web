@@ -29,6 +29,9 @@ export const sceneryKit = (old: boolean, level = ''): Kit => (old ? oldKit : lev
 function readKit(g: GLTF, fresh: boolean): Kit {
   const pieces = new Map<string, BufferGeometry>();
   for (const node of g.scene.children) pieces.set(node.name, bake(node));
+  // O entulho vem deslocado do pivô; sem centrar, a pedra aparece longe de onde bloqueia.
+  const rubble = pieces.get('rubble_half');
+  if (rubble) { rubble.computeBoundingBox(); const b = rubble.boundingBox!; rubble.translate(-(b.min.x + b.max.x) / 2, 0, -(b.min.z + b.max.z) / 2); }
   const map = crisp(firstMap(g.scene));
   if (fresh) map.anisotropy = 4;
   return { pieces, map, fresh };

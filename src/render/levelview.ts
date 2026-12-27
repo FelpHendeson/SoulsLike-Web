@@ -206,7 +206,7 @@ export class LevelView {
       if (this.level.id === 'poco') for (const s of [-1, 1]) for (const k of [-1, 1]) { add([arena.id], 'banner', cx + s * 5, arena.y + 7.5, k < 0 ? arena.z0 + 0.5 : arena.z1 - 0.5, k < 0 ? 0 : Math.PI); add([arena.id], 'banner', s < 0 ? arena.x0 + 0.5 : arena.x1 - 0.5, arena.y + 7.5, cz + k * 4, (-s * Math.PI) / 2); }
     }
     if (this.level.id === 'ossuario') return;
-    for (const [id, fx, fz] of [['P1', 0.2, 0.28], ['P1', 0.42, 0.75], ['P5', 0.25, 0.3], ['P7', 0.7, 0.4], ['P10', 0.6, 0.4], ['P13', 0.35, 0.4]] as const) { const r = this.level.rooms[id]; if (r) add([id], 'chains', r.x0 + (r.x1 - r.x0) * fx, r.y + 7.4, r.z0 + (r.z1 - r.z0) * fz, fx * 7); }
+    for (const [id, fx, fz] of [['P1', 0.2, 0.28], ['P1', 0.42, 0.75], ['P5', 0.25, 0.3], ['P5', 0.08, 0.4], ['P5', 0.08, 0.59], ['P5', 0.08, 0.78], ['P7', 0.7, 0.4], ['P10', 0.6, 0.4], ['P13', 0.35, 0.4]] as const) { const r = this.level.rooms[id]; if (r) add([id], 'chains', r.x0 + (r.x1 - r.x0) * fx, r.y + 7.4, r.z0 + (r.z1 - r.z0) * fz, fx * 7); }
   }
   /** Paredes do Patamar com móvel embutido, viradas para a sala. */
   private built = new Map<Level['walls'][number], { piece: string; yaw: number }>();
@@ -313,7 +313,10 @@ export class LevelView {
       } else if (d.type === 'segredo') {
         const g = this.kit.pieces.get('wall_cracked')!.clone().applyMatrix4(new Matrix4().makeRotationY(yaw).setPosition(d.x, d.y, d.z));
         this.bakeLight(g, theme, rooms);
-        const m = new Mesh(g, mat);
+        const m = new Group(), r = this.level.rooms[d.a]!, cold = glow('#5f9bd6', 2.2, 0.4);
+        // Luz fria escapando pelo pé da parede, do lado de quem ainda não sabe.
+        cold.position.set(d.x + (d.axis === 'x' ? Math.sign((r.x0 + r.x1) / 2 - d.x) * 0.7 : 0), d.y + 0.35, d.z + (d.axis === 'z' ? Math.sign((r.z0 + r.z1) / 2 - d.z) * 0.7 : 0));
+        m.add(new Mesh(g, mat), cold);
         this.group.add(m); this.gates.set(d.id, { obj: m, rooms, open: 0 });
       } else if (d.type === 'chefe') {
         const fm = fogWallMaterial(), m = new Mesh(new PlaneGeometry(4, 4.2), fm);

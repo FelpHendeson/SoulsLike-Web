@@ -5,7 +5,7 @@ import { SKILLS } from '../../src/data/skills';
 import type { ClassId } from '../../src/data/types';
 import { dress } from '../../src/data/wardrobe';
 import { evolve, nextStep, placeSkill, redo } from '../../src/sim/evolve';
-import { forge, forgeStep } from '../../src/sim/forge';
+import { forge, forgeStep, movePlus } from '../../src/sim/forge';
 import { initPhysics } from '../../src/sim/physics';
 import { availableSkills } from '../../src/sim/rules';
 import { parseSave } from '../../src/sim/save';
@@ -31,7 +31,7 @@ describe('evoluir', () => {
   it('pede nível e Fuso, escolhe o caminho no II e o mantém no III', () => {
     const s = saveWith('mago');
     expect(evolve(s, 'piromante')).toBe(false);
-    s.hero.level = 15; expect(nextStep(s)).toMatchObject({ stage: 2, ready: false, hasLevel: true });
+    s.hero.level = 13; expect(nextStep(s)).toMatchObject({ stage: 2, ready: false, hasLevel: true });
     s.items.keys.push('fuso_rachado');
     expect(evolve(s, 'inventado')).toBe(false);
     expect(evolve(s, 'criomante')).toBe(true);
@@ -169,5 +169,28 @@ const s = saveWith('espadachim'), id = s.equipped.weapon;
     expect(costs).toEqual([80, 211, 372]);
     expect(forgeStep(s, id)).toBeNull(); expect(forge(s, id)).toBe(false);
     expect([s.hero.threads, s.items.consumables.limalha_fosca, s.items.weapons.find((w) => w.id === id)!.plus]).toEqual([337, 1, 3]);
+  });
+});
+
+describe('Bento e o descanso', () => {
+  it('a melhoria passa para outra arma por Fios, sem gastar Limalha', () => {
+    const s = saveWith('espadachim');
+    s.items.weapons[0]!.plus = 2; s.items.weapons.push({ id: 'edo_sino', plus: 0 });
+    s.hero.threads = 399; expect(movePlus(s, 'esp_recruta', 'edo_sino')).toBe(false);
+    s.hero.threads = 400; expect(movePlus(s, 'esp_recruta', 'edo_sino')).toBe(true);
+    expect(s.items.weapons.map((w) => w.plus)).toEqual([0, 2]); expect(s.hero.threads).toBe(0);
+    s.hero.threads = 999; expect(movePlus(s, 'esp_recruta', 'edo_sino')).toBe(false);
+  });
+  it('descansar repõe as facas até 5, só para quem já achou alguma', () => {
+    const s = saveWith(), w = arena(s);
+    w.rest('poco:P4'); expect(s.items.consumables.faca).toBeUndefined();
+    s.items.consumables.faca = 0; w.rest('poco:P4'); expect(s.items.consumables.faca).toBe(5);
+    s.items.consumables.faca = 9; w.rest('poco:P4'); expect(s.items.consumables.faca).toBe(9);
+  });
+  it('as Agulhas de Nona acumulam Corte de Fio em qualquer classe', () => {
+    const { w, e } = at('assassino', 1, '');
+    w.save.items.weapons.push({ id: 'ada_agulhas', plus: 0 }); w.save.equipped.weapon = 'ada_agulhas'; w.applyLoadout();
+    w.strikeEnemy(e, atk, {});
+    expect(e.status.corte?.value).toBe(6);
   });
 });

@@ -76,7 +76,7 @@ const list: EnemyDef[] = [
     ],
   },
   {
-    id: 'porta-osso', name: 'Porta-Osso', title: 'carrega o que sobrou do arquivo', elite: true, hp: 900, def: 25, posture: 110, light: 170, heavy: 260, speed: 2.5, threads: 600,
+    id: 'porta-osso', name: 'Porta-Osso', title: 'carrega o que sobrou do arquivo', elite: true, hp: 1800, def: 25, posture: 110, light: 170, heavy: 260, speed: 2.5, threads: 600,
     radius: 0.65, scale: 1.3, idle: '2H_Melee_Idle', walk: 'Walking_A', death: 'Death_B',
     moves: [
       { id: 'marretada', name: 'Marretada', min: 0, max: 2.6, weight: 3, steps: [melee('marretada', 750, 150, 950, 2.8, 110, { clip: '2H_Melee_Attack_Chop', lunge: 0.6 })] },

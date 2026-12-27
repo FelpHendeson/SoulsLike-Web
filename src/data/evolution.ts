@@ -1,7 +1,7 @@
 import type { ClassId, PathDef } from './types';
 
 /** O que cada degrau pede. Os Fusos não se gastam e servem para todas as classes. */
-export const STEPS: Record<2 | 3, { level: number; key: string }> = { 2: { level: 15, key: 'fuso_rachado' }, 3: { level: 25, key: 'fuso_incandescente' } };
+export const STEPS: Record<2 | 3, { level: number; key: string }> = { 2: { level: 13, key: 'fuso_rachado' }, 3: { level: 25, key: 'fuso_incandescente' } };
 /** Refazer a escolha do caminho, na Roca do Patamar. */
 export const REDO_COST = 2000;
 

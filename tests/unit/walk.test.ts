@@ -3,7 +3,7 @@ import { doorPath, floorAt } from '../../src/sim/level';
 import { yawTo } from '../../src/sim/math';
 import { initPhysics } from '../../src/sim/physics';
 import { World } from '../../src/sim/world';
-import { intent, levels, run, saveWith } from './helpers';
+import { intent, levels, run, saveWith, teleport } from './helpers';
 
 beforeAll(() => initPhysics());
 
@@ -46,12 +46,33 @@ test('todo item do chão pode ser alcançado', () => {
     expect(blocked, l.id).toEqual([]);
   }
 });
-test('no Ossuário, inimigo não nasce colado na porta de entrada, em outro nem dentro de adereço', () => {
-  const w = new World(levels.ossuario, saveWith(), 1), awake = w.enemies.filter((e) => e.state !== 'asleep');
+test.each(['poco', 'ossuario'] as const)('em %s, inimigo não nasce colado na porta de entrada, em outro nem dentro de adereço', (id) => {
+  const w = new World(levels[id], saveWith(), 1), awake = w.enemies.filter((e) => e.state !== 'asleep');
   for (const e of w.enemies) expect(w.props.filter((p) => Math.hypot(p.pos.x - e.pos.x, p.pos.z - e.pos.z) < p.r + e.radius).map((p) => p.id), `${e.def.id} em ${e.spawnRoom.id}`).toEqual([]);
   for (const e of awake) {
     const door = w.level.doors.find((d) => d.b === e.spawnRoom.id && d.type !== 'atalho')!;
     expect(Math.hypot(door.x - e.pos.x, door.z - e.pos.z), `${e.def.id} em ${e.spawnRoom.id}`).toBeGreaterThan(5.4);
   }
   for (const a of w.enemies) for (const b of w.enemies) if (a.id < b.id) expect(Math.hypot(a.pos.x - b.pos.x, a.pos.z - b.pos.z), `${a.def.id} e ${b.def.id} em ${a.spawnRoom.id}`).toBeGreaterThan(2.9);
+});
+/** Quem percebe um jogador parado neste ponto, sem ninguém em luta. */
+function noticed(zone: 'poco' | 'ossuario', room: string, fx: number, fz: number) {
+  const w = new World(levels[zone], saveWith(), 1);
+  teleport(w, room, fx, fz);
+  const r = w.level.rooms[room]!; w.player.pos.y = floorAt(r, w.player.pos.x, w.player.pos.z) + 0.02;
+  run(w, 400);
+  return w.enemies.filter((e) => e.aware).map((e) => e.spawnRoom.id);
+}
+test('a luta de uma sala não começa na sala anterior', () => {
+  // Pontos onde a revisão de 27/12/2026 viu o grupo da sala seguinte acordar.
+  expect(noticed('poco', 'P7', 0.19, 0.66)).not.toContain('P8');
+  expect(noticed('ossuario', 'O6', 0.61, 0.6)).not.toContain('O7');
+  expect(noticed('ossuario', 'O5', 0.25, 0.73)).not.toContain('O6');
+  expect(noticed('ossuario', 'O1', 0.86, 0.5)).toEqual([]);
+  expect(noticed('poco', 'P3', 0.91, 0.5).filter((r) => r === 'P5').length).toBeLessThan(2);
+});
+test('o refúgio muda depois de cada chefe', () => {
+  const count = (down: string[]) => { const s = saveWith(); s.world.bossesDown = down; return new World(levels.patamar, s, 1).props.length; };
+  expect(count(['cravo'])).toBeGreaterThan(count([]));
+  expect(count(['cravo', 'catraca'])).toBeGreaterThan(count(['cravo']));
 });

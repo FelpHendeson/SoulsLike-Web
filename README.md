@@ -51,6 +51,12 @@ npm run e2e        # navegador: história, morte, chefe, gamepad e toque
 | `scripts` | Geração dos modelos compactados e dos ícones. |
 | `art` | Escultura e pintura dos personagens e do cenário, em Python com Blender. |
 
+## Agentes e skills de revisão
+
+`.claude/agents` tem oito especialistas para o Claude Code, cada um com uma personalidade: game designer, level designer, world designer, roteirista, coreógrafo, designer de HUD, diretor de arte e jogador de primeira viagem. O ofício de cada um fica em `.claude/skills`. `/revisar-jogo` chama a equipe e junta os laudos.
+
+`node scripts/fotos.mjs <pasta> <poco|ossuario|patamar|lista.json> [celular]` fotografa as salas. Precisa antes de `npx vite build --mode e2e --outDir dist-e2e`.
+
 ## Documentação
 
 | Documento | O que tem |

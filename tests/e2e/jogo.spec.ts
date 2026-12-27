@@ -378,7 +378,7 @@ test('trocar de armadura muda a roupa do boneco e o save guarda', async ({ page 
   await expect.poll(async () => (await look()).model).toBe('guarda');
   const after = await look();
   expect(after).toMatchObject({ model: 'guarda', pieces: ['faixa', 'bainha1'], armor: 'arm_guarda' });
-  expect(after.def).toBe(before.def + 4);
+  expect(after.def).toBe(before.def + 10);
   await page.getByRole('tab', { name: 'Atributos' }).click();
   await expect.poll(async () => (await look()).covered).toBe(false);
   expect(errors).toEqual([]);

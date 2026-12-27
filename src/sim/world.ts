@@ -58,7 +58,7 @@ export class World {
     this.physics = new Physics(level);
     this.stats = computeStats(save);
     refreshSkills(save);
-    this.props = level.props.slice();
+    this.props = level.props.filter((p) => !p.after || save.world.bossesDown.includes(p.after));
     this.traps = level.traps.map((t) => ({ ...t, hit: false }));
     for (const p of this.props) this.propBody.set(p.id, this.physics.prop(p));
     for (const d of level.doors) if (d.type !== 'livre' && d.type !== 'chefe' && !this.isOpen(d)) this.closeDoor(d);
@@ -400,7 +400,8 @@ export class World {
     }
     if (e.hp <= 0) return;
     this.alert(e);
-    if (cls === 'ceifador' && !o.quiet) this.addStatus(e, 'corte', 20);
+    const cut = (cls === 'ceifador' ? 20 : 0) + (WEAPONS[this.save.equipped.weapon]?.bonus?.cut ?? 0);
+    if (cut && !o.quiet) this.addStatus(e, 'corte', cut);
     if (has('venefico') && !o.quiet) this.addStatus(e, 'veneno', 12);
     if (o.spell && !o.quiet && (has('piromante') || has('criomante'))) this.addStatus(e, has('piromante') ? 'queimadura' : 'gelo', 25);
     for (const fx of atk.effects ?? []) {
@@ -677,6 +678,7 @@ export class World {
     p.energy = this.stats.energyKind === 'mana' ? this.stats.maxEn : Math.max(p.energy, this.stats.maxEn / 2);
     p.secondChance = true; p.lock = null; p.buffs = {}; p.cooldowns = {}; p.clones = null; p.mending = null; p.shell = null; p.stored = 0;
     p.act = { type: 'rest', t: 0 };
+    for (const [c, d] of Object.entries(CONSUMABLES)) { const have = this.save.items.consumables; if (d.refill && c in have) have[c] = Math.max(have[c]!, d.refill); }
     this.spawnEnemies();
     this.emit({ t: 'rest', id, first });
     this.emit({ t: 'save', reason: 'descanso' });
@@ -713,9 +715,13 @@ export class World {
       const verb = pt.kind === 'roca' ? (this.save.world.lit.includes(pt.id) ? 'Descansar na Roca' : 'Acender a Roca') : pt.kind === 'npc' ? `Falar com ${pt.label}` : pt.kind === 'wheel' ? 'Girar a Roda' : 'Usar o elevador';
       consider({ type: 'point', point: pt, pos: pt.pos, label: verb }, pt.kind === 'elevator' || pt.kind === 'wheel' ? 3 : 2.3);
     }
-    for (const d of this.level.doors) if ((d.type === 'atalho' || d.type === 'chave') && !this.isOpen(d)) consider({ type: 'door', door: d, pos: { x: d.x, y: d.y, z: d.z }, label: d.type === 'chave' ? 'Abrir o arquivo' : 'Abrir a grade' });
+    for (const d of this.level.doors) if ((d.type === 'atalho' || d.type === 'chave') && !this.isOpen(d)) consider({ type: 'door', door: d, pos: { x: d.x, y: d.y, z: d.z }, label: this.doorLabel(d) });
     const b = this.save.world.bloodstain;
     if (b && b.level === this.level.id) consider({ type: 'meada', pos: v3(...b.pos), label: 'Recolher a Meada' });
+  }
+  private doorLabel(d: Door) {
+    if (d.type === 'chave') return this.save.items.keys.includes(KEY_DOORS[`${this.level.id}:${d.id}`]!) ? 'Abrir o arquivo' : 'Arquivo trancado';
+    return this.room.id === d.a ? 'Abrir a grade' : 'Grade: abre pelo outro lado';
   }
   interact(): number {
     const n = this.nearest, p = this.player;

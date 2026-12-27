@@ -75,6 +75,8 @@ export function CharacterMenu() {
 function Item(p: { on: boolean; name: string; meta?: string; text: string; color?: string; act: () => void; first?: boolean }) {
   return <button type="button" class={`item ${p.on ? 'on' : ''}`} aria-pressed={p.on} data-first={p.first || undefined} style={{ '--c': p.color ?? '#F3EBDD' }} onClick={() => { audio.click('ok'); p.act(); }}><b>{p.name}</b>{p.meta && <i>{p.meta}</i>}<span>{p.text}</span>{p.on && <em>Em uso</em>}</button>;
 }
+/** Equipamento e Dom não trocam no meio da luta. */
+const fighting = () => { const w = game.world!; if (!w.bossActive && !w.inCombat()) return false; audio.click('no'); toast('Agora não', { text: 'Termine a luta para trocar de equipamento ou de Dom.' }); return true; };
 function Equipment() {
   const s = game.save!, cls = CLASSES[s.hero.classId!];
   const attack = (id: string) => computeStats({ ...s, equipped: { ...s.equipped, weapon: id } }).attack;
@@ -83,12 +85,12 @@ function Equipment() {
     <Mannequin make={() => makeHero(wornBy(s), WEAPONS[s.equipped.weapon]?.family ?? null, s.hero.look)} on={`${s.equipped.weapon}|${s.equipped.armor}|${arrived.value}`} />
     <div class="list">
       <h3>Armas</h3>
-      {s.items.weapons.map((w) => { const d = WEAPONS[w.id]!; return <Item key={w.id} on={s.equipped.weapon === w.id} name={d.name + (w.plus ? ` +${w.plus}` : '')} meta={`${FAMILIES[d.family].name} · Ataque ${num(attack(w.id))}${cls.favored.includes(d.family) ? ' · favorita: +10% de dano' : ''}`} text={d.text} act={() => { s.equipped.weapon = w.id; game.changed(true); }} />; })}
+      {s.items.weapons.map((w) => { const d = WEAPONS[w.id]!; return <Item key={w.id} on={s.equipped.weapon === w.id} name={d.name + (w.plus ? ` +${w.plus}` : '')} meta={`${FAMILIES[d.family].name} · Ataque ${num(attack(w.id))}${cls.favored.includes(d.family) ? ' · favorita: +10% de dano' : ''}`} text={d.text} act={() => { if (fighting()) return; s.equipped.weapon = w.id; game.changed(true); }} />; })}
       <h3>Carretéis</h3>
       {s.items.rings.length === 0 && <p class="small">Nenhum ainda.</p>}
-      {s.items.rings.map((id) => { const r = RINGS[id]!, on = s.equipped.rings.includes(id); return <Item key={id} on={on} name={r.name} text={r.text} color={r.color} act={() => { const at = s.equipped.rings.indexOf(id); if (at >= 0) s.equipped.rings[at] = null; else { const free = s.equipped.rings.indexOf(null); s.equipped.rings[free < 0 ? 0 : free] = id; } game.changed(); }} />; })}
+      {s.items.rings.map((id) => { const r = RINGS[id]!, on = s.equipped.rings.includes(id); return <Item key={id} on={on} name={r.name} text={r.text} color={r.color} act={() => { if (fighting()) return; const at = s.equipped.rings.indexOf(id); if (at >= 0) s.equipped.rings[at] = null; else { const free = s.equipped.rings.indexOf(null); s.equipped.rings[free < 0 ? 0 : free] = id; } game.changed(); }} />; })}
       <h3>Roupa</h3>
-      {s.items.armors.map((id) => <Item key={id} on={s.equipped.armor === id} name={ARMORS[id]!.name} meta={`Defesa ${ARMORS[id]!.defense}`} text={ARMORS[id]!.text} act={() => { s.equipped.armor = id; game.changed(true); }} />)}
+      {s.items.armors.map((id) => <Item key={id} on={s.equipped.armor === id} name={ARMORS[id]!.name} meta={`Defesa ${ARMORS[id]!.defense}`} text={ARMORS[id]!.text} act={() => { if (fighting()) return; s.equipped.armor = id; game.changed(true); }} />)}
     </div>
     </div>
   );
@@ -116,7 +118,7 @@ function Skills() {
 function Gifts() {
   const s = game.save!;
   const owned = Object.keys(s.gifts).map((id) => GIFTS[id]!).sort((a, b) => RANKS.indexOf(b.rank) - RANKS.indexOf(a.rank));
-  return <div class="list"><p class="small">Um Dom fica ativo por vez. Você tem {owned.length} de {Object.keys(GIFTS).length}.</p>{owned.map((g) => <Item key={g.id} on={s.hero.gift === g.id} name={g.name + (s.gifts[g.id] ? ` +${s.gifts[g.id]}` : '')} meta={`${RANK_NAMES[g.rank]} · ${g.type}`} color={RANK_COLORS[g.rank]} text={g.text} act={() => { s.hero.gift = g.id; game.changed(); }} />)}</div>;
+  return <div class="list"><p class="small">Um Dom fica ativo por vez. Você tem {owned.length} de {Object.keys(GIFTS).length}.</p>{owned.map((g) => <Item key={g.id} on={s.hero.gift === g.id} name={g.name + (s.gifts[g.id] ? ` +${s.gifts[g.id]}` : '')} meta={`${RANK_NAMES[g.rank]} · ${g.type}`} color={RANK_COLORS[g.rank]} text={g.text} act={() => { if (fighting()) return; s.hero.gift = g.id; game.changed(); }} />)}</div>;
 }
 function Bag() {
   const s = game.save!;

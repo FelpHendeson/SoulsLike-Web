@@ -20,6 +20,7 @@ const list: WeaponDef[] = [
   { id: 'mac_lenha', name: 'Machado de Lenha', family: 'machado', base: 74, text: 'Com escudo, bloqueia todo o dano enquanto houver Fôlego.' },
   { id: 'mac_carcereiro', name: 'Tranca de Cravo', family: 'machado', base: 76, text: 'Bloquear gasta 15% menos Fôlego.', bonus: { blockStamina: 0.85 } },
   { id: 'ada_presas', name: 'Presas Gêmeas', family: 'adagas', base: 38, text: 'Rápidas. Quase não quebram postura.' },
+  { id: 'ada_agulhas', name: 'Agulhas de Nona', family: 'adagas', base: 36, text: 'Cada golpe acumula 6 de Corte de Fio. Em 100, o seguinte arranca 8% da vida do alvo; em chefes, menos.', bonus: { cut: 6 } },
   { id: 'caj_freixo', name: 'Cajado de Freixo', family: 'cajado', base: 46, text: 'Dispara mana a até 14 m.' },
   { id: 'caj_rosario', name: 'Rosário de Fichas', family: 'cajado', base: 45, text: 'O terceiro golpe solta três projéteis com metade do dano cada.', bonus: { beads: 3 } },
   { id: 'foi_tecelao', name: 'Foice de Tecelão', family: 'foice', base: 84, text: 'Corta fio. Corta o resto também.' },

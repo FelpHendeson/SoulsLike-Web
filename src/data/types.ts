@@ -74,7 +74,7 @@ export interface Skill extends Attack {
   text: string;
 }
 
-export interface WeaponDef { id: string; name: string; family: Family; base: number; text: string; bonus?: { chargedPush?: number; blockStamina?: number; /** Projéteis do terceiro golpe. */ beads?: number; critHeal?: number } }
+export interface WeaponDef { id: string; name: string; family: Family; base: number; text: string; bonus?: { chargedPush?: number; blockStamina?: number; /** Projéteis do terceiro golpe. */ beads?: number; critHeal?: number; /** Corte de Fio acumulado por golpe. */ cut?: number } }
 export interface FamilyDef {
   name: string;
   scale: number;

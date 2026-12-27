@@ -40,7 +40,7 @@ export function computeStats(save: Save, attrs: Record<Attr, number> = save.hero
   const armor = ARMORS[save.equipped.armor]!;
   const journey = save.difficulty === 'jornada';
   let dmgBonus = cls?.favored.includes(weapon.family) ? 1.1 : 1;
-  if (has('sem_registro')) dmgBonus *= 1 + Math.min(0.15 * giftScale(save.gifts.sem_registro ?? 0), gv * save.world.bossesDown.length);
+  if (has('sem_registro')) dmgBonus *= 1 + Math.min(0.15 * giftScale(save.gifts.sem_registro ?? 0), gv * (save.world.bossesDown.length + 2));
   return {
     maxHp: Math.round(maxHp),
     maxSt: 100 + 3 * (attrs.folego - 10) + (has('folego_fundo') ? Math.round(gv) : 0),
@@ -52,7 +52,7 @@ export function computeStats(save: Save, attrs: Record<Attr, number> = save.hero
     def: armor.defense + 1.5 * level,
     dmgBonus,
     dmgTaken: (has('casca') ? 1 - gv : 1) * (journey ? 0.7 : 1),
-    threadGain: 1 + (save.equipped.armor === 'arm_trapos' ? 0.05 : 0) + (has('mao_leve') ? gv : 0),
+    threadGain: 1 + (save.equipped.armor === 'arm_trapos' ? 0.1 : 0) + (has('mao_leve') ? gv : 0),
     family: weapon.family, fam,
     flaskMax: save.items.flaskMax + (has('boticario') ? 1 : 0),
     flaskHeal: 0.4 * (has('sede') ? 1 + gv : 1),
@@ -65,7 +65,7 @@ export function computeStats(save: Save, attrs: Record<Attr, number> = save.hero
     parryWindow: journey ? 220 : 160,
     dodgeInvulnEnd: journey ? 400 : 320,
     traits: traitsOf(save),
-    postureMul: save.equipped.rings.includes('car_ferro') ? 1.12 : 1,
+    postureMul: save.equipped.rings.includes('car_ferro') ? 1.25 : 1,
     heavyMul: save.equipped.rings.includes('car_gume') ? 1.1 : 1,
     shotTaken: 1 - (armor.shots ?? 0),
   };
