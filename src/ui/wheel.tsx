@@ -30,7 +30,7 @@ export function Draw() {
   return (
     <div class="layer solid" data-layer inert={picked >= 0}>
       <div class={`draw ${picked >= 0 ? 'picked' : ''}`}>
-        <header><h1>Escolha o que a Roda não quis lhe dar</h1><p>A carta define sua classe e seu primeiro Dom. Os Dons podem ser trocados depois; a classe só muda mais adiante na história.</p></header>
+        <header><h1>Escolha uma carta</h1><p>Cada carta traz uma classe, que é o seu jeito de lutar, e um Dom, que é um poder extra. Os Dons podem ser trocados depois. A classe fica com você nesta história.</p></header>
         <div class="cards" key={save.wheel.rerolled ? 'b' : 'a'}>
           {hand.map((c, i) => {
             const k = CLASSES[c.classId], g = GIFTS[c.gift]!;
@@ -108,13 +108,13 @@ export function Wheel() {
           <circle r="104" fill="none" stroke="#5a4034" stroke-width="9" /><g ref={wheel}>{SECTORS.map((r, i) => <path key={i} d={arc(i)} fill={RANK_COLORS[r]} stroke="#17131F" stroke-width="2.5" />)}<circle r="35" fill="#7b5a44" stroke="#17131F" stroke-width="3" /><path d="M-22 0H22M0-22V22" stroke="#17131F" stroke-width="4" /></g>
           <circle r="11" fill="#F7E3A1" stroke="#17131F" stroke-width="3" /><path d="M-10-117H10L0-88Z" fill="#F3EBDD" stroke="#17131F" stroke-width="3" />
         </svg>
-        <Window title="A Roda quebrada" onClose={() => close('wheel')} aside={<span class="count">{save.tickets} {save.tickets === 1 ? 'Ficha' : 'Fichas'}</span>}>
-          {results.length === 0 && <p class="lead">{busy ? 'A Roda gira…' : save.tickets ? 'Cada Ficha do Destino vale um Dom. Um Dom repetido sobe de nível.' : 'Sem Fichas. Baús escondidos e chefes guardam mais.'}</p>}
-          {results.length > 0 && <ul class="results">{results.map((r, i) => <li key={i} style={{ '--r': RANK_COLORS[r.rank], '--i': i }}><i>{RANK_NAMES[r.rank]}</i><b>{GIFTS[r.gift]!.name}{r.duplicate && r.level > 0 ? ` +${r.level}` : ''}</b><span>{r.threads ? `Já está no máximo: virou ${r.threads} Fios.` : r.duplicate ? 'Repetido: subiu de nível.' : GIFTS[r.gift]!.text}</span></li>)}</ul>}
+        <Window title="Roda da Nona Zita" onClose={() => close('wheel')} aside={<span class="count">{save.tickets} {save.tickets === 1 ? 'Ficha' : 'Fichas'}</span>}>
+          {results.length === 0 && <p class="lead">{busy ? 'A Roda gira…' : save.tickets ? 'Cada Ficha do Destino vale um giro, e cada giro dá um Dom. Se o Dom vier repetido, ele fica mais forte.' : 'Você não tem Fichas do Destino. Elas ficam em baús e com os chefes.'}</p>}
+          {results.length > 0 && <ul class="results">{results.map((r, i) => <li key={i} style={{ '--r': RANK_COLORS[r.rank], '--i': i }}><i>{RANK_NAMES[r.rank]}</i><b>{GIFTS[r.gift]!.name}{r.duplicate && r.level > 0 ? ` +${r.level}` : ''}</b><span>{r.threads ? `Já está no máximo: virou ${r.threads} Fios.` : r.duplicate ? 'Repetido: ficou mais forte.' : GIFTS[r.gift]!.text}</span></li>)}</ul>}
           <div class="row"><Button kind="main" first disabled={busy || save.tickets < 1} onClick={() => spin(1)}>Girar</Button><Button disabled={busy || save.tickets < 3} onClick={() => spin(3)}>Girar 3</Button><Button kind="quiet" onClick={() => setOdds(!odds)}>Chances</Button></div>
-          <p class="small">Épico ou melhor garantido em {PITY.a - save.wheel.sinceA} giros. Lendário ou melhor em {PITY.s - save.wheel.sinceS}.</p>
-          {odds && <p class="small">{RANKS.map((r) => `${RANK_NAMES[r]} ${pct(RANK_ODDS[r])}`).join(' · ')}. As cores da Roda não representam as chances. Quarta repetição do mesmo Dom vira {DUPLICATE_THREADS} Fios. Não há compra com dinheiro.</p>}
-          <p class="small">Equipe seus Dons no menu do personagem.</p>
+          <p class="small">Garantia: um Dom Épico ou melhor em até {PITY.a - save.wheel.sinceA} giros, e um Lendário ou melhor em até {PITY.s - save.wheel.sinceS}.</p>
+          {odds && <p class="small">{RANKS.map((r) => `${RANK_NAMES[r]} ${pct(RANK_ODDS[r])}`).join(' · ')}. O tamanho das cores na Roda não mostra as chances reais. Um Dom que já está no máximo vira {DUPLICATE_THREADS} Fios. Não há compra com dinheiro.</p>}
+          <p class="small">Para usar um Dom, abra Personagem e depois Dons.</p>
         </Window>
       </div>
     </div>

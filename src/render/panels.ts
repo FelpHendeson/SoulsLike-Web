@@ -5,19 +5,6 @@ import { Character, makeHero } from './character';
 import { type Folk, loadFolk, makeFolk } from './people';
 import { glow, inked, makeWheel, toon } from './procedural';
 
-export interface PanelText { kind: 'voz' | 'fala' | 'janela'; who?: string; text: string; top?: boolean }
-export const PANELS: { art: number; text: PanelText[]; sound?: 'snap' | 'fall' | 'cry' }[] = [
-  { art: 1, text: [{ kind: 'voz', text: 'Trinta e dois andares. O chamado dizia: barulho estranho.' }] },
-  { art: 2, sound: 'snap', text: [{ kind: 'voz', text: 'Barulho estranho era pouco.' }] },
-  { art: 3, sound: 'fall', text: [{ kind: 'voz', text: 'Engraçado. Passei a vida garantindo que ninguém caísse.' }] },
-  { art: 4, sound: 'cry', text: [{ kind: 'voz', text: '...Esse choro é meu?' }] },
-  { art: 5, text: [{ kind: 'fala', who: 'Marga', text: 'Achei no barro, veio do barro. Vai ficar comigo.' }] },
-  { art: 6, text: [{ kind: 'fala', who: 'Aurel', text: 'Quando a Roda escolher a gente, vamos subir juntos. Promete?' }] },
-  { art: 7, text: [{ kind: 'janela', text: 'AUREL · CLASSE: SANTO DA ESPADA · RANQUE SSS' }] },
-  { art: 8, text: [{ kind: 'janela', text: 'ERRO. ALMA SEM REGISTRO.', top: true }, { kind: 'fala', who: 'Othon', text: 'Descartado. O próximo.' }] },
-  { art: 9, sound: 'fall', text: [{ kind: 'voz', text: 'Cair de novo. Na segunda vez dói igual.' }] },
-];
-
 interface Shot { scene: Scene; cam: PerspectiveCamera; lines?: 'fall' | 'focus'; tone: string; dispose: () => void }
 type Look = { skin: number; hair: number; cloth: number };
 /** Quem entra em cada quadro, além do herói: a tela espera estes modelos antes de desenhar. */

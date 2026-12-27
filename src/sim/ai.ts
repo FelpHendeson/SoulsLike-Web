@@ -152,7 +152,7 @@ function runMove(w: World, e: Enemy, dt: number) {
     if (a.shape.type === 'projectile') { w.shoot('enemy', e, a, e.yaw, false, p.pos); run.hit = true; }
     else if (a.shape.type === 'line') {
       const pillar = w.breakInside(a.shape, e.pos, e.yaw, true);
-      if (pillar && a.id === 'corrente') { e.run = null; e.state = 'stuck'; e.t = 0; w.emit({ t: 'message', text: 'A corrente prendeu no pilar' }); return; }
+      if (pillar && a.id === 'corrente') { e.run = null; e.state = 'stuck'; e.t = 0; w.emit({ t: 'message', text: 'A corrente prendeu no pilar. Ataque!' }); return; }
     } else w.breakInside(a.shape, e.pos, e.yaw, e.def.boss);
   }
   if (run.t >= a.windup && run.t < to && !run.hit && w.overlaps(a.shape, e.pos, e.yaw, p) && w.reaches(e.pos, p)) {

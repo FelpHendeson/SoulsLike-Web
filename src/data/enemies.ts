@@ -33,7 +33,7 @@ const list: EnemyDef[] = [
     ],
   },
   {
-    id: 'cravo', name: 'Cravo', title: 'o Carcereiro que Não Subiu', boss: true, hp: 2200, def: 10, posture: 120, light: 150, heavy: 245, speed: 2.7, threads: 900,
+    id: 'cravo', name: 'Cravo', title: 'o Carcereiro do Poço', boss: true, hp: 2200, def: 10, posture: 120, light: 150, heavy: 245, speed: 2.7, threads: 900,
     radius: 0.75, scale: 1.45, idle: '2H_Melee_Idle', walk: 'Walking_A', death: 'Death_B', phases: [{ at: 0.5, pause: 1500, speed: 1.2 }],
     moves: [
       { id: 'machadada', name: 'Machadada', min: 0, max: 2.9, weight: 3, steps: [melee('machadada', 700, 150, 900, 3.1, 110, { clip: '2H_Melee_Attack_Chop', lunge: 0.7 })] },
@@ -76,7 +76,7 @@ const list: EnemyDef[] = [
     ],
   },
   {
-    id: 'porta-osso', name: 'Porta-Osso', title: 'carrega o que sobrou do arquivo', elite: true, hp: 1800, def: 25, posture: 110, light: 170, heavy: 260, speed: 2.5, threads: 600,
+    id: 'porta-osso', name: 'Porta-Osso', title: 'o Carregador de Ossos', elite: true, hp: 1800, def: 25, posture: 110, light: 170, heavy: 260, speed: 2.5, threads: 600,
     radius: 0.65, scale: 1.3, idle: '2H_Melee_Idle', walk: 'Walking_A', death: 'Death_B',
     moves: [
       { id: 'marretada', name: 'Marretada', min: 0, max: 2.6, weight: 3, steps: [melee('marretada', 750, 150, 950, 2.8, 110, { clip: '2H_Melee_Attack_Chop', lunge: 0.6 })] },
@@ -85,7 +85,7 @@ const list: EnemyDef[] = [
     ],
   },
   {
-    id: 'catraca', name: 'Sóror Catraca', title: 'a que Conta', boss: true, hp: 4300, def: 25, posture: 150, light: 180, heavy: 290, speed: 2.6, threads: 3000,
+    id: 'catraca', name: 'Sóror Catraca', title: 'a Freira que Conta os Ossos', boss: true, hp: 4300, def: 25, posture: 150, light: 180, heavy: 290, speed: 2.6, threads: 3000,
     radius: 0.6, scale: 1.35, idle: 'Idle', walk: 'Walking_A', death: 'Death_B', wheels: 3, phases: [{ at: 0.6, pause: 1500, speed: 1.1 }, { at: 0.25, pause: 1300, speed: 1.45 }],
     moves: [
       { id: 'conta', name: 'Conta', min: 3, max: 18, weight: 3, ranged: true, phases: [1, 2], steps: [melee('conta', 800, 80, 1000, 0, 0, { motion: 0.55, clip: 'Spellcast_Shoot', shape: { type: 'projectile', look: 'bone', speed: 12, radius: 0.32, range: 24, count: 3, spread: 0, every: 280, homing: 16 } })] },

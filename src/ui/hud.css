@@ -71,8 +71,8 @@
 .subtitle { position: absolute; left: 50%; bottom: 20vh; transform: translateX(-50%); width: max-content; max-width: min(70vw, 640px); padding: 0.4rem 1rem; background: rgb(12 9 18 / 0.72); font-size: 1.25rem; text-align: center; animation: fade 0.25s; } .subtitle b { color: var(--fio); margin-right: 0.5rem; font-size: 1rem; }
 .fighting .subtitle { bottom: calc(176px + var(--sb)); }
 .caption { position: absolute; left: 50%; bottom: 13vh; transform: translateX(-50%); background: rgb(12 9 18 / 0.8); padding: 0.2rem 0.7rem; }
-.banner { position: absolute; left: 0; right: 0; top: 36%; text-align: center; padding: 1.1rem 1rem; background: linear-gradient(90deg, transparent, rgb(12 9 18 / 0.72) 25% 75%, transparent); animation: banner 0.5s ease-out; } .banner b { display: block; font-size: clamp(1.75rem, 5vw, 3.5rem); line-height: 1.1; font-weight: 700; } .banner span { font-size: 1.25rem; color: var(--fio); } .banner.morte b { color: var(--danger); } .banner.vitoria b { color: var(--fio); font-size: clamp(1.5rem, 4vw, 2.75rem); } .banner.chefe { top: 58%; } .banner.zona { top: 22%; background: none; }
-@media (max-height: 460px) { .banner { top: 18%; padding: 0.7rem 1rem; } }
+.banner { position: absolute; left: 0; right: 0; top: 36%; text-align: center; padding: 1.1rem 1rem; background: linear-gradient(90deg, transparent, rgb(12 9 18 / 0.72) 25% 75%, transparent); animation: banner 0.5s ease-out; } .banner b { display: block; font-size: clamp(1.75rem, 5vw, 3.5rem); line-height: 1.1; font-weight: 700; } .banner span { font-size: 1.25rem; color: var(--fio); } .banner.morte b { color: var(--danger); } .banner.vitoria b { color: var(--fio); font-size: clamp(1.5rem, 4vw, 2.75rem); } .banner.chefe { top: 50%; } .banner.zona { top: 22%; background: none; }
+@media (max-height: 460px) { .banner { top: 18%; padding: 0.7rem 1rem; } .banner.chefe { top: 24%; } }
 
 /* HUD no toque: as laterais de baixo são dos polegares. */
 .on-touch .deck { display: none; }
@@ -84,7 +84,6 @@
 .on-touch .hint { top: calc(12px + var(--st)); max-width: 36vw; font-size: 1rem; } .on-touch.fighting .hint { top: calc(74px + var(--st)); }
 .on-touch .toasts { right: auto; left: calc(var(--edge) + var(--sl)); top: calc(122px + var(--st)); width: min(270px, 31vw); } /* No máximo dois avisos: mais que isso encosta no polegar esquerdo. */
 .on-touch .toast:nth-last-child(n + 3) { display: none; } .on-touch .toast { font-size: 1rem; padding: 0.35rem 0.7rem; animation-name: fade; }
-.on-touch .banner.chefe { top: 48%; }
 .on-touch .subtitle { left: 44vw; bottom: calc(12px + var(--sb)); max-width: 36vw; font-size: 1.125rem; }
 
 /* Botões de toque */

@@ -88,7 +88,7 @@ export const POINTS: Record<string, Point[]> = {
     { id: 'patamar:H1', kind: 'roca', room: 'H1', at: [0.5, 0.5], label: 'Roca do Patamar' },
     { id: 'npc_bento', kind: 'npc', room: 'H2', at: [0.6, 0.45], yaw: -90, label: 'Bento' },
     { id: 'npc_zita', kind: 'npc', room: 'H3', at: [0.62, 0.8], yaw: 120, label: 'Nona Zita' },
-    { id: 'roda', kind: 'wheel', room: 'H3', at: [0.28, 0.5], yaw: 90, label: 'A Roda quebrada' },
+    { id: 'roda', kind: 'wheel', room: 'H3', at: [0.28, 0.5], yaw: 90, label: 'Roda da Nona Zita' },
     { id: 'elev_h4', kind: 'elevator', room: 'H4', at: [0.5, 0.4], label: 'Elevador Velho' },
     { id: 'npc_tome', kind: 'npc', room: 'H5', at: [0.34, 0.72], yaw: 150, label: 'Tomé' },
   ],

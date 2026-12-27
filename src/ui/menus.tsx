@@ -1,6 +1,7 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { audio } from '../audio/audio';
 import { ATTRS, CLASSES } from '../data/classes';
+import { GUIDE } from '../data/guide';
 import { ARMORS, CONSUMABLES, KEYS, MEMORIES, RINGS } from '../data/items';
 import { pathOf, titleOf } from '../data/evolution';
 import { SKILLS } from '../data/skills';
@@ -13,12 +14,14 @@ import { DEFAULT_KEYS, DEFAULT_PAD, type Settings, settings, setSetting } from '
 import { nextStep, placeSkill } from '../sim/evolve';
 import { availableSkills, computeStats, levelCost, MAX_LEVEL, stageOf, type Stats } from '../sim/rules';
 import type { Save } from '../sim/save';
+import { objective, recap } from '../sim/story';
 import { arrived } from '../render/assets';
 import { makeHero, wornBy } from '../render/character';
 import { Evolution } from './evolve';
+import { focusLayer } from './focus';
 import { Icon } from './icons';
 import { Mannequin } from './mannequin';
-import { ask, close, dialog, open, rev, textBox, toast, touched } from './state';
+import { advance, answer, ask, close, dialog, open, rev, textBox, toast, touched } from './state';
 import { Button, num, Tabs, time, Window } from './widgets';
 
 const statRows = (s: Stats): [string, number][] => [['Vida', s.maxHp], ['Fôlego', s.maxSt], [s.energyKind === 'aura' ? 'Aura' : 'Mana', s.maxEn], ['Ataque', s.attack], ['Defesa', s.def]];
@@ -30,13 +33,15 @@ export function Pause() {
   return (
     <div class="layer" data-layer>
       <Window title="Pausa" onClose={() => close('pause')}>
+        <p class="goal"><b>Objetivo</b>{objective(s)}</p>
         <div class="menu">
           <Button first kind="main" onClick={() => close('pause')}>Continuar</Button>
           <Button onClick={() => open('character')}>Personagem</Button>
+          <Button onClick={() => open('guide')}>Guia e história</Button>
           <Button onClick={() => open('options')}>Opções</Button>
           {canFullscreen() && <Button onClick={toggleFullscreen}>Tela cheia</Button>}
           <Button onClick={() => { textBox.value = { title: 'Copiar o save', value: JSON.stringify(s) }; open('text'); }}>Copiar o save</Button>
-          <Button kind="quiet" onClick={() => ask('Voltar ao título? Seu progresso está salvo; você recomeça na última Roca.', 'Voltar ao título', () => game.quit())}>Sair para o título</Button>
+          <Button kind="quiet" onClick={() => ask(`Voltar ao título? Seu progresso está salvo. ${s.world.lit.length ? 'Você recomeça na última Roca em que descansou.' : 'Você ainda não acendeu uma Roca, então recomeça no início do Poço.'}`, 'Voltar ao título', () => game.quit())}>Sair para o título</Button>
         </div>
         <ControlsHelp />
       </Window>
@@ -44,8 +49,8 @@ export function Pause() {
   );
 }
 function ControlsHelp() {
-  if (device.value === 'touch') return <p class="small">Toque no retrato para abrir o menu da personagem. Lado esquerdo anda; empurre além do anel para correr. Lado direito gira a câmera; com a mira travada, arraste para trocar de alvo. Segure o botão de ataque para o golpe pesado. Segure a esquiva para correr.</p>;
-  const rows: [string, string][] = [['Ataque leve', 'light'], ['Pesado (segure para carregar)', 'heavy'], ['Guarda; no instante do golpe, aparo', 'guard'], ['Esquiva; segure para correr', 'dodge'], ['Travar mira', 'lock'], ['Cantil', 'flask'], ['Faca', 'item'], ['Interagir', 'interact'], ['Técnicas', 'skill1'], ['Personagem', 'menu']];
+  if (device.value === 'touch') return <p class="small">Toque no retrato para abrir o menu da personagem. O lado esquerdo da tela anda. Empurre além do anel para correr. O lado direito gira a câmera; com a mira travada, arraste para trocar de alvo. Toque no ataque para o golpe leve e segure para o pesado.</p>;
+  const rows: [string, string][] = [['Ataque leve', 'light'], ['Pesado (segure para carregar)', 'heavy'], ['Defender (no instante do golpe, apara)', 'guard'], ['Esquivar (segure para correr)', 'dodge'], ['Travar mira', 'lock'], ['Cantil', 'flask'], ['Faca', 'item'], ['Interagir', 'interact'], ['Técnicas', 'skill1'], ['Personagem', 'menu']];
   return <dl class="keys">{rows.map(([n, a]) => <div key={a}><dt>{n}</dt><dd><kbd>{glyph(a)}</kbd></dd></div>)}</dl>;
 }
 
@@ -62,7 +67,7 @@ export function CharacterMenu() {
         <Tabs items={CHAR_TABS} value={tab} set={setTab} />
         {tab === 'atributos' && <div class="cols">
           <dl class="stats">{ATTRS.map((a) => <div key={a.id}><dt>{a.name}<small>{a.text}</small></dt><dd>{s.hero.attrs[a.id]}</dd></div>)}</dl>
-          <div><dl class="stats">{statRows(st).map(([n, v]) => <div key={n}><dt>{n}</dt><dd>{num(v)}</dd></div>)}</dl><p class="note"><b>{c.passive.name}</b> {c.passive.text}</p>{grown(s).map((p) => <p class="note" key={p.name}><b>{p.name}</b> {p.text}</p>)}<p class="small">Suba de nível descansando em uma Roca.</p></div>
+          <div><dl class="stats">{statRows(st).map(([n, v]) => <div key={n}><dt>{n}</dt><dd>{num(v)}</dd></div>)}</dl><p class="note"><b>{c.passive.name}</b> {c.passive.text}</p>{grown(s).map((p) => <p class="note" key={p.name}><b>{p.name}</b> {p.text}</p>)}<p class="small">Para subir de nível, descanse em uma Roca.</p></div>
         </div>}
         {tab === 'equipamento' && <Equipment />}
         {tab === 'tecnicas' && <Skills />}
@@ -85,8 +90,8 @@ function Equipment() {
     <Mannequin make={() => makeHero(wornBy(s), WEAPONS[s.equipped.weapon]?.family ?? null, s.hero.look)} on={`${s.equipped.weapon}|${s.equipped.armor}|${arrived.value}`} />
     <div class="list">
       <h3>Armas</h3>
-      {s.items.weapons.map((w) => { const d = WEAPONS[w.id]!; return <Item key={w.id} on={s.equipped.weapon === w.id} name={d.name + (w.plus ? ` +${w.plus}` : '')} meta={`${FAMILIES[d.family].name} · Ataque ${num(attack(w.id))}${cls.favored.includes(d.family) ? ' · favorita: +10% de dano' : ''}`} text={d.text} act={() => { if (fighting()) return; s.equipped.weapon = w.id; game.changed(true); }} />; })}
-      <h3>Carretéis</h3>
+      {s.items.weapons.map((w) => { const d = WEAPONS[w.id]!; return <Item key={w.id} on={s.equipped.weapon === w.id} name={d.name + (w.plus ? ` +${w.plus}` : '')} meta={`${FAMILIES[d.family].name} · Ataque ${num(attack(w.id))}${cls.favored.includes(d.family) ? ' · combina com a sua classe: +10% de dano' : ''}`} text={d.text} act={() => { if (fighting()) return; s.equipped.weapon = w.id; game.changed(true); }} />; })}
+      <h3>Carretéis, até dois em uso</h3>
       {s.items.rings.length === 0 && <p class="small">Nenhum ainda.</p>}
       {s.items.rings.map((id) => { const r = RINGS[id]!, on = s.equipped.rings.includes(id); return <Item key={id} on={on} name={r.name} text={r.text} color={r.color} act={() => { if (fighting()) return; const at = s.equipped.rings.indexOf(id); if (at >= 0) s.equipped.rings[at] = null; else { const free = s.equipped.rings.indexOf(null); s.equipped.rings[free < 0 ? 0 : free] = id; } game.changed(); }} />; })}
       <h3>Roupa</h3>
@@ -107,10 +112,10 @@ function Skills() {
   };
   return (
     <div class="list">
-      <p class="small">{from < 0 ? 'Escolha um espaço para trocar o que está nele.' : 'Agora escolha outro espaço ou uma das técnicas abaixo.'}</p>
+      <p class="small">{from < 0 ? 'Toque em uma técnica para trocar o botão dela.' : 'Agora escolha com qual ela troca de lugar.'}</p>
       {s.hero.skills.map((id, i) => { const k = id ? SKILLS[id]! : null; return (
         <button type="button" key={i} class={`item tech ${from === i ? 'on' : ''}`} onClick={() => { audio.click('ok'); pick(i); }}><kbd>{device.value === 'touch' ? i + 1 : glyph(`skill${i + 1}`)}</kbd>{k ? <><Icon id={id!} size={28} /><b>{k.name}</b><i>{k.energy} de energia{k.cooldown ? ` · recarga ${k.cooldown / 1000} s` : ''}</i><span>{k.text}</span></> : <span>Espaço vazio</span>}</button>); })}
-      {spare.length > 0 && <h3>Fora dos espaços</h3>}
+      {spare.length > 0 && <h3>Sem botão</h3>}
       {spare.map((id) => { const k = SKILLS[id]!; return <button type="button" key={id} class="item tech" onClick={() => { const free = from >= 0 ? from : s.hero.skills.indexOf(null); if (free < 0) { audio.click('no'); return; } audio.click('ok'); placeSkill(s, free, id); setFrom(-1); game.changed(); }}><kbd>{from >= 0 || s.hero.skills.includes(null) ? '+' : '–'}</kbd><Icon id={id} size={28} /><b>{k.name}</b><i>{k.energy} de energia{k.cooldown ? ` · recarga ${k.cooldown / 1000} s` : ''}</i><span>{k.text}</span></button>; })}
     </div>
   );
@@ -118,19 +123,19 @@ function Skills() {
 function Gifts() {
   const s = game.save!;
   const owned = Object.keys(s.gifts).map((id) => GIFTS[id]!).sort((a, b) => RANKS.indexOf(b.rank) - RANKS.indexOf(a.rank));
-  return <div class="list"><p class="small">Um Dom fica ativo por vez. Você tem {owned.length} de {Object.keys(GIFTS).length}.</p>{owned.map((g) => <Item key={g.id} on={s.hero.gift === g.id} name={g.name + (s.gifts[g.id] ? ` +${s.gifts[g.id]}` : '')} meta={`${RANK_NAMES[g.rank]} · ${g.type}`} color={RANK_COLORS[g.rank]} text={g.text} act={() => { if (fighting()) return; s.hero.gift = g.id; game.changed(); }} />)}</div>;
+  return <div class="list"><p class="small">Dons são poderes extras, e só um fica ativo por vez. Você tem {owned.length} de {Object.keys(GIFTS).length}.</p>{owned.map((g) => <Item key={g.id} on={s.hero.gift === g.id} name={g.name + (s.gifts[g.id] ? ` +${s.gifts[g.id]}` : '')} meta={`${RANK_NAMES[g.rank]} · ${g.type}`} color={RANK_COLORS[g.rank]} text={g.text} act={() => { if (fighting()) return; s.hero.gift = g.id; game.changed(); }} />)}</div>;
 }
 function Bag() {
   const s = game.save!;
   const Row = (p: { n: string; t: string; k?: string }) => <div class="item flat" tabIndex={0}><b>{p.n}</b>{p.k && <i>{p.k}</i>}<span>{p.t}</span></div>;
   return (
     <div class="list">
-      <Row n="Cantil" k={`${game.world!.player.flasks} de ${game.world!.stats.flaskMax}`} t="Cura parte da vida. Enche ao descansar." />
-      {s.tickets > 0 && <Row n="Ficha do Destino" k={`×${s.tickets}`} t="Vale um giro na Roda do Patamar." />}
+      <Row n="Cantil de Seiva" k={`${game.world!.player.flasks} de ${game.world!.stats.flaskMax}`} t="Cura 40% da vida. Enche quando você descansa em uma Roca." />
+      {s.tickets > 0 && <Row n="Ficha do Destino" k={`×${s.tickets}`} t="Vale um giro na Roda da Nona Zita, no Patamar." />}
       {Object.entries(s.items.consumables).filter(([, n]) => n > 0).map(([id, n]) => <Row key={id} n={CONSUMABLES[id]!.name} k={`×${n}`} t={CONSUMABLES[id]!.text} />)}
       {s.items.keys.map((id) => <Row key={id} n={KEYS[id]!.name} k="item-chave" t={KEYS[id]!.text} />)}
       <h3>Lembranças</h3>
-      {s.world.memories.length === 0 && <p class="small">Você ainda não achou nada da outra vida.</p>}
+      {s.world.memories.length === 0 && <p class="small">Objetos da sua primeira vida. Você ainda não achou nenhum.</p>}
       {s.world.memories.map((id) => <Row key={id} n={MEMORIES[id]!.name} t={MEMORIES[id]!.text} />)}
     </div>
   );
@@ -164,8 +169,8 @@ export function Roca() {
         {tab === 'evoluir' && <Evolution />}
         {tab === 'viajar' && <div class="menu">{s.world.lit.filter((id) => ROCAS[id]).map((id) => <Button key={id} disabled={id === here} onClick={() => game.travel(id)}>{ROCAS[id]!.label}{id === here ? ' (você está aqui)' : ''}</Button>)}{s.world.lit.length < 2 && <p class="small">Acenda outras Rocas para viajar entre elas.</p>}</div>}
         {tab === 'ajuste' && <div class="list">
-          <Item on={s.difficulty === 'descartado'} name="Descartado" text="A experiência pensada para o jogo." act={() => { s.difficulty = 'descartado'; game.changed(); }} />
-          <Item on={s.difficulty === 'jornada'} name="Jornada" text="30% menos dano recebido, aparo e esquiva com mais folga." act={() => { s.difficulty = 'jornada'; game.changed(); }} />
+          <Item on={s.difficulty === 'descartado'} name="Descartado" text="O desafio normal do jogo. Você vai morrer bastante." act={() => { s.difficulty = 'descartado'; game.changed(); }} />
+          <Item on={s.difficulty === 'jornada'} name="Jornada" text="Você recebe 30% menos dano, e aparar e esquivar ficam mais fáceis." act={() => { s.difficulty = 'jornada'; game.changed(); }} />
         </div>}
       </Window>
     </div>
@@ -214,13 +219,33 @@ export function Options() {
 }
 
 export function Dialog() {
-  const d = dialog.value, [i, setI] = useState(0);
+  const d = dialog.value;
+  // Cada fala troca os botões: o foco vai para o novo, senão o controle e o teclado ficam sem ter onde confirmar.
+  useEffect(() => { requestAnimationFrame(focusLayer); }, [d?.lines[0]]);
   if (!d) return null;
-  const l = d.lines[i]!;
-  const next = () => { audio.click(); if (i + 1 < d.lines.length) { setI(i + 1); return; } dialog.value = null; close('dialog'); setI(0); d.done?.(); };
+  const l = d.lines[0]!, list = l.choices;
+  const next = () => { if (list) return; audio.click(); advance(); };
+  const bubble = <>{l.who && <b>{l.who}</b>}<span key={l.text}>{l.text}</span></>;
   return (
     <div class="layer clear" data-layer onClick={next}>
-      <button type="button" class={`speech ${l.who ? '' : 'system'}`} data-first data-back onClick={(e) => { e.stopPropagation(); next(); }}>{l.who && <b>{l.who}</b>}<span key={i}>{l.text}</span><i aria-hidden="true">▸</i></button>
+      <div class="talk">
+        {list ? <div class="speech">{bubble}</div>
+          : <button type="button" key={l.text} class={`speech ${l.who ? '' : 'system'}`} data-first data-back onClick={(e) => { e.stopPropagation(); next(); }}>{bubble}<i aria-hidden="true">▸</i></button>}
+        {list && <div class="answers">{list.map((c, i) => <button type="button" key={c.say} data-first={i === 0 || undefined} data-back={i === list.length - 1 || undefined} onClick={() => { audio.click('ok'); answer(c); }}>{c.say}</button>)}</div>}
+      </div>
+    </div>
+  );
+}
+/** Guia: o objetivo, a história até aqui e o que cada palavra do jogo quer dizer. */
+export function Guide() {
+  const s = game.save!, [tab, setTab] = useState(0);
+  return (
+    <div class="layer" data-layer data-screen="guide">
+      <Window wide title="Guia" onClose={() => close('guide')}>
+        <Tabs items={[['0', 'História'], ...GUIDE.map((g, i) => [String(i + 1), g.title] as const)]} value={String(tab)} set={(t) => setTab(Number(t))} />
+        {tab === 0 ? <div class="tale"><p class="goal"><b>Objetivo</b>{objective(s)}</p>{recap(s).map((t) => <p key={t}>{t}</p>)}</div>
+          : <dl class="words-of" key={tab}>{GUIDE[tab - 1]!.items.map(([n, t]) => <div key={n} tabIndex={0}><dt>{n}</dt><dd>{t}</dd></div>)}</dl>}
+      </Window>
     </div>
   );
 }
@@ -263,10 +288,10 @@ export function End() {
   return (
     <div class="layer" data-layer>
       <Window title="Fim desta versão" onClose={() => close('end')}>
-        <p class="lead">Cravo caiu, a Sóror terminou a conta e o Elevador Velho tem as duas metades. A Fundição, mais acima, ainda está sendo construída.</p>
+        <p class="lead">Você saiu do Poço, descobriu do que a Roda se alimenta e tem a peça para subir à Fundição das Almas. Aurel está lá em cima, faz três anos, sem saber que você voltou. A história continua na próxima versão.</p>
         <dl class="stats"><div><dt>Tempo de jogo</dt><dd>{time(s.playtimeMs)}</dd></div><div><dt>Mortes</dt><dd>{s.stats.deaths}</dd></div><div><dt>Mortes para Cravo</dt><dd>{Number(s.world.flags.deaths_cravo ?? 0)}</dd></div><div><dt>Mortes para a Sóror</dt><dd>{Number(s.world.flags.deaths_catraca ?? 0)}</dd></div><div><dt>Aparos</dt><dd>{s.stats.parries}</dd></div><div><dt>Nível</dt><dd>{s.hero.level}</dd></div><div><dt>Lembranças</dt><dd>{s.world.memories.length} de {Object.keys(MEMORIES).length}</dd></div></dl>
         <div class="row"><Button first back kind="main" onClick={() => { close('end'); touched(); }}>Continuar no Patamar</Button></div>
-        <p class="small">Dá para girar a Roda, forjar com o Bento e voltar às duas zonas. Para testar outra classe, comece outro espaço no título.</p>
+        <p class="small">Você pode continuar explorando, girar a Roda e melhorar armas. Para testar outra classe, comece uma nova história na tela de título.</p>
       </Window>
     </div>
   );
