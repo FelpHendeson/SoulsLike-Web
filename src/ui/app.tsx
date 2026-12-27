@@ -41,7 +41,7 @@ export function App() {
       {on === 'loading' && <main class="loading"><h1>Roda das Almas</h1><div class="load" role="progressbar" aria-valuenow={Math.round(progress.value * 100)} aria-label="Carregando"><i style={{ transform: `scaleX(${progress.value})` }} /></div></main>}
       {on === 'title' && <Title />}
       {on === 'create' && <Create />}
-      {on === 'prologue' && draft.save && <Prologue save={draft.save} done={() => { const n = draft.save!; draft.save = null; game.start(draft.slot, n); void game.persist(); }} />}
+      {on === 'prologue' && draft.save && <Prologue save={draft.save} done={() => { const n = draft.save!; draft.save = null; void game.enter(draft.slot, n).then(() => game.persist()); }} />}
       {on === 'studio' && <StudioView />}
       {on === 'game' && <Hud />}
       {on === 'game' && device.value === 'touch' && !layers.value.length && <Touch />}

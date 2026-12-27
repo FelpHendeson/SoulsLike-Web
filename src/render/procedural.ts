@@ -1,5 +1,5 @@
 import {
-  AdditiveBlending, BoxGeometry, type BufferGeometry, CanvasTexture, Color, ConeGeometry, CylinderGeometry, DoubleSide, ExtrudeGeometry, Group, Mesh, MeshBasicMaterial, MeshToonMaterial,
+  AdditiveBlending, BoxGeometry, type BufferGeometry, CanvasTexture, Color, ConeGeometry, CylinderGeometry, DoubleSide, ExtrudeGeometry, Group, IcosahedronGeometry, Mesh, MeshBasicMaterial, MeshToonMaterial, type Object3D, OctahedronGeometry,
   Shape, SphereGeometry, Sprite, SpriteMaterial, SRGBColorSpace, TorusGeometry, type Texture, Quaternion, Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -137,14 +137,61 @@ export function makeMask() {
   for (const x of [-0.14, 0.14]) { const e = new Mesh(new BoxGeometry(0.15, 0.05, 0.05), new MeshBasicMaterial({ color: '#ff5a3c' })); e.position.set(x, 0.1, 0.39); g.add(e); }
   return g;
 }
+/** Lobo do Dom: corpo de tinta escura com contorno, crina e cauda de fumaça e olhos acesos. As patas têm duas juntas. */
 export function makeWolf() {
-  const g = new Group(), smoke = new MeshBasicMaterial({ color: '#5b4f86', transparent: true, opacity: 0.8 });
-  const part = (geo: BufferGeometry, x: number, y: number, z: number) => { const m = new Mesh(geo, smoke); m.position.set(x, y, z); g.add(m); return m; };
-  part(new SphereGeometry(0.34, 8, 6).scale(0.8, 0.8, 1.6), 0, 0.72, 0);
-  part(new SphereGeometry(0.24, 8, 6).scale(0.9, 0.9, 1.3), 0, 0.95, 0.62);
-  part(new ConeGeometry(0.09, 0.3, 5), 0.12, 1.2, 0.55); part(new ConeGeometry(0.09, 0.3, 5), -0.12, 1.2, 0.55);
-  part(new ConeGeometry(0.12, 0.8, 6).rotateX(-1.9), 0, 0.85, -0.85);
-  for (const x of [-0.17, 0.17]) for (const z of [-0.35, 0.4]) part(new CylinderGeometry(0.07, 0.04, 0.6, 5), x, 0.3, z);
-  for (const x of [-0.09, 0.09]) { const e = glow('#c9b3ff', 0.22); e.position.set(x, 1.02, 0.88); g.add(e); }
+  const g = new Group(), body = new Group(), fur = toon('#403a5c'), dark = toon('#282440'), smoke = new MeshBasicMaterial({ color: '#8f7ad6', transparent: true, opacity: 0.45, depthWrite: false });
+  const ink = (geo: BufferGeometry, mat: MeshToonMaterial, to: Object3D, x = 0, y = 0, z = 0) => { const m = inked(geo, mat); m.position.set(x, y, z); to.add(m); return m; };
+  const ball = (r: number, x: number, y: number, z: number, detail = 1) => new IcosahedronGeometry(r, detail).scale(x, y, z);
+  g.add(body);
+  ink(ball(0.3, 0.86, 1.08, 1.15), fur, body, 0, 0.82, 0.26); // peito
+  ink(ball(0.23, 0.82, 0.92, 1.75), fur, body, 0, 0.84, -0.14); // barriga
+  ink(ball(0.24, 0.84, 1, 1.1), fur, body, 0, 0.83, -0.46); // garupa
+  ink(new CylinderGeometry(0.15, 0.23, 0.46, 7).rotateX(0.85), fur, body, 0, 1.03, 0.52);
+  const head = new Group(); head.position.set(0, 1.2, 0.72); body.add(head);
+  ink(ball(0.18, 0.92, 0.88, 1.05), fur, head);
+  ink(new CylinderGeometry(0.055, 0.115, 0.3, 6).rotateX(Math.PI / 2), dark, head, 0, -0.035, 0.25);
+  ink(new CylinderGeometry(0.035, 0.075, 0.24, 5).rotateX(Math.PI / 2 + 0.2), dark, head, 0, -0.125, 0.2);
+  for (const x of [-1, 1]) {
+    const ear = ink(new ConeGeometry(0.07, 0.24, 4), dark, head, x * 0.1, 0.2, -0.04); ear.rotation.set(-0.25, 0, -x * 0.22);
+    const eye = new Mesh(new OctahedronGeometry(0.034).scale(1.4, 0.55, 0.8), new MeshBasicMaterial({ color: '#efe4ff' })); eye.position.set(x * 0.092, 0.045, 0.155); eye.rotation.z = x * 0.35; head.add(eye);
+    const shine = glow('#b79bff', 0.24, 0.9); shine.position.copy(eye.position); shine.position.z += 0.03; head.add(shine);
+  }
+  // Tufos da crina, do mais fechado ao mais solto, e a cauda em gomos.
+  const wisps: Mesh[] = [];
+  for (let i = 0; i < 9; i++) {
+    const k = i / 8, solid = i % 3 !== 2, geo = new ConeGeometry(0.11 - k * 0.02, 0.44 - k * 0.08, 5).translate(0, 0.17, 0), side = ((i * 2) % 3 - 1) * 0.09;
+    const m = solid ? ink(geo, dark, body, side, 1.24 - k * 0.24, 0.56 - k * 0.5) : new Mesh(geo, smoke);
+    if (!solid) { m.position.set(side, 1.26 - k * 0.24, 0.54 - k * 0.6); m.scale.setScalar(1.35); body.add(m); }
+    m.rotation.set(-1.5 - k * 0.22, 0, -side * 3); wisps.push(m);
+  }
+  const tail: Group[] = []; let at: Object3D = body;
+  for (let i = 0; i < 4; i++) {
+    const t = new Group(); t.position.set(0, i ? 0 : 0.9, i ? -0.21 : -0.66); at.add(t); at = t; tail.push(t);
+    const geo = ball([0.09, 0.13, 0.12, 0.09][i]!, 0.9, 0.9, 1.5).translate(0, 0, -0.1);
+    if (i < 3) ink(geo, i ? dark : fur, t); else t.add(new Mesh(geo.scale(1.3, 1.3, 1.3), smoke));
+  }
+  const legs = [[-0.15, 0.36], [0.15, 0.36], [-0.14, -0.5], [0.14, -0.5]].map(([x, z], i) => {
+    const hip = new Group(), knee = new Group(), back = i > 1; hip.position.set(x!, 0.74, z!); body.add(hip);
+    ink(new CylinderGeometry(back ? 0.105 : 0.085, 0.055, 0.4, 6).translate(0, -0.18, 0), fur, hip);
+    knee.position.y = -0.37; hip.add(knee);
+    ink(new CylinderGeometry(0.052, 0.036, 0.36, 6).translate(0, -0.16, 0), dark, knee);
+    ink(ball(0.062, 0.95, 0.62, 1.4, 0), dark, knee, 0, -0.335, 0.035);
+    return { hip, knee, back };
+  });
+  g.userData.wolf = { body, head, tail, legs, wisps };
+  runWolf(g, 0, 0);
   return g;
+}
+/** Galope: as patas de trás empurram, as da frente recebem, e a espinha acompanha. Parado, só respira. */
+export function runWolf(g: Group, time: number, pace: number) {
+  const { body, head, tail, legs, wisps } = g.userData.wolf as { body: Group; head: Group; tail: Group[]; legs: { hip: Group; knee: Group; back: boolean }[]; wisps: Mesh[] };
+  const t = time * 13, calm = Math.sin(time * 2.4) * (1 - pace);
+  body.position.y = Math.max(0, Math.sin(t)) * 0.13 * pace + calm * 0.012; body.rotation.x = Math.cos(t) * 0.13 * pace;
+  head.rotation.x = 0.12 - Math.cos(t - 0.6) * 0.16 * pace + calm * 0.04;
+  legs.forEach(({ hip, knee, back }, i) => {
+    const a = t + (back ? Math.PI : 0) + (i % 2) * 0.45;
+    hip.rotation.x = (back ? -0.22 : 0.08) + Math.sin(a) * 0.85 * pace; knee.rotation.x = (back ? 0.42 : -0.1) + Math.max(0, Math.cos(a)) * 1.1 * pace * (back ? 1 : 1.15);
+  });
+  tail.forEach((s, i) => { s.rotation.set((i ? 0.1 : -0.35 + pace * 0.3) + Math.sin(t - i * 0.7) * 0.12 * pace, Math.sin(time * 3 - i * 0.6) * 0.16, 0); });
+  wisps.forEach((w, i) => { w.scale.y = 1 + Math.sin(time * 5 + i * 1.7) * 0.14; });
 }

@@ -195,6 +195,20 @@ Inimigos em `art/contados.py`, cenário em `art/ossario_cena.py`, armas de osso 
 
 Nenhuma dessas vistas passou de 137 chamadas de desenho. Em 1280×720, a O2 chega a 306 mil triângulos.
 
+## Prólogo
+
+`art/prologo.py` tem Marga (com o bebê), a criança, Aurel e Othon. Os painéis 5 a 9 de `src/render/panels.ts` usam esses modelos. A criança é modelada em tamanho adulto e reduzida em `people.ts` (`KID`), para os clipes servirem; ela serve a Aurel e ao herói, com outra paleta. Os braços que apontam ou seguram algo são posicionados por `reach`, em dois ossos.
+
+O Lobo de Fumaça é feito em código (`makeWolf` e `runWolf`, em `procedural.ts`), com patas de duas juntas.
+
+Os quatro chegam em segundo plano, enquanto se cria o personagem. `loadPanel` espera o modelo antes de desenhar o quadro.
+
+![Prólogo, antes e depois](img/prologo-antes-depois.jpg)
+
+![Boneco de treino, antes e depois](img/boneco-antes-depois.jpg)
+
+O Badalo (`arma_badalo`) está em `armas`, e o boneco de treino do Patamar (`arma_boneco`), em `armas2`.
+
 ## Postura
 
 Parado e andando, os braços pendem ao lado do corpo e a espada fica baixa. Correndo, os cotovelos fecham. Sem escudo, a defesa é com a espada nas duas mãos. Isso acontece ao adaptar os clipes; tempos, alcances e colisões continuam iguais.
@@ -219,7 +233,7 @@ O canal alfa da pintura diz quanto a cor escolhida na criação tinge aquele pon
 
 ## Fora deste piloto
 
-O estágio IV e os caminhos proibidos ainda não têm modelo novo. Em movimento rápido, os fios do Colhedor e o manto do Soberano do Inverno podem atravessar um pouco a capa. O boneco de treino do Patamar ainda é o antigo. O pano tem dois segmentos por aba e não colide com a arma.
+O estágio IV e os caminhos proibidos ainda não têm modelo novo. Em movimento rápido, os fios do Colhedor e o manto do Soberano do Inverno podem atravessar um pouco a capa. O pano tem dois segmentos por aba e não colide com a arma.
 
 ![Espadachim](img/espadachim-antes-depois.jpg)
 

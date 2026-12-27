@@ -52,7 +52,8 @@ As specs estão em [docs/specs](specs/README.md), copiadas do Notion do autor. E
 - Movimento busca sensação de vida, não realismo: sobreposição, exagero e pano com atraso vêm de uma camada por cima dos clipes (`src/render/life.ts`).
 - O nível de acabamento veio de referências em blocos trazidas por quem testou; delas ficaram silhueta, brilho, luz no chão e tamanho dos efeitos. O estilo continua manhwa.
 - Dois acabamentos no mesmo modelo: manhwa (sombra em planos, padrão) e suave (sombra contínua).
-- Os inimigos sem modelo novo aparecem ao lado dos novos em proporção antiga. É esperado nesta etapa.
+- Modelo antigo só aparece no visual antigo. O prólogo e a entrada em cada zona esperam os modelos novos chegarem, por até 8 segundos; passado esse tempo, a zona abre, quem falta aparece como vulto e troca no lugar. Se a rede falhar, o jogo tenta de novo depois de 2, 5 e 15 segundos.
+- Os bonecos antigos (1,2 MB) só são baixados por quem escolhe o visual antigo ou compara no Estúdio.
 - O instante do impacto de cada animação foi medido pela velocidade da arma no clipe.
 - Cada sala desenha só o que tem linha livre até ela.
 

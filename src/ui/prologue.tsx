@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { audio } from '../audio/audio';
 import { game } from '../game/game';
 import { device, padButton } from '../input/input';
-import { drawPanel, PANELS } from '../render/panels';
+import { drawPanel, loadPanel, PANELS } from '../render/panels';
 import type { Save } from '../sim/save';
 
 /** Nove painéis desenhados pelo próprio motor. Tocar avança; segurar um segundo pula. */
@@ -14,12 +14,14 @@ export function Prologue({ save, done }: { save: Save; done: () => void }) {
   // Desenha um painel por quadro, para a tela não travar.
   useEffect(() => {
     if (ready >= PANELS.length || finished.current) return;
-    const t = setTimeout(() => {
+    let off = false, t = 0;
+    // O quadro espera por quem aparece nele. Sem rede, ou depois de 8 segundos, sai com o que houver.
+    void Promise.race([loadPanel(PANELS[ready]!.art), new Promise<void>((r) => setTimeout(r, 8000))]).then(() => { if (!off && !finished.current) t = window.setTimeout(() => {
       const cv = drawPanel(game.view.renderer, PANELS[ready]!.art, save.hero.look);
       boxes.current[ready]?.prepend(cv);
       setReady(ready + 1);
-    }, 30);
-    return () => clearTimeout(t);
+    }, 30); });
+    return () => { off = true; clearTimeout(t); };
   }, [ready]);
   useEffect(() => { const s = PANELS[at]?.sound; if (s) audio[s](); }, [at]);
   const next = () => { if (at + 1 >= PANELS.length) finish(); else setAt(at + 1); };

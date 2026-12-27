@@ -14,8 +14,8 @@ declare global { interface Window { __ASSETS?: Record<string, string> } }
 
 export type Model = 'knight' | 'barbarian' | 'mage' | 'rogue' | 'rogue_hooded' | 'skeleton_minion' | 'skeleton_rogue' | Sculpted;
 /** Personagens modelados para o jogo (pasta art/), de proporção adulta. */
-export type Sculpted = 'descartado' | 'guarda' | 'espadachim' | 'mago2' | 'assassino2' | 'guardiao2' | 'lamina2' | 'ceifador2' | 'mago3' | 'assassino3' | 'guardiao3' | 'lamina3' | 'ceifador3' | 'cinzas' | 'costelas' | 'treino' | 'cravo' | 'esquecido' | 'bento' | 'zita' | 'tome' | 'colono' | 'besteiro' | 'ossario' | 'lanceiro' | 'acolita' | 'portaosso' | 'catraca';
-const SCULPTED: Sculpted[] = ['descartado', 'guarda', 'espadachim', 'mago2', 'assassino2', 'guardiao2', 'lamina2', 'ceifador2', 'mago3', 'assassino3', 'guardiao3', 'lamina3', 'ceifador3', 'cinzas', 'costelas', 'treino', 'cravo', 'esquecido', 'bento', 'zita', 'tome', 'colono', 'besteiro', 'ossario', 'lanceiro', 'acolita', 'portaosso', 'catraca'];
+export type Sculpted = 'descartado' | 'guarda' | 'espadachim' | 'mago2' | 'assassino2' | 'guardiao2' | 'lamina2' | 'ceifador2' | 'mago3' | 'assassino3' | 'guardiao3' | 'lamina3' | 'ceifador3' | 'cinzas' | 'costelas' | 'treino' | 'cravo' | 'esquecido' | 'bento' | 'zita' | 'tome' | 'colono' | 'besteiro' | 'ossario' | 'lanceiro' | 'acolita' | 'portaosso' | 'catraca' | 'marga' | 'crianca' | 'aurel' | 'othon';
+const SCULPTED: Sculpted[] = ['descartado', 'guarda', 'espadachim', 'mago2', 'assassino2', 'guardiao2', 'lamina2', 'ceifador2', 'mago3', 'assassino3', 'guardiao3', 'lamina3', 'ceifador3', 'cinzas', 'costelas', 'treino', 'cravo', 'esquecido', 'bento', 'zita', 'tome', 'colono', 'besteiro', 'ossario', 'lanceiro', 'acolita', 'portaosso', 'catraca', 'marga', 'crianca', 'aurel', 'othon'];
 export const isSculpted = (m: Model): m is Sculpted => (SCULPTED as Model[]).includes(m);
 const MODELS: Model[] = ['knight', 'barbarian', 'mage', 'rogue', 'rogue_hooded', 'skeleton_minion', 'skeleton_rogue'];
 export interface Palette { skin?: string; hair?: string; cloth?: string }
@@ -39,13 +39,13 @@ function readKit(g: GLTF, fresh: boolean): Kit {
 /** O cenário antigo só é baixado por quem escolhe o visual antigo. Diz se acabou de chegar. */
 export async function loadOldKit(): Promise<boolean> {
   if (oldKit) return false;
-  await (oldComing ??= load('dungeon.glb').then((g) => { oldKit = readKit(g, false); }).catch(() => { oldComing = null; }));
+  await (oldComing ??= insist('dungeon.glb').then((g) => { oldKit = readKit(g, false); }).catch(() => { oldComing = null; }));
   return !!oldKit;
 }
 /** As peças do Patamar chegam em segundo plano; até lá ele usa as do Poço. Diz se acabaram de chegar. */
 export async function loadTownKit(): Promise<boolean> {
   if (townKit) return false;
-  await (townComing ??= load('patamar.glb').then((g) => { townKit = { ...readKit(g, true), town: true }; }).catch(() => { townComing = null; }));
+  await (townComing ??= insist('patamar.glb').then((g) => { townKit = { ...readKit(g, true), town: true }; }).catch(() => { townComing = null; }));
   return !!townKit;
 }
 /** Crânios, fichas, velas e móveis do Ossuário: vêm numa malha só, lado a lado, nesta ordem (art/ossario_cena.py). */
@@ -56,7 +56,7 @@ export const ossuaryKit = () => boneKit;
 /** Diz se as peças acabaram de chegar. */
 export async function loadBoneKit(): Promise<boolean> {
   if (boneKit) return false;
-  await (bonesComing ??= load('ossos.glb').then((g) => {
+  await (bonesComing ??= insist('ossos.glb').then((g) => {
     const all = bake(g.scene), pos = all.getAttribute('position'), uv = all.getAttribute('uv'), nor = all.getAttribute('normal'), ix = all.index!, pieces = new Map<string, BufferGeometry>();
     const cuts: number[][] = BONES.map(() => []);
     for (let i = 0; i < ix.count; i += 3) { const at = Math.round((pos.getX(ix.getX(i)) + pos.getX(ix.getX(i + 1)) + pos.getX(ix.getX(i + 2))) / 3 / BONE_STEP); cuts[at]?.push(ix.getX(i), ix.getX(i + 1), ix.getX(i + 2)); }
@@ -86,8 +86,25 @@ async function load(name: string): Promise<GLTF> {
   return loader.loadAsync(`${import.meta.env.BASE_URL}assets/${name}`);
 }
 
+/** Para o que vem em segundo plano: se a rede falhar, tenta mais três vezes, cada vez com mais folga. */
+async function insist(name: string): Promise<GLTF> {
+  for (const wait of [2, 5, 15]) {
+    try { return await load(name); } catch { await new Promise((r) => setTimeout(r, wait * 1000)); }
+  }
+  return load(name);
+}
+
+/** Os bonecos da KayKit só são baixados por quem escolhe o visual antigo ou compara no Estúdio. */
+let oldBodies: Promise<void> | null = null;
+export function loadOldBodies(): Promise<void> {
+  return (oldBodies ??= Promise.all(MODELS.map((m) => insist(`${m}.glb`))).then((list) => list.forEach((g, i) => templates.set(MODELS[i]!, { root: g.scene, map: crisp(firstMap(g.scene)) }))).catch(() => { oldBodies = null; }));
+}
+export const hasOldBodies = () => templates.size === MODELS.length;
+/** O visual antigo só vale depois que os bonecos dele chegam. */
+export const oldLook = () => settings.value.visual === 'antigo' && hasOldBodies();
+
 export async function loadAssets(onProgress: (done: number, total: number) => void) {
-  const early = SCULPTED.filter((m) => !LATE.includes(m)), files = [...MODELS, ...early].map((m) => `${m}.glb`).concat('anims.glb', 'cenario.glb', 'weapons.glb', 'armas.glb');
+  const early = SCULPTED.filter((m) => !LATE.includes(m)), files = early.map((m) => `${m}.glb`).concat('anims.glb', 'cenario.glb', 'weapons.glb', 'armas.glb');
   let done = 0;
   const [scenery, arms, newArms, anims, ...models] = await Promise.all([...files.slice(-3), 'anims.glb', ...files.slice(0, -4)].map(async (f) => {
     const g = await load(f);
@@ -95,15 +112,10 @@ export async function loadAssets(onProgress: (done: number, total: number) => vo
     return g;
   }));
   for (const c of anims!.animations) clips.set(c.name, c);
-  models.splice(MODELS.length).forEach((g, i) => sculpted.set(early[i]!, sculpt(g!.scene)));
+  models.forEach((g, i) => sculpted.set(early[i]!, sculpt(g!.scene)));
   source = readSkeleton(anims!.scene, sculpted.get('cravo')!.names);
-  models.forEach((g, i) => {
-    let map: Texture | null = null;
-    g!.scene.traverse((o) => { map ??= ((o as Mesh).material as MeshStandardMaterial | undefined)?.map ?? null; });
-    templates.set(MODELS[i]!, { root: g!.scene, map: crisp(map!) });
-  });
   newKit = readKit(scenery!, true);
-  if (settings.value.visual === 'antigo') await loadOldKit();
+  if (settings.value.visual === 'antigo') await Promise.all([loadOldKit(), loadOldBodies()]);
   for (const node of arms!.scene.children) weapons.set(node.name, { geo: smoothNormals(bake(node)), map: crisp(firstMap(node)) });
   readArms(newArms!.scene);
 }
@@ -117,10 +129,10 @@ function readArms(from: Group) {
 let boneArms: Promise<void> | null = null;
 /** As armas do Ossuário também ficam fora do primeiro download; até lá, a família usa a arma comum. */
 export function loadBoneArms(): Promise<void> {
-  return (boneArms ??= load('armas2.glb').then((g) => { readArms(g.scene); arrived.value++; }).catch(() => { boneArms = null; }));
+  return (boneArms ??= insist('armas2.glb').then((g) => { readArms(g.scene); arrived.value++; }).catch(() => { boneArms = null; }));
 }
 /** Fora do primeiro download: roupas e pessoas chegam em segundo plano. Até lá vale a roupa anterior ou o modelo antigo. */
-const LATE: Sculpted[] = ['guarda', 'espadachim', 'mago2', 'assassino2', 'guardiao2', 'lamina2', 'ceifador2', 'mago3', 'assassino3', 'guardiao3', 'lamina3', 'ceifador3', 'cinzas', 'costelas', 'treino', 'esquecido', 'bento', 'zita', 'tome', 'colono', 'besteiro', 'ossario', 'lanceiro', 'acolita', 'portaosso', 'catraca'];
+const LATE: Sculpted[] = ['guarda', 'espadachim', 'mago2', 'assassino2', 'guardiao2', 'lamina2', 'ceifador2', 'mago3', 'assassino3', 'guardiao3', 'lamina3', 'ceifador3', 'cinzas', 'costelas', 'treino', 'esquecido', 'bento', 'zita', 'tome', 'colono', 'besteiro', 'ossario', 'lanceiro', 'acolita', 'portaosso', 'catraca', 'marga', 'crianca', 'aurel', 'othon'];
 export const isLoaded = (m: Model) => !isSculpted(m) || sculpted.has(m);
 const coming = new Map<Model, Promise<void>>();
 /** Sobe a cada roupa que chega, para as telas abertas se redesenharem. */
@@ -128,8 +140,8 @@ export const arrived = signal(0);
 export function loadLate(m: Model): Promise<void> {
   if (isLoaded(m)) return Promise.resolve();
   let p = coming.get(m);
-  // Sem rede, o próximo pedido tenta de novo.
-  if (!p) coming.set(m, (p = load(`${m}.glb`).then((g) => { sculpted.set(m as Sculpted, sculpt(g.scene)); arrived.value++; }).catch(() => { coming.delete(m); })));
+  // Se nem insistindo chegar, o próximo pedido começa de novo.
+  if (!p) coming.set(m, (p = insist(`${m}.glb`).then((g) => { sculpted.set(m as Sculpted, sculpt(g.scene)); arrived.value++; }).catch(() => { coming.delete(m); })));
   return p;
 }
 function crisp(t: Texture) { t.colorSpace = SRGBColorSpace; t.magFilter = LinearFilter; t.anisotropy = 2; return t; }
