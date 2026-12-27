@@ -3,15 +3,19 @@ import { isLoaded, loadBoneArms, loadLate, type Sculpted, weapons } from './asse
 import { Character } from './character';
 import type { Load } from './retarget';
 
-/** Quem tem modelo próprio fora do herói e de Cravo: os inimigos de cada zona e os moradores do Patamar. */
-export type Folk = 'colono' | 'besteiro' | 'guarda' | 'ossario' | 'lanceiro' | 'acolita' | 'porta-osso' | 'catraca' | 'npc_bento' | 'npc_zita' | 'npc_tome';
-const MODEL: Record<Folk, Sculpted> = { colono: 'colono', besteiro: 'besteiro', guarda: 'esquecido', ossario: 'ossario', lanceiro: 'lanceiro', acolita: 'acolita', 'porta-osso': 'portaosso', catraca: 'catraca', npc_bento: 'bento', npc_zita: 'zita', npc_tome: 'tome' };
+/** Quem tem modelo próprio fora do herói e de Cravo: os inimigos de cada zona, os moradores do Patamar e quem aparece no prólogo. */
+export type Folk = 'colono' | 'besteiro' | 'guarda' | 'ossario' | 'lanceiro' | 'acolita' | 'porta-osso' | 'catraca' | 'npc_bento' | 'npc_zita' | 'npc_tome' | 'marga' | 'crianca' | 'aurel' | 'othon';
+const MODEL: Record<Folk, Sculpted> = { colono: 'colono', besteiro: 'besteiro', guarda: 'esquecido', ossario: 'ossario', lanceiro: 'lanceiro', acolita: 'acolita', 'porta-osso': 'portaosso', catraca: 'catraca', npc_bento: 'bento', npc_zita: 'zita', npc_tome: 'tome', marga: 'marga', crianca: 'crianca', aurel: 'aurel', othon: 'othon' };
 /** Na ordem em que aparecem na primeira zona. */
 export const PIT: Folk[] = ['colono', 'besteiro', 'guarda'];
 /** Os do Ossuário, com as armas de osso deles. */
 export const CRYPT: Folk[] = ['ossario', 'lanceiro', 'acolita', 'porta-osso', 'catraca'];
 export const isFolk = (id: string): id is Folk => id in MODEL;
 export const TOWN: Folk[] = ['npc_bento', 'npc_zita', 'npc_tome'];
+/** Na ordem em que entram nos quadros do prólogo. */
+export const TALE: Folk[] = ['marga', 'crianca', 'aurel', 'othon'];
+/** A criança é modelada em tamanho de adulto, para os clipes servirem. */
+const KID = 0.68;
 
 /** Baixa os modelos que faltam; estes arquivos ficam fora do primeiro download. */
 export const loadFolk = (list: Folk[]) => Promise.all([...list.map((f) => loadLate(MODEL[f])), ...(list.some((f) => CRYPT.includes(f)) ? [loadBoneArms()] : [])]).then(() => {});
@@ -37,6 +41,10 @@ export function makeFolk(who: Folk, scale = 1, old = settings.value.visual === '
     }
     if (who === 'npc_bento') { const c = new Character('bento', 1, { skin: '#c49a80', hair: '#c4c0c8' }); c.hold('r', 'arma_martelo'); return c; }
     if (who === 'npc_zita') return new Character('zita', 1, { skin: '#d3ab8d', hair: '#f4f1fa' });
+    if (who === 'marga') return new Character('marga', scale, { skin: '#dba27c', hair: '#6a4432', cloth: '#f3be95' });
+    if (who === 'crianca') return new Character('crianca', scale * KID, { skin: '#f6cba8', hair: '#ffd694', cloth: '#efe4cc' });
+    if (who === 'aurel') return new Character('aurel', scale, { skin: '#f3c8a4', hair: '#ffd694' });
+    if (who === 'othon') return new Character('othon', scale, { skin: '#e2bfa6', hair: '#eeeaf2' });
     return new Character('tome', 1, { skin: '#a87450', hair: '#2a2430' });
   }
   if (who === 'colono') { const c = new Character('skeleton_minion', scale); c.materials[0]!.u.glow.value.set('#ffb347'); c.materials[0]!.u.tint.value.set('#d9e2cf'); return c; }
@@ -54,6 +62,10 @@ export function makeFolk(who: Folk, scale = 1, old = settings.value.visual === '
     for (const m of c.materials) { m.u.gray.value = 0.72; m.u.tint.value.set('#aebcd0'); }
     return c;
   }
+  if (who === 'marga') return new Character('mage', scale, { cloth: '#b5653f', hair: '#8b6a5a', skin: '#c98d62' }, /Hat|Cape/);
+  if (who === 'crianca') return new Character('knight', scale * 0.66, { hair: '#e8c56a', cloth: '#e9e2d0' }, /Helmet|Cape/, false);
+  if (who === 'aurel') return new Character('knight', scale * 1.05, { hair: '#e8c56a', cloth: '#fff6e0' }, /Helmet/);
+  if (who === 'othon') return new Character('mage', scale * 1.12, { cloth: '#b3263a', hair: '#d9d6e0' }, /Hat/);
   if (who === 'npc_bento') { const c = new Character('barbarian', 1.08, { cloth: '#5a3a2a', hair: '#8b8890' }, /Hat|Cape/); c.hold('r', 'axe_1handed'); return c; }
   return who === 'npc_zita' ? new Character('mage', 0.9, { cloth: '#6b3f52', hair: '#d5d3dc' }) : new Character('rogue', 1, { cloth: '#8a6a3a', hair: '#1D1A24' });
 }

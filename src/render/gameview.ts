@@ -14,7 +14,7 @@ import type { ActorBase, Enemy, SimEvent } from '../sim/types';
 import type { World } from '../sim/world';
 import { DODGE_MS } from '../sim/player';
 import { settings } from '../platform/settings';
-import { Character, makeHero, OWN_LOOK, wornBy } from './character';
+import { Character, fillWeapon, makeHero, OWN_LOOK, wornBy } from './character';
 import { isLoaded, loadBoneArms, loadBoneKit, loadLate, looseMask, loadOldKit, loadTownKit, sceneryKit, weapons } from './assets';
 import { type Folk, isFolk, loadFolk, makeFolk, outdated, CRYPT, PIT, TOWN } from './people';
 import { Shell, TALLY, Wheels, Zones } from './powers';
@@ -185,12 +185,12 @@ export class GameView {
     if (settings.value.visual === 'antigo') return;
     const w = this.world;
     const here = this.npcs.size ? TOWN : w?.level.id === 'ossuario' ? CRYPT : PIT, next = here === PIT ? TOWN : here === TOWN ? CRYPT : [];
-    void loadFolk(here).then(() => { if (this.world === w) this.refreshFolk(); return Promise.all([loadFolk(next), here === PIT ? loadTownKit() : here === TOWN ? loadBoneKit() : null]); });
+    void Promise.all([loadFolk(here), here === TOWN ? loadBoneArms() : null]).then(() => { if (this.world === w) this.refreshFolk(); return Promise.all([loadFolk(next), here === PIT ? Promise.all([loadTownKit(), loadBoneArms()]) : here === TOWN ? loadBoneKit() : null]); });
   }
   /** O modelo novo chegou depois da zona montada: troca quem ainda está com o antigo. */
   private refreshFolk() {
     for (const [id, n] of this.npcs) if (outdated(id as Folk, n.c)) { const o = n.c.root; n.c.dispose(); n.c = this.settle(id as Folk, o.position, o.rotation.y); }
-    for (const [id, v] of this.enemies) if (isFolk(v.e.def.id) && v.dead === 0 && v.c && outdated(v.e.def.id, v.c)) { this.dropView(id, v); this.enemies.set(id, this.makeEnemy(v.e)); }
+    for (const [id, v] of [...this.enemies]) if (v.dead === 0 && (isFolk(v.e.def.id) ? v.c && outdated(v.e.def.id, v.c) : v.dummy && !v.dummy.userData.art && weapons.has('arma_boneco'))) { this.dropView(id, v); this.enemies.set(id, this.makeEnemy(v.e)); }
   }
   rebuildHero() {
     const w = this.world!, { model: want, glow } = dress(wornBy(w.save));
@@ -246,11 +246,18 @@ export class GameView {
       }
     } else {
       dummy = new Group();
+      const straw = settings.value.visual === 'antigo' ? undefined : weapons.get('arma_boneco');
+      if (straw) {
+        if (!straw.geo.getAttribute('aGlow')) fillWeapon(straw.geo);
+        const mesh = new Mesh(straw.geo, sculptedMaterial(straw.map)), line = new Mesh(straw.geo, inkMaterial);
+        mesh.castShadow = true; mesh.add(line); dummy.add(mesh); dummy.userData.art = true;
+      } else {
       const post = inked(new CylinderGeometry(0.12, 0.16, 1.5, 8), toon('#6b4a35')); post.position.y = 0.75;
       const body = inked(new CylinderGeometry(0.38, 0.3, 0.8, 10), toon('#b99b6b')); body.position.y = 1.15;
       const head = inked(new SphereGeometry(0.27, 10, 8), toon('#d1b688')); head.position.y = 1.85;
       const arm = inked(new BoxGeometry(1.5, 0.12, 0.12), toon('#6b4a35')); arm.position.y = 1.35;
       dummy.add(post, body, head, arm);
+      }
       this.scene.add(dummy);
     }
     if (c) this.scene.add(c.root);

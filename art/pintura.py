@@ -455,3 +455,18 @@ def wax(x): n = len(x['P']); return light(lay(n, hx('#d9cfae')) * (.82 + .25 * n
 PAINT.update(osso_claro=tinted(pit_bone, [1.14, 1.12, 1.10]), cranio_contado=counted_skull, placa_conta=counted_plate, escapulario=tallied, saco=sackcloth, gaveta=drawer, cera=wax,
              habito=robe('#2b3a33', '#9c9168', amt=.38, seed=108, w=.0045, wear=1), habito_soror=robe('#18231f', '#cbbf98', amt=.44, seed=109, w=.0060, wear=.9), veu=robe('#1c2824', '#8a8260', amt=.40, seed=110, w=.0050, wear=1), veu_soror=robe('#121b18', '#cbbf98', amt=.44, seed=111, w=.0065, wear=.4), pele_cinza=lambda x: (tinted(cloth('#8f8a86', amt=.08, wear=0, seed=112), [1, .96, .94])(x)))
 PAINT.update(camisa_carga=rotten('#6a5b52', 115), lapide=lambda x: light(mix(lay(len(x['P']), hx('#6f7268')) * (.70 + .5 * fbm(x['P'], 14, 113))[:, None], lay(len(x['P']), hx('#4c5a3c')), smooth(.52, .68, fbm(x['P'], 7, 114)) * .7), x, edge=1.0))
+# --- Prólogo ---
+def clay(f, h='#c98a5e', amt=.8):
+    """Pano com barro seco: manchas claras de dedo e respingo, mais fortes embaixo."""
+    def g(x): P = x['P']; n = len(P); c = f(x); k = smooth(.50, .70, fbm(P, 9, 121)) * (.45 + .55 * smooth(1.25, .55, P[:, 1])); s = smooth(.80, .86, noise(P, 42, 122)); return mix(c, lay(n, hx(h)) * (.72 + .4 * noise(P, 60, 123))[:, None], np.maximum(k * .75, s * .7) * amt)
+    return g
+def enamel(x):
+    """Esmalte branco, novo, com o friso de ouro na borda."""
+    c = metal('#aaa59c', rust=.0, hi='#fffaf0', rustc='#8a7a60', edge=.5)(x); return mix(c, lay(len(c), hx('#c4902e')) * (.72 + .5 * smooth(.2, .9, x['ao']))[:, None], band(x['e'], .008, .009))
+def baby_skin(x): P = x['P']; n = len(P); a = smooth(.1, .9, x['ao']); return lay(n, np.array([.95, .95, .95])) * (1 - (1 - a)[:, None] * np.array([.22, .36, .34]))
+PAINT.update(vestido_barro=clay(cloth('#8a4a34', amt=.30, wear=.7, seed=124), amt=.45), saia_barro=clay(cloth('#5a3530', amt=.36, wear=.9, hemc='#b07a50', hemw=.005, seed=125), amt=.6), avental_barro=clay(cloth('#a4937a', amt=.22, wear=.8, hemc='#7a6448', hemw=.004, seed=126), h='#a8623c'),
+             lenco_marga=cloth('#b8862e', amt=.26, wear=.4, hemc='#7a4a20', hemw=.004, seed=127), manta=cloth('#c9bda2', amt=.24, wear=.3, hemc='#a8623c', hemw=.004, seed=128), pele_bebe=baby_skin, boca_bebe=flat('#8a4a44'), tunica=cloth('#aaa6a2', amt=.15, wear=.4, seed=129),
+             seda_branca=robe('#b8b0a6', '#c4902e', amt=.12, seed=130, w=.0070, wear=.05), esmalte=enamel, ouro_novo=metal('#a87826', rust=.0, hi='#ffe08a', rustc='#6a4a20', edge=.7), calca_clara=cloth('#8e8790', amt=.24, wear=.1, seed=131), luva_clara=leather('#8f8478', stitch=False, edge='#d8c8a8'), couro_claro=leather('#6e4c2c', edge='#c4902e'), bota_clara=leather('#9a9088', stitch=False, edge='#e2d8c8'),
+             carmim=robe('#6e1420', '#c4902e', amt=.42, seed=132, w=.0060, wear=.1), murca=robe('#8a1a28', '#d0a040', amt=.34, seed=133, w=.0075, wear=.05), estola=robe('#b0a690', '#c4902e', amt=.24, seed=134, w=.0080, wear=.1), linho_fino=cloth('#bdb6ac', amt=.22, wear=.1, seed=135), mitra=robe('#b6ada0', '#c4902e', amt=.18, seed=136, w=.0060, wear=.05))
+PAINT.update(bronze_sino=metal('#7a5c30', rust=.34, hi='#e2bc6c', rustc='#3f6a5a', edge=.6))
+PAINT.update(tinta_alvo=lambda x: light(mix(lay(len(x['P']), hx('#9c2f2a')), lay(len(x['P']), hx('#5a4030')), smooth(.55, .70, fbm(x['P'], 26, 140)) * .8), x, edge=.5))

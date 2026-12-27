@@ -102,6 +102,21 @@ def shield():
     return P
 
 
+def clapper():
+    """Badalo: o ferro de um sino montado como espadão. Lâmina grossa de bronze que engorda até a bola da ponta."""
+    P = []; y0 = .200; rows = []
+    for t, w, th in ((0, .040, .016), (.05, .046, .017), (.30, .044, .016), (.55, .052, .017), (.76, .066, .020), (.80, .060, .024)): y = y0 + 1.15 * t; rows.append(np.array([(w, y, 0), (w * .62, y, th), (-w * .62, y, th), (-w, y, 0), (-w * .62, y, -th), (w * .62, y, -th)]))
+    q = loft(rows, 'bronze_sino', uv=1.3); q.flat = True; P.append(q); b = y0 + 1.15 * .86
+    P.append(tube([(b - .085, .040, .034), (b - .060, .064, .058), (b - .020, .088, .082), (b + .020, .090, .084), (b + .058, .066, .060), (b + .075, .034, .030), (b + .080, .026, .022), (b + .130, .022, .018), (b + .150, .004, .004)], 'bronze_sino', n=10))
+    for y in (b - .045, b + .040): P.append(tube([(y - .010, .080, .074), (y, .090, .084), (y + .010, .080, .074)], 'ferro', n=10, caps=(False, False)))
+    # Fios de sino gravados na lâmina, a guarda e o olhal por onde ele pendia.
+    for t in (.14, .20, .44): y = y0 + 1.15 * t; P.append(box((0, y, 0), I, (.100, .012, .038), 'ferro', bevel=.003, flat=True))
+    P.append(extrude([(-.150, .030), (-.160, -.004), (-.120, -.020), (0, -.026), (.120, -.020), (.160, -.004), (.150, .030), (.060, .012), (.045, .034), (-.045, .034), (-.060, .012)], .046, .009, 'ferro').move(t=(0, y0 - .012, 0)))
+    P.append(tube([(-.215, .0150, .0140), (-.02, .0180, .0165), (.180, .0165, .0150)], 'couro_escuro'))
+    for y in np.linspace(-.195, .165, 13): P.append(tube([(y - .006, .0165, .0150), (y, .0200, .0185), (y + .006, .0165, .0150)], 'couro', n=7, caps=(False, False)))
+    P.append(tube([(-.210, .014, .014), (-.216, .028, .026), (-.236, .028, .026), (-.242, .012, .012)], 'bronze_sino')); e = link(.026, .0085, .004, 'ferro', 10, 5); e.v = e.v + [0, -.268, 0]; P.append(e); return P
+
+
 def glass_sword():
     """Espada de Vidro: lâmina facetada como cristal lascado, presa em uma guarda fina de prata."""
     P = []; rows = []; y0 = .100
@@ -291,12 +306,39 @@ def bone_scythe():
     return P + wound(np.linspace(.88, 1.0, 7), .0250) + wound(np.linspace(-.08, .08, 9), .0190, 'couro_escuro') + [dome((0, 1.0, 0), (0, 1, 0), .030, .04, 'osso_claro'), dome((0, -.82, 0), (0, -1, 0), .026, .05, 'osso_claro'), token((.02, .84, .026), .07)]
 
 
+def dummy():
+    """Boneco de treino do Patamar: saco de palha num poste, com remendos, braços de vara e um balde no lugar do elmo. Os pés ficam na origem e a frente é +Z."""
+    P = []; el = lambda y, rx, rz, n=14, dx=0, dz=0: ellipse((dx, y, dz), (1, 0, 0), (0, 0, 1), rx, rz, n)
+    P.append(tube([(0, .075, .075), (.5, .066, .066), (1.0, .060, .060), (1.62, .052, .052)], 'madeira'))
+    for a in (.0, np.pi / 2): d = np.array([np.cos(a), 0, np.sin(a)]); s, u, _ = frame(d); P.append(loft([square(d * t + np.array([0, .045, 0]), s, u, r) for t, r in ((-.40, .030), (-.38, .045), (.38, .045), (.40, .030))], 'madeira', flat=True))
+    for a in np.arange(4) * np.pi / 2: d = np.array([np.cos(a), 0, np.sin(a)]); q = np.array([d * .30 + [0, .07, 0], d * .05 + [0, .42, 0]]); s, u, _ = frame(q[1] - q[0]); P.append(loft([square(x, s, u, .026) for x in q], 'madeira', flat=True))
+    rows = [(.74, .10, .09), (.78, .20, .17), (.92, .245, .205), (1.08, .225, .185), (1.20, .235, .19), (1.36, .285, .215), (1.48, .27, .19), (1.56, .14, .12), (1.60, .085, .080)]
+    body = loft([el(y, rx * (1 + .025 * np.sin(y * 31)), rz) for y, rx, rz in rows], 'saco', uv=1.2); P.append(body); sk = Skin(body.v, body.f)
+    for y in (.80, 1.10, 1.52): p, o = ring_on(sk, (0, y, 0), (0, 1, 0), 18, gap=.002); P.append(strap(p, o, .034, .014, 'corda', closed=True, uv=1.0, line=.6))
+    P.append(loft([np.array([[x, 1.40 + c, s] for c, s in zip(np.cos(np.linspace(0, 2 * np.pi, 8, endpoint=False)) * r, np.sin(np.linspace(0, 2 * np.pi, 8, endpoint=False)) * r)]) for x, r in ((-.78, .024), (-.76, .034), (.76, .034), (.78, .024))], 'madeira'))
+    for sg in (1, -1):  # mangas de saco amarradas, com palha saindo da ponta
+        t = np.linspace(0, 2 * np.pi, 10, endpoint=False); ring_ = lambda x, r: np.stack([np.full(10, sg * x), 1.40 + np.cos(t) * r - .012, np.sin(t) * r], 1); P.append(loft([ring_(x, r) for x, r in ((.22, .10), (.34, .092), (.46, .084), (.55, .058), (.58, .050), (.62, .070))], 'saco', uv=1.0)); P.append(loft([ring_(x, r) for x, r in ((.548, .058), (.555, .070), (.590, .070), (.597, .056))], 'corda', caps=(False, False), uv=.8, line=.5))
+        for i in range(9): a = i / 9 * 2 * np.pi; o = np.array([sg * 1.0, np.cos(a) * .55, np.sin(a) * .55]); c = np.array([sg * .60, 1.39 + np.cos(a) * .040, np.sin(a) * .040]); s, u, _ = frame(unit(o)); P.append(loft([ellipse(c + unit(o) * L, s, u, r, r * .5, 4) for L, r in ((0, .013), (.10, .011), (.17 + .03 * (i % 3), .002))], 'palha', uv=.8, line=.4))
+    for i in range(16): a = i / 16 * 2 * np.pi; o = unit(np.array([np.cos(a) * .55, -1, np.sin(a) * .55])); c = np.array([np.cos(a) * .10, .78, np.sin(a) * .09]); s, u, _ = frame(o); P.append(loft([ellipse(c + o * L, s, u, r, r * .5, 4) for L, r in ((0, .017), (.11, .014), (.19 + .04 * (i % 3), .002))], 'palha', uv=.8, line=.4))
+    head = loft([el(y, r, r * .95) for y, r in ((1.60, .070), (1.66, .125), (1.77, .158), (1.88, .150), (1.98, .100), (2.01, .020))], 'saco', uv=1.3); P.append(head); hs = Skin(head.v, head.f)
+    for sg in (1, -1):  # olhos em cruz, costurados
+        for d in (1, -1): q = np.array([hs.ray((sg * .058 + k * .024, 1.80 + d * k * .026, .4), (0, 0, -1.)) for k in (-1, 0, 1)]); P.append(strap(q, np.tile([0, 0, 1.], (3, 1)), .010, .005, 'couro_escuro', line=0))
+    q = np.array([hs.ray((x, 1.715 - .010 * np.cos(x * 40), .4), (0, 0, -1.)) for x in np.linspace(-.062, .062, 7)]); P.append(strap(q, np.tile([0, 0, 1.], (7, 1)), .008, .005, 'couro_escuro', line=0))
+    b = tube([(1.865, .168, .168), (1.870, .180, .180), (1.885, .176, .176), (2.07, .142, .142), (2.08, .128, .128)], 'ferro_velho', n=14); P.append(b.move(t=(.0, 0, -.006)))
+    for y, r in ((1.905, .177), (2.045, .150)): P.append(tube([(y - .011, r, r), (y - .008, r + .006, r + .006), (y + .008, r + .004, r + .004), (y + .011, r - .006, r - .006)], 'ferro', n=14, caps=(False, False)).move(t=(0, 0, -.006)))
+    # Alvo pintado num tampo de barril, amarrado ao peito, e um remendo.
+    c = np.array([0, 1.30, .212]); t = np.linspace(0, 2 * np.pi, 18, endpoint=False); disc = lambda r, z: c + np.stack([np.cos(t) * r, np.sin(t) * r, np.full(18, z)], 1)
+    P.append(loft([disc(.165, -.02), disc(.170, .012), disc(.160, .020)], 'madeira', uv=1.2))
+    for r, m in ((.150, 'tinta_alvo'), (.090, 'cera'), (.045, 'tinta_alvo')): z = .021 + (.150 - r) * .03; P.append(loft([disc(r, z), disc(r - .003, z + .003)], m, caps=(False, True), uv=1.0, line=0))
+    P.append(box((-.13, .95, .188), I, (.10, .11, .012), 'couro', bevel=.003, line=.5)); return P
+
+
 def build2(finish, out):
     pintura.BRASAS.clear()
-    for name, parts in (('arma_osso', bone_sword()), ('arma_lanca', spear()), ('arma_femur', femur()), ('arma_conta', tally_staff()), ('arma_roda', bone_wheel()), ('arma_livro', ledger()), ('arma_rosario', rosary_staff()), ('arma_costela', bone_scythe())): finish(parts, name, out, size=512, rigid=True, ao_dist=.06)
+    for name, parts in (('arma_osso', bone_sword()), ('arma_lanca', spear()), ('arma_femur', femur()), ('arma_conta', tally_staff()), ('arma_roda', bone_wheel()), ('arma_livro', ledger()), ('arma_rosario', rosary_staff()), ('arma_costela', bone_scythe()), ('arma_boneco', dummy())): finish(parts, name, out, size=512, rigid=True, ao_dist=.06)
 
 
 def build(finish, out):
     pintura.BRASAS.clear(); finish(sword(True), 'arma_simples', out, size=512, rigid=True, ao_dist=.05); finish(sword(), 'arma_recruta', out, size=512, rigid=True, ao_dist=.05); finish(axe(), 'arma_cravo', out, size=512, rigid=True, ao_dist=.08)
     pintura.BRASAS.clear()
-    for name, parts in (('arma_cajado', staff()), ('arma_adaga', dagger()), ('arma_machado', hatchet()), ('arma_escudo', shield()), ('arma_vidro', glass_sword()), ('arma_foice', scythe()), ('arma_guarda', guard_sword()), ('arma_torre', tower_shield()), ('arma_martelo', hammer()), ('arma_besta', crossbow())): finish(parts, name, out, size=512, rigid=True, ao_dist=.06)
+    for name, parts in (('arma_cajado', staff()), ('arma_adaga', dagger()), ('arma_machado', hatchet()), ('arma_escudo', shield()), ('arma_vidro', glass_sword()), ('arma_foice', scythe()), ('arma_guarda', guard_sword()), ('arma_torre', tower_shield()), ('arma_martelo', hammer()), ('arma_besta', crossbow()), ('arma_badalo', clapper())): finish(parts, name, out, size=512, rigid=True, ao_dist=.06)

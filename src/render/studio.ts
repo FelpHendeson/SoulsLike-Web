@@ -7,7 +7,7 @@ import type { Family } from '../data/types';
 import { clamp } from '../sim/math';
 import { loadLate, sceneryKit } from './assets';
 import { Character, makeHero } from './character';
-import { CRYPT, type Folk, loadFolk, makeFolk, PIT, TOWN } from './people';
+import { CRYPT, type Folk, loadFolk, makeFolk, PIT, TALE, TOWN } from './people';
 import { ENEMIES } from '../data/enemies';
 import { sceneryMaterial, type SceneryMaterial, setFinish } from './materials';
 
@@ -31,9 +31,9 @@ function foeBlow(who: Foe, take: string): Hit | undefined {
   return s && [s.clip, s.windup, s.active, s.recovery];
 }
 export type Take = 'parado' | 'andar' | 'correr' | 'esquiva' | 'aparo' | 'apanhar' | 'morte' | 'provoca' | 'corte' | 'volta' | 'cutelo' | 'pesado' | 'trabalho' | 'empurrao' | 'agarrao' | 'queda' | 'virote' | 'acordar' | `g${0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8}` | keyof typeof HITS;
-type Troupe = 'heroi' | 'cravo' | Foe | 'moradores';
+type Troupe = 'heroi' | 'cravo' | Foe | 'moradores' | 'prologo';
 /** De quem são os movimentos: as filas do herói usam os dele. */
-export const troupe = (c: Cast): Troupe => (c === 'cravo' || c === 'moradores' || isFoe(c) ? c : 'heroi');
+export const troupe = (c: Cast): Troupe => (c === 'cravo' || c === 'moradores' || c === 'prologo' || isFoe(c) ? c : 'heroi');
 export const TAKES: Record<Troupe, [Take, string][]> = {
   heroi: [['parado', 'Parado'], ['andar', 'Andar'], ['correr', 'Correr'], ['esquiva', 'Esquiva'], ['aparo', 'Aparo'], ['corte', 'Golpe 1'], ['volta', 'Golpe 2'], ['cutelo', 'Golpe 3'], ['pesado', 'Pesado'], ['apanhar', 'Apanhar'], ['morte', 'Morte']],
   cravo: [['parado', 'Parado'], ['andar', 'Andar'], ['machadada', 'Machadada'], ['varrida', 'Varrida'], ['corrente', 'Corrente'], ['provoca', 'Fase 2'], ['apanhar', 'Apanhar'], ['morte', 'Morte']],
@@ -42,8 +42,9 @@ export const TAKES: Record<Troupe, [Take, string][]> = {
   guarda: [['parado', 'Em guarda'], ['andar', 'Andar'], ['corte', 'Corte'], ['volta', 'Contracorte'], ['empurrao', 'Empurrão'], ['apanhar', 'Apanhar'], ['morte', 'Morte']],
   ...(Object.fromEntries((['ossario', 'lanceiro', 'acolita', 'porta-osso', 'catraca'] as const).map((id) => [id, [['parado', 'Parado'], ['andar', 'Andar'], ...ENEMIES[id]!.moves.flatMap((m) => m.steps.map((_, i) => (m.steps.length > 1 ? `${m.name} ${i + 1}` : m.name))).map((n, i) => [`g${i}`, n]), ['apanhar', 'Apanhar'], ['morte', 'Morte']]])) as Record<'ossario' | 'lanceiro' | 'acolita' | 'porta-osso' | 'catraca', [Take, string][]>),
   moradores: [['parado', 'Parado'], ['trabalho', 'Trabalhar'], ['andar', 'Andar']],
+  prologo: [['parado', 'Parado'], ['andar', 'Andar']],
 };
-export type Cast = 'heroi' | keyof typeof LINEUPS | 'cravo' | 'duelo' | Foe | 'moradores';
+export type Cast = 'heroi' | keyof typeof LINEUPS | 'cravo' | 'duelo' | Foe | 'moradores' | 'prologo';
 export interface Setup { cast: Cast; wear: number; take: Take; compare: boolean; soft: boolean; masked: boolean; camera: 'estudio' | 'jogo'; light: boolean; look: { skin: number; hair: number; cloth: number } }
 interface Actor { c: Character; folk?: Folk; boss: boolean; family: Family; color: string; x: number; z: number; yaw: number }
 
@@ -73,7 +74,7 @@ export class Studio {
     for (const x of [-6, 6]) floor.add(this.piece('pillar', stone, x, -3.4));
     this.scene.add(floor);
     for (const m of ['guarda', 'espadachim', 'mago2', 'assassino2', 'guardiao2', 'lamina2', 'ceifador2', 'mago3', 'assassino3', 'guardiao3', 'lamina3', 'ceifador3', 'cinzas', 'costelas', 'treino'] as const) void loadLate(m).then(() => { this.built = ''; });
-    void loadFolk([...PIT, ...CRYPT, ...TOWN]).then(() => { this.built = ''; });
+    void loadFolk([...PIT, ...CRYPT, ...TOWN, ...TALE]).then(() => { this.built = ''; });
     this.raf = requestAnimationFrame(this.frame);
   }
   private piece(name: string, mat: SceneryMaterial, x: number, z: number) {
@@ -103,8 +104,9 @@ export class Studio {
         folk('guarda', 2.6, -1.9, -0.5);
       } else if (isFoe(s.cast)) {
         folk(s.cast, s.compare ? -0.95 : 0); if (s.compare) folk(s.cast, 0.95, 0, 0, true);
-      } else if (s.cast === 'moradores') {
-        TOWN.forEach((who, i) => { if (!s.compare) folk(who, (i - 1) * 1.35); else { folk(who, (i - 1) * 1.2 - 1.9); folk(who, (i - 1) * 1.2 + 1.9, 0, 0, true); } });
+      } else if (s.cast === 'moradores' || s.cast === 'prologo') {
+        if (s.cast === 'prologo') TALE.forEach((who, i) => folk(who, (i - 1.5) * (s.compare ? 1.9 : 1.2) - (s.compare ? 0.45 : 0))), s.compare && TALE.forEach((who, i) => folk(who, (i - 1.5) * 1.9 + 0.45, 0, 0, true));
+        else TOWN.forEach((who, i) => { if (!s.compare) folk(who, (i - 1) * 1.35); else { folk(who, (i - 1) * 1.2 - 1.9); folk(who, (i - 1) * 1.2 + 1.9, 0, 0, true); } });
       } else if (s.cast === 'evolucao' || s.cast === 'armaduras' || s.cast === 'classes' || s.cast === 'segundo' || s.cast === 'terceiro') {
         const row = LINEUPS[s.cast], step = s.cast === 'classes' ? 1.25 : s.cast === 'segundo' ? 1.1 : s.cast === 'terceiro' ? 1.3 : 1.12; row.forEach((wear, i) => add(this.hero(wear, false), false, (i - (row.length - 1) / 2) * step, 0, 0, wear));
       } else {
@@ -173,7 +175,7 @@ export class Studio {
       look.y = 1.75 + (boss ? 0.6 : 0); look.z = s.cast === 'duelo' ? 1.7 : 0;
       this.camera.position.set(look.x + Math.sin(a) * d * Math.cos(p), look.y + Math.sin(p) * d, look.z + Math.cos(a) * d * Math.cos(p));
     } else {
-      this.camera.fov = 32; const wide = s.cast === 'moradores' ? (s.compare ? 3.9 : 2.15) : s.cast === 'evolucao' ? 3.35 : s.cast === 'armaduras' ? 2.8 : s.cast === 'classes' ? 3.75 : s.cast === 'segundo' ? 4.35 : s.cast === 'terceiro' ? 5.2 : s.compare || s.cast === 'duelo' ? (boss ? 3.3 : 1.75) : boss ? 1.9 : 0.95, tan = Math.tan((16 * Math.PI) / 180);
+      this.camera.fov = 32; const wide = s.cast === 'prologo' ? (s.compare ? 4.6 : 2.6) : s.cast === 'moradores' ? (s.compare ? 3.9 : 2.15) : s.cast === 'evolucao' ? 3.35 : s.cast === 'armaduras' ? 2.8 : s.cast === 'classes' ? 3.75 : s.cast === 'segundo' ? 4.35 : s.cast === 'terceiro' ? 5.2 : s.compare || s.cast === 'duelo' ? (boss ? 3.3 : 1.75) : boss ? 1.9 : 0.95, tan = Math.tan((16 * Math.PI) / 180);
       const d = Math.max((boss ? 1.75 : 1.18) / (tan * freeH), wide / (tan * this.camera.aspect * free)) / this.zoom;
       if (this.zoom > 1) look.y += (boss ? 0.95 : 0.62) * clamp((this.zoom - 1) / 1.6, 0, 1);
       const a = s.cast === 'duelo' ? this.yaw : 0; this.camera.position.set(Math.sin(a) * d, look.y + 0.35, Math.cos(a) * d);

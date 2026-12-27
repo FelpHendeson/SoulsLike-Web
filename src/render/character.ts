@@ -24,6 +24,7 @@ const EDGE: Record<string, [number, number, number, number, string]> = {
   arma_cravo: [0.1, 0.62, 0.36, 0.98, '#ff7a2f'], arma_simples: [0, 0.3, 0, 1.06, '#FFC24A'], arma_recruta: [0, 0.3, 0, 1.06, '#FFC24A'],
   arma_adaga: [0, 0.1, -0.05, 0.4, '#B06BFF'], arma_machado: [0.05, 0.42, 0.2, 0.6, '#FF9A4A'],
   arma_vidro: [0, 0.3, 0, 1.06, '#7FE0FF'], arma_foice: [0.12, 1.0, 0.7, 0.66, '#D66BFF'], arma_guarda: [0, 0.3, 0, 0.9, '#B9C8E6'],
+  arma_badalo: [0, 0.5, 0, 1.4, '#ffd27a'],
   arma_osso: [0, 0.2, 0, 0.9, '#9dffc0'], arma_lanca: [0, 0.7, 0, 1.3, '#9dffc0'], arma_femur: [0, 0.6, 0, 1.05, '#ffcf9a'], arma_conta: [0, 0.7, 0, 1.15, '#9dffc0'], arma_costela: [0.12, 1.0, 0.7, 0.66, '#D66BFF'],
 };
 /** Armas de um gume só, modeladas com ele em -X. Nos golpes a mão avança para +X, então elas entram viradas. */
@@ -199,7 +200,7 @@ function idlePose(model: Model): Record<string, Quaternion> {
   return p;
 }
 import { BufferAttribute, type BufferGeometry } from 'three';
-function fillWeapon(geo: BufferGeometry) {
+export function fillWeapon(geo: BufferGeometry) {
   const n = geo.getAttribute('position').count;
   geo.setAttribute('aGlow', new BufferAttribute(new Float32Array(n), 1));
   geo.setAttribute('color', new BufferAttribute(new Float32Array(n * 3).fill(1), 3));
@@ -217,7 +218,8 @@ export const HANDS: Record<string, { r: string; l?: string; scale?: number }> = 
   adagas: { r: 'dagger', l: 'dagger', scale: 1.15 }, cajado: { r: 'staff' }, foice: { r: 'foice' },
 };
 /** Armas modeladas para as mãos adultas. As famílias que faltam usam as da KayKit. */
-const ART_HANDS: Record<string, { r: string; l?: string; load: Load }> = {
+const ART_HANDS: Record<string, { r: string; l?: string; load?: Load }> = {
+  espadao: { r: 'arma_badalo' },
   cajado: { r: 'arma_cajado', load: 'cajado' }, adagas: { r: 'arma_adaga', l: 'arma_adaga', load: 'adagas' }, machado: { r: 'arma_machado', l: 'arma_escudo', load: 'escudo' }, foice: { r: 'arma_foice', load: 'foice' },
 };
 /** Armas com desenho próprio, que chega em segundo plano. Até lá, vale a da família. */
