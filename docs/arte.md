@@ -11,7 +11,8 @@ Etapa atual: as seis classes até o estágio III, Cravo, os três inimigos comun
 | `cenario.glb` | Peças e pintura feitas em `art/cenario.py` | Do projeto |
 | `patamar.glb` | Peças e pintura feitas em `art/patamar.py` | Do projeto |
 | `dungeon.glb` | Cenário da KayKit, baixado só no visual antigo | CC0 |
-| Animações | Clipes da KayKit, adaptados ao abrir o jogo por `src/render/retarget.ts` | CC0 |
+| `moves.glb` | Movimentos de corpo humano do Mesh2Motion, recortados por `scripts/build-moves.mjs` e adaptados ao abrir o jogo por `src/render/retarget.ts` | CC0 |
+| `anims.glb` | Clipes da KayKit, só para os bonecos do visual antigo | CC0 |
 
 Nenhum serviço pago nem gerador de imagem entrou no processo.
 
@@ -37,7 +38,7 @@ Nenhum serviço pago nem gerador de imagem entrou no processo.
 | Cenário do Poço: 46 peças e uma pintura de 2048 px | 27.119 no total | | 1 | 1,15 MB |
 | Patamar: 41 peças e uma pintura de 2048 px | 28.239 no total | | 1 | 1,04 MB, em segundo plano |
 
-As malhas usam os 23 ossos e os nomes da KayKit, sem clipe novo, e mais alguns só de balanço (pálpebras, mechas, abas, chaves e correntes), que os clipes não conhecem. A malha leve entra na qualidade baixa.
+As malhas usam os 23 ossos e os nomes da KayKit, e mais alguns só de balanço (pálpebras, mechas, abas, chaves e correntes), que os clipes não conhecem. A malha leve entra na qualidade baixa.
 
 | Cena | Chamadas antes | Agora | Triângulos antes | Agora |
 | --- | --- | --- | --- | --- |
@@ -54,7 +55,7 @@ As medidas da tabela são com o Guardião, que leva duas peças nas mãos. Em lu
 
 O teto para celular é de 150 chamadas e 250 mil triângulos. Os quadros por segundo em aparelho real ainda não foram medidos: o ambiente de desenvolvimento desenha por software.
 
-O primeiro download soma 11,6 MB, para um teto de 12 MB. O Couro de Guarda, os inimigos comuns e os moradores vêm em segundo plano, depois do título, e o traje do estágio III só ao vestir (`LATE`, em `src/render/assets.ts`). Enquanto a roupa não chega, o boneco segue com a anterior.
+O primeiro download soma 11,97 MB com os movimentos novos (0,23 MB), para um teto de 12 MB. O Couro de Guarda, os inimigos comuns e os moradores vêm em segundo plano, depois do título, e o traje do estágio III só ao vestir (`LATE`, em `src/render/assets.ts`). Enquanto a roupa não chega, o boneco segue com a anterior.
 
 ## Roupas e evolução
 
@@ -144,7 +145,7 @@ Em 844×390, com o Ceifador, a sala P9 teve 111 chamadas e até 205.535 triângu
 
 `art/ossos.py` monta os dois. Crânio, costelas, bacia, mãos e pés são volumes por distância, unidos e cortados em numpy e depois transformados em malha. O Colono tem maxilar torto, metade da camisa, grilhões e dedos compridos. O Besteiro usa capuz curto, peitoral de tiras, um ombro protegido e a aljava no quadril.
 
-A mão que mira aponta para +X, então as bestas, nova e antiga, entram viradas um quarto de volta (antes a antiga apontava para o lado). No corpo adulto a coronha vai ao ombro e a mão esquerda apoia à frente. Nos clipes em que o boneco se desmonta (`Death_C_Skeletons` e `Skeletons_Awaken_Floor`), o adulto cai e levanta inteiro. Escala, alcance e tempos não mudaram.
+A mão que mira aponta para +X, então as bestas, nova e antiga, entram viradas um quarto de volta (antes a antiga apontava para o lado). No corpo adulto a coronha vai ao ombro e a mão esquerda apoia à frente. Escala, alcance e tempos não mudaram.
 
 ![Colono e Besteiro, novo e antigo](img/esqueletos-do-poco.jpg)
 
@@ -209,13 +210,21 @@ Os quatro chegam em segundo plano, enquanto se cria o personagem. `loadPanel` es
 
 O Badalo (`arma_badalo`) está em `armas`, e o boneco de treino do Patamar (`arma_boneco`), em `armas2`.
 
-## Postura
+## Movimento
 
-Parado e andando, os braços pendem ao lado do corpo e a espada fica baixa. Correndo, os cotovelos fecham. Sem escudo, a defesa é com a espada nas duas mãos. Isso acontece ao adaptar os clipes; tempos, alcances e colisões continuam iguais.
+Os clipes da KayKit foram feitos para um boneco de perna curta. No corpo adulto viravam marcha de joelho alto, corrida agachada e golpe de perna dura. Os modelos novos usam agora 67 movimentos de corpo humano, em `src/data/moves.ts`:
+
+- `MOVES` diz de que clipe sai cada movimento, qual trecho, quando a arma corta (`hit`) e a que velocidade o pé não patina (`pace`).
+- `CHOREO` dá o gesto de cada golpe, por arma e por inimigo; `SKILL_MOVES`, o das técnicas; `MANNER`, o jeito próprio de alguém parar, andar ou trabalhar.
+- `COMMON` traduz os nomes da KayKit, que o jogo ainda usa por causa do visual antigo.
+
+Mudou um recorte? Rode `npm run moves`: ele baixa a biblioteca para `.cache` e refaz `public/assets/moves.glb` (226 KB).
+
+`retarget.ts` copia a rotação de cada osso no mundo, põe os pés no chão com a medida da perna e fecha a mão esquerda no cabo. `Character.travel` escolhe entre andar, trotar, correr e disparar pela velocidade, com o mesmo pé na frente ao trocar. De lado e de costas, o quadril vira para o caminho e o tronco continua no alvo. No golpe, `Character.attack` estica o clipe para o corte cair no instante do dano (nas medidas, até 50 ms, contra até 180 antes), segura os saltos no agachamento, e a lâmina gira até o fio ficar na frente. Tempos, alcances e colisões continuam iguais.
 
 ## Pegada
 
-Não há ossos de dedo no jogo, então a mão já sai fechada da malha. `Body.grip`, em `art/base.py`, encosta um cabo do raio da arma na palma, na linha dos nós dos dedos, e gira cada falange até tocar nele. Ao adaptar os clipes, a mão esquerda de Cravo segue o eixo do cabo, a dobra do pulso é limitada e o giro da mão é dividido com o antebraço. Andando, Cravo leva o machado nas duas mãos.
+Não há ossos de dedo no jogo, então a mão já sai fechada da malha. `Body.grip`, em `art/base.py`, encosta um cabo do raio da arma na palma, na linha dos nós dos dedos, e gira cada falange até tocar nele. Nos movimentos de duas mãos, a esquerda segue o eixo do cabo e o pulso gira em volta dele. Andando, Cravo, o Lanceiro e o Porta-Osso levam a arma nas duas mãos.
 
 ## Sensação de vida
 

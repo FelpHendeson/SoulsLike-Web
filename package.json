@@ -12,7 +12,8 @@
     "test": "vitest run",
     "e2e": "playwright test",
     "assets": "node scripts/build-assets.mjs",
-    "art": "node scripts/build-art.mjs"
+    "art": "node scripts/build-art.mjs",
+    "moves": "node scripts/build-moves.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.21.0",
