@@ -7,6 +7,8 @@ export interface Move {
   cut: readonly Cut[];
   /** Começo e fim do trecho em que a arma corta, em segundos do recorte. A regra estica o clipe em volta dele. */
   hit?: readonly [number, number];
+  /** Instante em que o corpo espera armado, quando não é o do golpe: no salto, agachado antes de sair do chão. */
+  hold?: number;
   /** Metros por segundo em que os pés não escorregam, para um corpo de escala 1. */
   pace?: number;
   /** Passada mais larga que a do original. */
@@ -25,9 +27,9 @@ export const MOVES = {
   escudo_erguido: m(['idle-shield']), espada_erguida: m(['sword-block', 0.2, 0.36]), torto: m(['zombie-idle-2']), mira: m(['rifle-idle']), mira_alta: m(['rifle-walk']),
   bracos_cruzados: m(['idle-foldarms']), conversa: m(['idle-talking']), martela: m(['hammering']),
   // Locomoção
-  anda: m(['walk-relaxed'], { pace: 1.21, stride: 1.3 }), trota: m(['rifle-run'], { pace: 3.29, upright: 0.25 }), corre: m(['jog'], { pace: 4.85, upright: 0.35 }), dispara: m(['sprint'], { pace: 7.4, upright: 0.2 }),
+  anda: m(['walk-relaxed'], { pace: 1.21, stride: 1.3 }), trota: m(['rifle-run'], { pace: 2.9, upright: 0.25 }), corre: m(['jog'], { pace: 4.85, upright: 0.35 }), dispara: m(['sprint'], { pace: 5.6, upright: 0.2 }),
   corre_baixo: m(['run-anime'], { pace: 5.03, upright: 0.15 }), recua: m(['walk-backwards'], { pace: 1.05, stride: 1.3 }), lado_l: m(['strafe-left'], { pace: 0.8 }), lado_r: m(['strafe-right'], { pace: 0.8 }),
-  anda_pesado: m(['walk-large'], { pace: 0.95, stride: 1.4 }), arrasta: m(['zombie-walk'], { pace: 1.16, stride: 1.2 }), avanca_torto: m(['zombie-run'], { pace: 4.49, upright: 0.2 }),
+  anda_pesado: m(['walk-large'], { pace: 1.1, stride: 1.4 }), arrasta: m(['zombie-walk'], { pace: 1.16, stride: 1.2 }), avanca_torto: m(['zombie-run'], { pace: 5.16, upright: 0.2 }),
   // Esquiva e reações
   rola: m(['roll', 0.1, 1.45]), salta_tras: m(['dodge-back']), desvia_l: m(['dodge-left']), desvia_r: m(['dodge-right']),
   apanha: m(['idle-shield-break', 0, 0.62]), cambaleia: m(['idle-shield-break']), ajoelhado: m(['tired-hunched']), ajoelha: m(['kneel', 0.35, 2.3]), senta: m(['sit-ground-idle']),
@@ -41,19 +43,19 @@ export const MOVES = {
   espada_rasante: m(['sword-dash-rm', 0, 1.45], { hit: [0.22, 0.4] }),
   // Uma mão
   uma1: m(['one-hand-slash-combo', 0, 0.85], { hit: [0.29, 0.53] }), uma2: m(['one-hand-slash-combo', 0.62, 1.7], { hit: [0.24, 0.5] }),
-  salto: m(['jump-attack', 0.25, 2.2], { hit: [0.76, 1.02] }),
+  salto: m(['jump-attack', 0.25, 2.2], { hit: [0.76, 1.02], hold: 0.28 }),
   // Duas mãos
   duas1: m(['two-handed-horizontal-swing', 0, 1.5], { hit: [0.38, 0.66], two: true }), duas2: m(['two-handed-overhead-slam', 0, 1.65], { hit: [0.53, 0.78], two: true }),
-  picareta: m(['mining', 0.1, 1.02], { hit: [0.33, 0.5], two: true }), haste: m(['staff-combo', 0, 1.6], { hit: [0.5, 0.75], two: true }), estocada: m(['spear-thrust'], { hit: [0.36, 0.56], two: true }),
-  arremessa: m(['spear-throw'], { hit: [0.5, 0.66] }), corrente: m(['overhandthrow'], { hit: [0.33, 0.47] }),
+  picareta: m(['mining', 0.1, 1.02], { hit: [0.33, 0.5], two: true }), estocada: m(['spear-thrust'], { hit: [0.36, 0.56], two: true }),
+  arremessa: m(['spear-throw'], { hit: [0.5, 0.66] }), corrente: m(['overhandthrow'], { hit: [0.26, 0.42] }),
   // Adagas
   dupla1: m(['dual-wield-combo', 0, 0.68], { hit: [0.2, 0.45] }), dupla2: m(['dual-wield-combo', 0.4, 1.05], { hit: [0.13, 0.28] }), dupla3: m(['dual-wield-combo', 0.88, 2.0], { hit: [0.2, 0.42] }), cruz: m(['dual-wield-cross-slash'], { hit: [0.34, 0.52] }),
   faca: m(['knife-throw'], { hit: [0.23, 0.36] }),
   // Escudo, magia e corpo
   escudada: m(['fighting-left-jab'], { hit: [0.27, 0.42] }), investe: m(['shield-dash-rm', 0.05, 1.0], { hit: [0.12, 0.5] }),
   conjura: m([['spell-simple-enter'], ['spell-simple-shoot', 0.03], ['spell-simple-exit', 0.03]], { hit: [0.6, 0.72] }), ergue: m(['power-burst', 0.3, 3.0], { hit: [1.28, 1.58] }), brada: m(['angry'], { hit: [0.25, 0.55] }),
-  atira: m(['rifle-fire'], { hit: [0.06, 0.2] }), recarrega: m(['rifle-reload']),
-  garra: m(['zombie-scratch'], { hit: [0.49, 0.7] }), cai_em_cima: m(['attack-ground-pound', 0.85, 2.7], { hit: [0.58, 0.75] }), ruge: m(['zombie-yell', 0.2, 2.6]),
+  atira: m(['rifle-fire'], { hit: [0.06, 0.2] }),
+  garra: m(['zombie-scratch'], { hit: [0.49, 0.7] }), ruge: m(['zombie-yell', 0.2, 2.6]),
 } satisfies Record<string, Move>;
 export type MoveName = keyof typeof MOVES;
 export const moveOf = (n: MoveName): Move => MOVES[n];
@@ -77,9 +79,11 @@ export const CHOREO: Record<string, Record<string, MoveName>> = {
   machado: { leve1: 'uma1', leve2: 'uma2', leve3: 'espada_pesada', pesado: 'salto', critico: 'salto' },
   adagas: { leve1: 'dupla1', leve2: 'dupla2', leve3: 'dupla3', pesado: 'cruz', critico: 'cruz' },
   cajado: { leve1: 'uma1', leve2: 'uma2', leve3: 'estocada', pesado: 'duas2', critico: 'duas2' },
-  foice: { leve1: 'duas1', leve2: 'haste', leve3: 'espada3', pesado: 'duas2', critico: 'duas2' },
+  foice: { leve1: 'duas1', leve2: 'picareta', leve3: 'espada3', pesado: 'duas2', critico: 'duas2' },
   espadao: { leve1: 'duas1', leve2: 'duas2', leve3: 'espada3', pesado: 'picareta', critico: 'picareta' },
-  colono: { agarrao: 'garra', queda: 'cai_em_cima' },
+  // Espada na mão de quem conjura: golpes de uma mão, giros e avanço, sem o peso do Espadachim.
+  lamina: { leve1: 'uma1', leve2: 'uma2', leve3: 'espada3', pesado: 'espada_rasante', critico: 'cruz' },
+  colono: { agarrao: 'garra', queda: 'salto' },
   besteiro: { virote: 'atira' },
   esquecido: { corte: 'uma1', contracorte: 'uma2', empurrao: 'escudada' },
   cravo: { machadada: 'duas2', vai: 'duas1', volta: 'espada3', racha: 'salto', corrente: 'corrente' },
@@ -87,7 +91,7 @@ export const CHOREO: Record<string, Record<string, MoveName>> = {
   lanceiro: { estocada: 'estocada', varrida: 'duas1' },
   acolita: { tresossos: 'conjura', bencao: 'ergue', empurra: 'uma2' },
   portaosso: { marretada: 'picareta', ida: 'duas1', esmaga: 'duas2', investida: 'investe' },
-  catraca: { conta: 'conjura', roda: 'arremessa', cajado1: 'duas1', cajado2: 'haste', pressa1: 'uma1', pressa2: 'uma2', pressa3: 'salto', total: 'ergue', chamar: 'ergue' },
+  catraca: { conta: 'conjura', roda: 'arremessa', cajado1: 'duas1', cajado2: 'uma2', pressa1: 'uma1', pressa2: 'uma2', pressa3: 'salto', total: 'ergue', chamar: 'ergue' },
 };
 /** Técnicas e Dons têm gesto próprio, seja qual for a arma. */
 export const SKILL_MOVES: Record<string, MoveName> = {
@@ -106,5 +110,5 @@ export const MANNER: Record<string, Record<string, MoveName>> = {
   esquecido: { Blocking: 'escudo_erguido' },
   cravo: { anda: 'anda_pesado' }, portaosso: { anda: 'anda_pesado' },
   tome: { Idle: 'bracos_cruzados' }, zita: { Idle: 'conversa' }, bento: { Interact: 'martela', Idle: 'solto' },
-  adagas: { corre: 'corre_baixo' },
+  adagas: { corre: 'corre_baixo', Idle: 'solto' }, lamina: { corre: 'corre_baixo' },
 };

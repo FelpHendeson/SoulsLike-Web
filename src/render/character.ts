@@ -201,7 +201,7 @@ export class Character {
     let name: MoveName = GAIT[this.gait]![0], sense = 1, turn = rel;
     if (this.way === 'l' || this.way === 'r') { name = `lado_${this.way}`; turn = rel - (this.way === 'l' ? 1 : -1) * Math.PI / 2; }
     else if (this.way === 'tras') { turn = rel - Math.sign(rel) * Math.PI; if (slow) name = 'recua'; else { name = 'trota'; sense = -1; } }
-    this.twistGoal = Math.max(-1.25, Math.min(1.25, turn));
+    this.twistGoal = Math.max(-1.4, Math.min(1.4, turn));
     const move = moveOf(MANNER[this.cast]?.[name] ?? name), pace = move.pace ?? 1.5;
     this.start(name, 0.13, sense * Math.min(2.4, Math.max(0.45, v / pace)), true, false);
   }
@@ -213,23 +213,30 @@ export class Character {
   }
   private poseKey = '';
   clearPose() { this.poseKey = ''; if (this.life) { this.life.strain = 0; this.life.dead = false; } }
+  /**
+   * Até quando a arma espera armada. A regra dá o dano no primeiro instante do trecho ativo, então o braço, que ainda tem
+   * a sobra das molas, precisa sair antes para chegar ao alvo junto com ela.
+   */
+  ready(windup: number, active: number) { return this.life ? windup - Math.min(active * 0.5 + 35, windup * 0.4) : windup; }
   /** `act` é o golpe na simulação: ele escolhe o gesto na coreografia; sem ele, vale o clipe pedido. */
   attack(name: string, t: number, windup: number, active: number, recovery: number, key: string, act = '') {
-    let [a, b] = IMPACT[name] ?? [0.35, 0.5];
+    let [a, b] = IMPACT[name] ?? [0.35, 0.5], hold = 0, leap = 0;
     if (this.life) {
       name = SKILL_MOVES[act] ?? CHOREO[this.cast]?.[act] ?? moveFor(name) ?? name;
       const move = moveOf(name as MoveName), span = clipFor(this.model, name)!.duration;
       if (move.hit) { a = move.hit[0] / span; b = move.hit[1] / span; }
+      if (move.hold && move.hit) { hold = move.hold / span; leap = (move.hit[0] - move.hold) * 1000; }
     }
+    recovery += windup; windup = this.ready(windup, active); recovery -= windup;
     // Antecipação: chega depressa à pose armada, segura e solta.
-    const k = Math.min(1, t / windup), wind = k < 0.55 ? (k / 0.55) ** 0.7 * 0.8 : 0.8 + ((k - 0.55) / 0.45) ** 3 * 0.2;
-    const f = t < windup ? a * wind : t < windup + active ? a + (b - a) * ((t - windup) / active) : b + (0.97 - b) * (1 - (1 - Math.min(1, (t - windup - active) / recovery)) ** 1.6);
+    const k = Math.min(1, t / windup), wind = k < 0.55 ? (k / 0.55) ** 0.7 * 0.8 : 0.8 + ((k - 0.55) / 0.45) ** 3 * 0.2, off = 1 - Math.min(0.65, leap / windup);
+    const f = t < windup ? (!hold ? a * wind : k < off ? hold * Math.min(1, k / off / 0.6) ** 0.7 : hold + (a - hold) * ((k - off) / (1 - off))) : t < windup + active ? a + (b - a) * ((t - windup) / active) : b + (0.97 - b) * (1 - (1 - Math.min(1, (t - windup - active) / recovery)) ** 1.6);
     let strain = 0;
     if (this.life) {
       const old = this.life.strain; strain = t < windup ? -Math.min(1, k * 1.8) : t < windup + active ? 1 : Math.max(0, 1 - (t - windup - active) / (recovery * 0.6));
       if (old <= 0 && strain > 0.9) this.life.punch(0.07);
     }
-    this.pose(name, f, key, Math.min(0.12, windup / 2000), strain);
+    this.pose(name, f, key, Math.min(0.16, windup * 0.0006), strain);
   }
   /** Gira o quadril para o lado do passo e devolve o giro na coluna. */
   private turnHips(dt: number) {
@@ -321,7 +328,7 @@ export function makeHero(worn: Worn, family: string | null, look: { skin: number
   if (art) { c.hold('r', art.r); c.hold('l', (art.l && look3d?.shield) ?? art.l ?? null); }
   else if (family === 'espada' && isSculpted(model)) c.hold('r', worn.weapon === 'esp_vidro' ? 'arma_vidro' : (worn.plus ?? 0) >= 4 ? 'arma_recruta' : 'arma_simples');
   else if (family) { const h = HANDS[family]!; c.hold('r', h.r, h.scale ?? 1, classId === 'lamina' ? '#bfeaff' : undefined); c.hold('l', h.l ?? null, h.scale ?? 1); }
-  if (family) c.cast = family;
+  if (family) c.cast = classId === 'lamina' && family === 'espada' ? 'lamina' : family;
   if (c.life) c.carry(!!family && family !== 'espada' && family !== 'cajado' && family !== 'foice', art?.load ?? (family === 'espadao' ? 'duas' : undefined));
   return c;
 }

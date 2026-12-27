@@ -22,7 +22,7 @@ it('moves.glb traz todos os movimentos da lista, na mesma duração em que o gol
   expect(used.filter((n) => !(n in MOVES))).toEqual([]);
 });
 it('todo golpe de arma e de inimigo tem coreografia própria, com o instante do corte marcado', () => {
-  for (const f of Object.keys(FAMILIES)) for (const id of ['leve1', 'leve2', 'leve3', 'pesado', 'critico']) expect(moveOf(CHOREO[f]![id]!).hit, `${f} ${id}`).toBeDefined();
-  const foes = Object.values(CHOREO).slice(Object.keys(FAMILIES).length);
+  for (const f of [...Object.keys(FAMILIES), 'lamina']) for (const id of ['leve1', 'leve2', 'leve3', 'pesado', 'critico']) expect(moveOf(CHOREO[f]![id]!).hit, `${f} ${id}`).toBeDefined();
+  const foes = Object.entries(CHOREO).filter(([who]) => !(who in FAMILIES) && who !== 'lamina').map(([, c]) => c);
   for (const s of steps) expect(foes.some((c) => c[s.id] && moveOf(c[s.id]!).hit), s.id).toBe(true);
 });

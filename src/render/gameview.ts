@@ -459,7 +459,7 @@ export class GameView {
   private gesture(c: Character, dt: number, real: boolean) {
     const w = this.world!, p = w.player, act = p.act, idle = c.load === 'foice' && p.lock === null ? 'Idle' : w.stats.fam.idle;
     if (act?.type === 'attack') {
-      const a = act.atk, t = act.charging > 0 ? a.windup * 0.99 : act.t;
+      const a = act.atk, t = act.charging > 0 ? c.ready(a.windup, a.active) * 0.99 : act.t;
       c.attack(a.clip, t, a.windup, a.active, a.recovery, `${a.id}:${act.combo}`, a.id);
       if (real && act.charging > 0 && Math.random() < 0.5) this.effects.rise(p.pos, CLASSES[w.save.hero.classId!].color, 1);
     } else if (act?.type === 'dodge') c.pose({ f: 'Dodge_Forward', b: 'Dodge_Backward', l: 'Dodge_Left', r: 'Dodge_Right' }[act.dir], act.t / DODGE_MS, 'dodge', 0.04);

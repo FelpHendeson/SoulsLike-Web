@@ -55,7 +55,7 @@ As medidas da tabela são com o Guardião, que leva duas peças nas mãos. Em lu
 
 O teto para celular é de 150 chamadas e 250 mil triângulos. Os quadros por segundo em aparelho real ainda não foram medidos: o ambiente de desenvolvimento desenha por software.
 
-O primeiro download soma 11,99 MB com os movimentos novos (0,25 MB), para um teto de 12 MB. O Couro de Guarda, os inimigos comuns e os moradores vêm em segundo plano, depois do título, e o traje do estágio III só ao vestir (`LATE`, em `src/render/assets.ts`). Enquanto a roupa não chega, o boneco segue com a anterior.
+O primeiro download soma 11,97 MB com os movimentos novos (0,23 MB), para um teto de 12 MB. O Couro de Guarda, os inimigos comuns e os moradores vêm em segundo plano, depois do título, e o traje do estágio III só ao vestir (`LATE`, em `src/render/assets.ts`). Enquanto a roupa não chega, o boneco segue com a anterior.
 
 ## Roupas e evolução
 
@@ -198,15 +198,15 @@ Nenhuma dessas vistas passou de 137 chamadas de desenho. Em 1280×720, a O2 cheg
 
 ## Movimento
 
-Os clipes da KayKit foram feitos para um boneco de perna curta. No corpo adulto viravam marcha de joelho alto, corrida agachada e golpe de perna dura. Os modelos novos usam agora 70 movimentos de corpo humano, em `src/data/moves.ts`:
+Os clipes da KayKit foram feitos para um boneco de perna curta. No corpo adulto viravam marcha de joelho alto, corrida agachada e golpe de perna dura. Os modelos novos usam agora 67 movimentos de corpo humano, em `src/data/moves.ts`:
 
 - `MOVES` diz de que clipe sai cada movimento, qual trecho, quando a arma corta (`hit`) e a que velocidade o pé não patina (`pace`).
 - `CHOREO` dá o gesto de cada golpe, por arma e por inimigo; `SKILL_MOVES`, o das técnicas; `MANNER`, o jeito próprio de alguém parar, andar ou trabalhar.
 - `COMMON` traduz os nomes da KayKit, que o jogo ainda usa por causa do visual antigo.
 
-Mudou um recorte? Rode `npm run moves`: ele baixa a biblioteca para `.cache` e refaz `public/assets/moves.glb` (241 KB).
+Mudou um recorte? Rode `npm run moves`: ele baixa a biblioteca para `.cache` e refaz `public/assets/moves.glb` (226 KB).
 
-`retarget.ts` copia a rotação de cada osso no mundo, põe os pés no chão com a medida da perna e fecha a mão esquerda no cabo. `Character.travel` escolhe entre andar, trotar, correr e disparar pela velocidade, com o mesmo pé na frente ao trocar. De lado e de costas, o quadril vira para o caminho e o tronco continua no alvo. No golpe, `Character.attack` estica o clipe para o corte cair no tempo que a simulação manda, e a lâmina gira até o fio ficar na frente. Tempos, alcances e colisões continuam iguais.
+`retarget.ts` copia a rotação de cada osso no mundo, põe os pés no chão com a medida da perna e fecha a mão esquerda no cabo. `Character.travel` escolhe entre andar, trotar, correr e disparar pela velocidade, com o mesmo pé na frente ao trocar. De lado e de costas, o quadril vira para o caminho e o tronco continua no alvo. No golpe, `Character.attack` estica o clipe para o corte cair no instante do dano (nas medidas, até 50 ms, contra até 180 antes), segura os saltos no agachamento, e a lâmina gira até o fio ficar na frente. Tempos, alcances e colisões continuam iguais.
 
 ## Pegada
 
