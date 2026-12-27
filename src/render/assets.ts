@@ -8,14 +8,15 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { settings } from '../platform/settings';
 import { characterMaterial, inkMaterial, outlineMaterial, sculptedMaterial, type CharacterMaterial } from './materials';
-import { type Carry, type Load, readSkeleton, retarget, type Skeletal } from './retarget';
+import { COMMON, type MoveName } from '../data/moves';
+import { type Arms, type Human, isMove, perform, readHuman, readSkeleton, type Skeletal } from './retarget';
 
 declare global { interface Window { __ASSETS?: Record<string, string> } }
 
 export type Model = 'knight' | 'barbarian' | 'mage' | 'rogue' | 'rogue_hooded' | 'skeleton_minion' | 'skeleton_rogue' | Sculpted;
 /** Personagens modelados para o jogo (pasta art/), de proporção adulta. */
-export type Sculpted = 'descartado' | 'guarda' | 'espadachim' | 'mago2' | 'assassino2' | 'guardiao2' | 'lamina2' | 'ceifador2' | 'mago3' | 'assassino3' | 'guardiao3' | 'lamina3' | 'ceifador3' | 'cinzas' | 'costelas' | 'treino' | 'cravo' | 'esquecido' | 'bento' | 'zita' | 'tome' | 'colono' | 'besteiro' | 'ossario' | 'lanceiro' | 'acolita' | 'portaosso' | 'catraca';
-const SCULPTED: Sculpted[] = ['descartado', 'guarda', 'espadachim', 'mago2', 'assassino2', 'guardiao2', 'lamina2', 'ceifador2', 'mago3', 'assassino3', 'guardiao3', 'lamina3', 'ceifador3', 'cinzas', 'costelas', 'treino', 'cravo', 'esquecido', 'bento', 'zita', 'tome', 'colono', 'besteiro', 'ossario', 'lanceiro', 'acolita', 'portaosso', 'catraca'];
+export type Sculpted = 'descartado' | 'guarda' | 'espadachim' | 'mago2' | 'assassino2' | 'guardiao2' | 'lamina2' | 'ceifador2' | 'mago3' | 'assassino3' | 'guardiao3' | 'lamina3' | 'ceifador3' | 'cinzas' | 'costelas' | 'treino' | 'cravo' | 'esquecido' | 'bento' | 'zita' | 'tome' | 'colono' | 'besteiro' | 'ossario' | 'lanceiro' | 'acolita' | 'portaosso' | 'catraca' | 'marga' | 'crianca' | 'aurel' | 'othon';
+const SCULPTED: Sculpted[] = ['descartado', 'guarda', 'espadachim', 'mago2', 'assassino2', 'guardiao2', 'lamina2', 'ceifador2', 'mago3', 'assassino3', 'guardiao3', 'lamina3', 'ceifador3', 'cinzas', 'costelas', 'treino', 'cravo', 'esquecido', 'bento', 'zita', 'tome', 'colono', 'besteiro', 'ossario', 'lanceiro', 'acolita', 'portaosso', 'catraca', 'marga', 'crianca', 'aurel', 'othon'];
 export const isSculpted = (m: Model): m is Sculpted => (SCULPTED as Model[]).includes(m);
 const MODELS: Model[] = ['knight', 'barbarian', 'mage', 'rogue', 'rogue_hooded', 'skeleton_minion', 'skeleton_rogue'];
 export interface Palette { skin?: string; hair?: string; cloth?: string }
@@ -29,6 +30,9 @@ export const sceneryKit = (old: boolean, level = ''): Kit => (old ? oldKit : lev
 function readKit(g: GLTF, fresh: boolean): Kit {
   const pieces = new Map<string, BufferGeometry>();
   for (const node of g.scene.children) pieces.set(node.name, bake(node));
+  // O entulho vem deslocado do pivô; sem centrar, a pedra aparece longe de onde bloqueia.
+  const rubble = pieces.get('rubble_half');
+  if (rubble) { rubble.computeBoundingBox(); const b = rubble.boundingBox!; rubble.translate(-(b.min.x + b.max.x) / 2, 0, -(b.min.z + b.max.z) / 2); }
   const map = crisp(firstMap(g.scene));
   if (fresh) map.anisotropy = 4;
   return { pieces, map, fresh };
@@ -36,13 +40,13 @@ function readKit(g: GLTF, fresh: boolean): Kit {
 /** O cenário antigo só é baixado por quem escolhe o visual antigo. Diz se acabou de chegar. */
 export async function loadOldKit(): Promise<boolean> {
   if (oldKit) return false;
-  await (oldComing ??= load('dungeon.glb').then((g) => { oldKit = readKit(g, false); }).catch(() => { oldComing = null; }));
+  await (oldComing ??= insist('dungeon.glb').then((g) => { oldKit = readKit(g, false); }).catch(() => { oldComing = null; }));
   return !!oldKit;
 }
 /** As peças do Patamar chegam em segundo plano; até lá ele usa as do Poço. Diz se acabaram de chegar. */
 export async function loadTownKit(): Promise<boolean> {
   if (townKit) return false;
-  await (townComing ??= load('patamar.glb').then((g) => { townKit = { ...readKit(g, true), town: true }; }).catch(() => { townComing = null; }));
+  await (townComing ??= insist('patamar.glb').then((g) => { townKit = { ...readKit(g, true), town: true }; }).catch(() => { townComing = null; }));
   return !!townKit;
 }
 /** Crânios, fichas, velas e móveis do Ossuário: vêm numa malha só, lado a lado, nesta ordem (art/ossario_cena.py). */
@@ -53,7 +57,7 @@ export const ossuaryKit = () => boneKit;
 /** Diz se as peças acabaram de chegar. */
 export async function loadBoneKit(): Promise<boolean> {
   if (boneKit) return false;
-  await (bonesComing ??= load('ossos.glb').then((g) => {
+  await (bonesComing ??= insist('ossos.glb').then((g) => {
     const all = bake(g.scene), pos = all.getAttribute('position'), uv = all.getAttribute('uv'), nor = all.getAttribute('normal'), ix = all.index!, pieces = new Map<string, BufferGeometry>();
     const cuts: number[][] = BONES.map(() => []);
     for (let i = 0; i < ix.count; i += 3) { const at = Math.round((pos.getX(ix.getX(i)) + pos.getX(ix.getX(i + 1)) + pos.getX(ix.getX(i + 2))) / 3 / BONE_STEP); cuts[at]?.push(ix.getX(i), ix.getX(i + 1), ix.getX(i + 2)); }
@@ -83,24 +87,36 @@ async function load(name: string): Promise<GLTF> {
   return loader.loadAsync(`${import.meta.env.BASE_URL}assets/${name}`);
 }
 
+/** Para o que vem em segundo plano: se a rede falhar, tenta mais três vezes, cada vez com mais folga. */
+async function insist(name: string): Promise<GLTF> {
+  for (const wait of [2, 5, 15]) {
+    try { return await load(name); } catch { await new Promise((r) => setTimeout(r, wait * 1000)); }
+  }
+  return load(name);
+}
+
+/** Os bonecos da KayKit só são baixados por quem escolhe o visual antigo ou compara no Estúdio. */
+let oldBodies: Promise<void> | null = null;
+export function loadOldBodies(): Promise<void> {
+  return (oldBodies ??= Promise.all(MODELS.map((m) => insist(`${m}.glb`))).then((list) => list.forEach((g, i) => templates.set(MODELS[i]!, { root: g.scene, map: crisp(firstMap(g.scene)) }))).catch(() => { oldBodies = null; }));
+}
+export const hasOldBodies = () => templates.size === MODELS.length;
+/** O visual antigo só vale depois que os bonecos dele chegam. */
+export const oldLook = () => settings.value.visual === 'antigo' && hasOldBodies();
+
 export async function loadAssets(onProgress: (done: number, total: number) => void) {
-  const early = SCULPTED.filter((m) => !LATE.includes(m)), files = [...MODELS, ...early].map((m) => `${m}.glb`).concat('anims.glb', 'cenario.glb', 'weapons.glb', 'armas.glb');
+  const early = SCULPTED.filter((m) => !LATE.includes(m)), files = early.map((m) => `${m}.glb`).concat('anims.glb', 'moves.glb', 'cenario.glb', 'weapons.glb', 'armas.glb');
   let done = 0;
-  const [scenery, arms, newArms, anims, ...models] = await Promise.all([...files.slice(-3), 'anims.glb', ...files.slice(0, -4)].map(async (f) => {
+  const [scenery, arms, newArms, anims, moves, ...models] = await Promise.all([...files.slice(-3), 'anims.glb', 'moves.glb', ...files.slice(0, -5)].map(async (f) => {
     const g = await load(f);
     onProgress(++done, files.length);
     return g;
   }));
   for (const c of anims!.animations) clips.set(c.name, c);
-  models.splice(MODELS.length).forEach((g, i) => sculpted.set(early[i]!, sculpt(g!.scene)));
-  source = readSkeleton(anims!.scene, sculpted.get('cravo')!.names);
-  models.forEach((g, i) => {
-    let map: Texture | null = null;
-    g!.scene.traverse((o) => { map ??= ((o as Mesh).material as MeshStandardMaterial | undefined)?.map ?? null; });
-    templates.set(MODELS[i]!, { root: g!.scene, map: crisp(map!) });
-  });
+  models.forEach((g, i) => sculpted.set(early[i]!, sculpt(g!.scene)));
+  human = readHuman(moves!.scene, moves!.animations[0]!);
   newKit = readKit(scenery!, true);
-  if (settings.value.visual === 'antigo') await loadOldKit();
+  if (settings.value.visual === 'antigo') await Promise.all([loadOldKit(), loadOldBodies()]);
   for (const node of arms!.scene.children) weapons.set(node.name, { geo: smoothNormals(bake(node)), map: crisp(firstMap(node)) });
   readArms(newArms!.scene);
 }
@@ -114,10 +130,10 @@ function readArms(from: Group) {
 let boneArms: Promise<void> | null = null;
 /** As armas do Ossuário também ficam fora do primeiro download; até lá, a família usa a arma comum. */
 export function loadBoneArms(): Promise<void> {
-  return (boneArms ??= load('armas2.glb').then((g) => { readArms(g.scene); arrived.value++; }).catch(() => { boneArms = null; }));
+  return (boneArms ??= insist('armas2.glb').then((g) => { readArms(g.scene); arrived.value++; }).catch(() => { boneArms = null; }));
 }
 /** Fora do primeiro download: roupas e pessoas chegam em segundo plano. Até lá vale a roupa anterior ou o modelo antigo. */
-const LATE: Sculpted[] = ['guarda', 'espadachim', 'mago2', 'assassino2', 'guardiao2', 'lamina2', 'ceifador2', 'mago3', 'assassino3', 'guardiao3', 'lamina3', 'ceifador3', 'cinzas', 'costelas', 'treino', 'esquecido', 'bento', 'zita', 'tome', 'colono', 'besteiro', 'ossario', 'lanceiro', 'acolita', 'portaosso', 'catraca'];
+const LATE: Sculpted[] = ['guarda', 'espadachim', 'mago2', 'assassino2', 'guardiao2', 'lamina2', 'ceifador2', 'mago3', 'assassino3', 'guardiao3', 'lamina3', 'ceifador3', 'cinzas', 'costelas', 'treino', 'esquecido', 'bento', 'zita', 'tome', 'colono', 'besteiro', 'ossario', 'lanceiro', 'acolita', 'portaosso', 'catraca', 'marga', 'crianca', 'aurel', 'othon'];
 export const isLoaded = (m: Model) => !isSculpted(m) || sculpted.has(m);
 const coming = new Map<Model, Promise<void>>();
 /** Sobe a cada roupa que chega, para as telas abertas se redesenharem. */
@@ -125,8 +141,8 @@ export const arrived = signal(0);
 export function loadLate(m: Model): Promise<void> {
   if (isLoaded(m)) return Promise.resolve();
   let p = coming.get(m);
-  // Sem rede, o próximo pedido tenta de novo.
-  if (!p) coming.set(m, (p = load(`${m}.glb`).then((g) => { sculpted.set(m as Sculpted, sculpt(g.scene)); arrived.value++; }).catch(() => { coming.delete(m); })));
+  // Se nem insistindo chegar, o próximo pedido começa de novo.
+  if (!p) coming.set(m, (p = insist(`${m}.glb`).then((g) => { sculpted.set(m as Sculpted, sculpt(g.scene)); arrived.value++; }).catch(() => { coming.delete(m); })));
   return p;
 }
 function crisp(t: Texture) { t.colorSpace = SRGBColorSpace; t.magFilter = LinearFilter; t.anisotropy = 2; return t; }
@@ -295,7 +311,7 @@ function sample(d: ImageData, u: number, v: number, out: Color): Color {
 // --- Modelos novos ---
 interface Sculpt { root: Object3D; map: Texture; names: string[]; inverses: Matrix4[]; base: BufferGeometry; index: Record<string, BufferAttribute>; skeleton: Skeletal; clips: Map<string, AnimationClip> }
 const sculpted = new Map<Sculpted, Sculpt>();
-let source: Skeletal;
+let human: Human;
 
 function sculpt(scene: Group): Sculpt {
   const meshes: SkinnedMesh[] = [];
@@ -359,26 +375,16 @@ export function looseMask(model: Sculpted): { geo: BufferGeometry; map: Texture;
   geo.setIndex(s.index.mascara);
   return { geo, map: s.map, head: s.inverses[s.names.indexOf('head')]! };
 }
-/** Andando, Cravo leva o machado nas duas mãos e o herói mantém a espada firme ao lado do corpo. */
-function carryFor(model: Model, name: string): Carry | undefined {
-  // O besteiro anda e espera com a besta no ombro.
-  if (model === 'besteiro') { const clip = /^(Idle|Walking|Running)/.test(name) && clips.get('2H_Ranged_Aiming'); return clip ? { clip, l: 1, r: 1 } : undefined; }
-  if (!/^(Walking|Running)/.test(name)) return undefined;
-  // Marreta e lança também vão nas duas mãos.
-  const boss = model === 'cravo' || model === 'portaosso' || model === 'lanceiro', clip = clips.get(boss ? '2H_Melee_Idle' : 'Idle');
-  return clip && { clip, l: boss ? 0.92 : 0, r: boss ? 0.92 : 0.6 };
-}
-export const SWORD_GUARD = 'Guarda';
-/** Clipe para o corpo do modelo: o original na KayKit, adaptado uma vez nos novos. */
-export function clipFor(model: Model, name: string, load?: Load): AnimationClip | undefined {
-  // Sem escudo, o herói apara com a espada nas duas mãos: a base de duas mãos com pegada curta.
-  const swordGuard = name === SWORD_GUARD, clip = clips.get(swordGuard ? '2H_Melee_Idle' : name);
-  if (!clip || !isSculpted(model)) return clip;
-  const s = sculpted.get(model)!;
-  // Só os clipes fora do golpe mudam com a carga; os outros servem a todas as armas.
-  const own = load && (load === 'besta' ? /^(Idle|Walking|Running|2H_Ranged)/ : /^(Idle|Walking|Running|Interact|Use_Item)/).test(name) ? load : undefined, key = own ? `${name}|${own}` : name;
+/** O movimento pedido, seja pelo nome próprio ou pelo da KayKit. */
+export const moveFor = (name: string): MoveName | undefined => (isMove(name) ? name : COMMON[name]);
+/** Clipe para o corpo do modelo: o da KayKit nos bonecos dela, o movimento humano, montado uma vez, nos novos. */
+export function clipFor(model: Model, name: string, arms: Arms | null = null): AnimationClip | undefined {
+  if (!isSculpted(model)) return clips.get(name);
+  const move = moveFor(name), s = sculpted.get(model)!;
+  if (!move) return undefined;
+  const key = arms ? `${move}|${arms.move}|${arms.l}|${arms.r}` : move;
   let made = s.clips.get(key);
-  if (!made) s.clips.set(key, (made = retarget(clip, source, s.skeleton, carryFor(model, name), swordGuard ? -0.095 : undefined, own)));
+  if (!made) s.clips.set(key, (made = perform(move, human, s.skeleton, arms)));
   return made;
 }
 

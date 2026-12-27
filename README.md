@@ -51,6 +51,12 @@ npm run e2e        # navegador: história, morte, chefe, gamepad e toque
 | `scripts` | Geração dos modelos compactados e dos ícones. |
 | `art` | Escultura e pintura dos personagens e do cenário, em Python com Blender. |
 
+## Agentes e skills de revisão
+
+`.claude/agents` tem oito especialistas para o Claude Code, cada um com uma personalidade: game designer, level designer, world designer, roteirista, coreógrafo, designer de HUD, diretor de arte e jogador de primeira viagem. O ofício de cada um fica em `.claude/skills`. `/revisar-jogo` chama a equipe e junta os laudos.
+
+`node scripts/fotos.mjs <pasta> <poco|ossuario|patamar|lista.json> [celular]` fotografa as salas. Precisa antes de `npx vite build --mode e2e --outDir dist-e2e`.
+
 ## Documentação
 
 | Documento | O que tem |
@@ -71,10 +77,11 @@ python3 art/cenario.py              # Poço: paredes, pisos e objetos; não prec
 python3 art/patamar.py              # Patamar
 npm run art                         # malha leve, compressão e public/assets
 npm run art -- cenario patamar ossos # só os cenários; armas2 são as armas de osso
+npm run moves                       # movimentos: refaz moves.glb a partir de src/data/moves.ts
 ```
 
 Origem, medidas e orçamento estão em [docs/arte.md](docs/arte.md). O **Estúdio de arte**, na tela inicial, mostra o modelo novo e o antigo lado a lado.
 
 ## Licenças de terceiros
 
-Modelos e animações dos pacotes KayKit, de Kay Lousberg (CC0). Malha humana de base e variações de corpo do MakeHuman (CC0). Fontes Chakra Petch e Alegreya Sans (SIL OFL). As licenças dos modelos estão em `public/assets/licenses`.
+Modelos e animações dos pacotes KayKit, de Kay Lousberg (CC0). Movimentos dos personagens do Mesh2Motion (CC0). Malha humana de base e variações de corpo do MakeHuman (CC0). Fontes Chakra Petch e Alegreya Sans (SIL OFL). As licenças dos modelos estão em `public/assets/licenses`.

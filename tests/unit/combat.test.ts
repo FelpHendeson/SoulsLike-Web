@@ -1,9 +1,11 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { CLASSES } from '../../src/data/classes';
 import { ENEMIES } from '../../src/data/enemies';
+import { STEPS } from '../../src/data/evolution';
 import type { ClassId, Family } from '../../src/data/types';
 import { FAMILIES } from '../../src/data/weapons';
 import { SKILLS } from '../../src/data/skills';
+import { levelCost } from '../../src/sim/rules';
 import { initPhysics } from '../../src/sim/physics';
 import type { Save } from '../../src/sim/save';
 import { STEP, World } from '../../src/sim/world';
@@ -265,8 +267,14 @@ function fights(boss: string, ready: (cls: ClassId, s: Save) => void) {
 }
 const MAIN: Record<ClassId, 'arcano' | 'forca' | 'destreza'> = { espadachim: 'destreza', mago: 'arcano', assassino: 'destreza', guardiao: 'forca', lamina: 'arcano', ceifador: 'destreza' };
 describe('equilíbrio', () => {
+  it('limpar tudo uma vez, com a arma em +3, dá o nível da evolução antes da Catraca', () => {
+    const fios = ['poco', 'ossuario'].flatMap((z) => Object.values(levels[z as 'poco' | 'ossuario'].rooms).flatMap((r) => r.enemies)).map((e) => e.split(' ').pop()!).filter((id) => id !== 'catraca').reduce((a, id) => a + ENEMIES[id]!.threads, 0);
+    let need = [1, 2, 3].reduce((a, to) => a + Math.round(80 * to ** 1.4), 0);
+    for (let l = 1; l < STEPS[2].level; l++) need += levelCost(l);
+    expect(fios).toBeGreaterThanOrEqual(need);
+  });
   it('Cravo: jogador mediano vence com qualquer classe', () => {
-    const r = fights('cravo', (cls, s) => { s.hero.attrs.vigor += 3; s.hero.attrs[MAIN[cls]] += 3; s.items.flaskMax = 4; });
+    const r = fights('cravo', (cls, s) => { s.hero.level = 5; s.hero.attrs.vigor += 2; s.hero.attrs[MAIN[cls]] += 2; s.items.flaskMax = 4; });
     for (const c in r) { expect(r[c as ClassId].wins, `${c} nunca vence`).toBeGreaterThan(0); expect(r[c as ClassId].taken, c).toBeGreaterThan(0.5); }
   });
   it('Catraca: jogador mediano vence com qualquer classe, no estágio I e com a arma em +3', () => {

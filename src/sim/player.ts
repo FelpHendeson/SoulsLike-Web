@@ -229,10 +229,10 @@ function startSkill(w: World, slot: number, intent: Intent) {
   const target = visibleLock(w) ?? nearestInFront(w, p.yaw, 10, 70);
   let atk: Attack = sk;
   for (const fx of sk.effects ?? []) {
-    if (fx.type === 'teleportBehind' && (!target || dist2d(target.pos, p.pos) > fx.range)) { w.emit({ t: 'message', text: 'Nenhum alvo ao alcance' }); return; }
+    if (fx.type === 'teleportBehind' && (!target || dist2d(target.pos, p.pos) > fx.range)) { w.emit({ t: 'message', text: 'Nenhum inimigo ao alcance' }); return; }
     if (fx.type === 'copy') {
       const last = w.lastEnemyAttack, src = last && w.enemies.find((e) => e.id === last.id);
-      if (!last || !src || dist2d(src.pos, p.pos) > fx.range) { w.emit({ t: 'message', text: 'Nada para copiar ainda' }); return; }
+      if (!last || !src || dist2d(src.pos, p.pos) > fx.range) { w.emit({ t: 'message', text: 'Nenhum inimigo atacou ainda: não há golpe para copiar' }); return; }
       atk = { ...sk, shape: last.atk.shape };
     }
   }

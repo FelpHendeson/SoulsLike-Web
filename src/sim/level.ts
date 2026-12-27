@@ -9,7 +9,7 @@ export interface Room { id: string; x0: number; z0: number; x1: number; z1: numb
 /** `axis` é a direção em que se atravessa a porta. */
 export interface Door { id: string; a: string; b: string; type: DoorType; x: number; z: number; y: number; axis: 'x' | 'z' }
 export interface Wall { x: number; z: number; along: 'x' | 'z'; len: 2 | 4; y0: number; y1: number; rooms: string[] }
-export interface Prop { id: string; piece: string; room: string; pos: V3; yaw: number; r: number; h: number; breakable: boolean }
+export interface Prop { id: string; piece: string; room: string; pos: V3; yaw: number; r: number; h: number; breakable: boolean; after?: string }
 export interface PlacedLoot extends Loot { pos: V3 }
 export interface PlacedPoint extends Point { pos: V3 }
 export interface Level {
@@ -135,8 +135,8 @@ function place(levelId: string, rooms: Record<string, Room>, doors: Door[]) {
   for (const id in rooms) {
     const room = rooms[id]!;
     const rng = new Rng(hash(`${levelId}/${id}`));
-    const put = (rule: PropRule, pos: V3, yaw: number) => props.push({ id: `${id}#${props.length}`, piece: rule.piece, room: id, pos, yaw, r: rule.r, h: rule.h, breakable: !!rule.breakable });
-    for (const f of FIXED[id] ?? []) put(f, inRoom(room, f.at), 0);
+    const put = (rule: PropRule, pos: V3, yaw: number, after?: string) => props.push({ id: `${id}#${props.length}`, piece: rule.piece, room: id, pos, yaw, r: rule.r, h: rule.h, breakable: !!rule.breakable, ...(after && { after }) });
+    for (const f of FIXED[id] ?? []) put(f, inRoom(room, f.at), 0, f.after);
     const mine = doors.filter((d) => d.a === id || d.b === id);
     const stops = [...loot, ...points].filter((l) => l.room === id).map((l) => l.pos);
     const cx = (room.x0 + room.x1) / 2, cz = (room.z0 + room.z1) / 2;

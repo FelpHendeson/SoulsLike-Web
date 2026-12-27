@@ -201,12 +201,12 @@ const KEY_NAMES: Record<string, string> = { Mouse0: 'Clique', Mouse2: 'Clique di
 export const keyName = (code: string) => KEY_NAMES[code] ?? code.replace(/^Key|^Digit/, '').replace('Arrow', 'Seta ');
 const PAD_NAMES = { xbox: ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'L3', 'R3', '↑', '↓', '←', '→'], ps: ['✕', '○', '□', '△', 'L1', 'R1', 'L2', 'R2', 'Share', 'Options', 'L3', 'R3', '↑', '↓', '←', '→'] };
 export const padButton = (i: number) => PAD_NAMES[padName.value][i] ?? `B${i}`;
-const TOUCH_NAMES: Record<string, string> = { light: 'Ataque', heavy: 'Ataque (segurando)', guard: 'Guarda', dodge: 'Esquiva', lock: 'Mira', flask: 'Cantil', interact: 'o botão da mão', item: 'Faca', move: 'o lado esquerdo da tela', look: 'o lado direito' };
+const TOUCH_NAMES: Record<string, string> = { light: 'botão de ataque', heavy: 'segure o botão de ataque', guard: 'botão do escudo', dodge: 'botão de esquiva', lock: 'botão da mira', flask: 'botão do cantil', skill1: 'primeiro botão colorido', skill2: 'segundo botão colorido', interact: 'botão da mão', item: 'botão da faca', move: 'lado esquerdo da tela', look: 'lado direito da tela' };
 /** Nome do botão de uma ação no aparelho em uso agora. */
 export function glyph(a: string): string {
   if (device.value === 'touch') return TOUCH_NAMES[a] ?? a;
-  if (a === 'move') return device.value === 'pad' ? 'o analógico esquerdo' : ['up', 'left', 'down', 'right'].map((k) => keyName(settings.value.keys[k]!)).join('');
-  if (a === 'look') return device.value === 'pad' ? 'o direito' : 'o mouse';
+  if (a === 'move') return device.value === 'pad' ? 'analógico esquerdo' : ['up', 'left', 'down', 'right'].map((k) => keyName(settings.value.keys[k]!)).join('');
+  if (a === 'look') return device.value === 'pad' ? 'analógico direito' : 'mouse';
   if (device.value === 'pad') return a.startsWith('skill') ? `${padButton(6)}+${padButton(Number(a.slice(5)) - 1)}` : padButton(settings.value.pad[a] ?? 0);
   return keyName(settings.value.keys[a] ?? '');
 }

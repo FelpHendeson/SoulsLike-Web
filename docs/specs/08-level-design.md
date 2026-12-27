@@ -163,10 +163,10 @@ Peças: Polia (Cravo) leva ao Ossuário; Contrapeso (Catraca), à Fundição; Mo
 | O8 | Subida silenciosa | 1 Limalha Fosca |
 | O9 | Porta-Osso | Fuso Rachado, Fêmur Longo, Colete de Costelas, 1 Ficha |
 | O10 | Alavanca do atalho para O3 | – |
-| O11 | Arena de Catraca. Ao vencer: Roca | 3 Fichas, Contrapeso, Rosário de Fichas |
+| O11 | Arena de Catraca. Ao vencer: Roca | 3 Fichas, Contrapeso |
 | O12 | Antessala: paredes de fichas com nomes | – |
-| O13 | Nicho atrás da parede rachada | Carretel do Gume, 2 Limalhas Foscas, Lembrança: Bilhete |
-| O14 | Arquivo, emboscada anunciada por ossos no chão | **Baú: 1 Ficha,** Gota de Seiva, Lembrança: Fone |
+| O13 | Nicho atrás da parede rachada | Carretel do Gume, Agulhas de Nona, 2 Limalhas Foscas, Lembrança: Bilhete |
+| O14 | Arquivo, emboscada anunciada por ossos no chão | **Baú: 1 Ficha,** Rosário de Fichas, Gota de Seiva, Lembrança: Fone |
 
 ## Zona 3: Fundição das Almas
 

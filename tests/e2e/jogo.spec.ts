@@ -20,6 +20,13 @@ async function reload(page: Page) {
   await page.waitForSelector('.hud');
 }
 
+/** Passa por uma conversa inteira, escolhendo sempre a última resposta. */
+async function talkThrough(page: Page, tap = false) {
+  const step = page.locator('.answers button:last-child, button.speech');
+  for (let i = 0; i < 20 && await page.locator('.talk').count(); i++) { if (tap) await step.first().tap(); else await step.first().click(); }
+  await expect(page.locator('.talk')).toHaveCount(0);
+}
+
 test('do prólogo ao sorteio, sem refazer cartas ao recarregar', async ({ page }) => {
   const errors = await boot(page);
   await page.getByText('Nova história').first().click();
@@ -28,12 +35,12 @@ test('do prólogo ao sorteio, sem refazer cartas ao recarregar', async ({ page }
   await page.waitForSelector('.prologue');
   await page.keyboard.press('Escape');
   await expect(page.locator('.speech')).toContainText('NÃO CONSTA NO CADASTRO');
-  for (let i = 0; i < 3; i++) await page.locator('.speech').click();
+  await talkThrough(page);
   await expect(page.locator('.card')).toHaveCount(3);
   const before = await snapshot(page);
   expect(new Set(before.hand.map((c: { classId: string }) => c.classId)).size).toBe(3);
   await reload(page);
-  for (let i = 0; i < 3; i++) await page.locator('.speech').click();
+  await talkThrough(page);
   expect((await snapshot(page)).hand).toEqual(before.hand);
   await page.getByRole('button', { name: /Trocar as três/ }).click();
   await expect(page.getByRole('button', { name: 'Troca já usada' })).toBeDisabled();
@@ -53,6 +60,7 @@ test('morrer, recuperar a Meada, descansar, subir de nível e recarregar', async
   await page.evaluate(() => { __game.game.world.enemies.length = 0; const [x, , z] = __game.game.save.world.bloodstain.pos; const p = __game.game.world.player; p.pos.x = x; p.pos.z = z; __game.step(100); __game.step(600, { press: ['interact'] }); });
   expect(await snapshot(page)).toMatchObject({ threads: 500, stain: 0 });
   await page.evaluate(() => { __game.teleport('P4', 0.55, 0.5, 90); __game.step(100); __game.step(200, { press: ['interact'] }); });
+  await expect(page.locator('.speech')).toContainText('Isto é uma Roca'); await talkThrough(page);
   await expect(page.getByRole('dialog', { name: 'Roca das Grades' })).toBeVisible();
   await page.getByRole('button', { name: 'Pôr 1 em Vigor' }).click();
   await page.getByRole('button', { name: /Subir para o nível 2/ }).click();
@@ -81,13 +89,13 @@ test('vencer Cravo, subir ao Patamar, girar a Roda e pegar o elevador para o Oss
   await page.getByRole('button', { name: 'Fechar' }).click();
   // Sem o Bento, o elevador só desce. Depois dele, sobe.
   await talkTo(page, 'elev_h4');
-  await page.locator('.speech').click();
+  await talkThrough(page);
   await expect(page.getByRole('button', { name: 'Descer' })).toBeVisible();
   await page.getByRole('button', { name: 'Voltar' }).click();
   await talkTo(page, 'npc_bento');
-  for (let i = 0; i < 3; i++) await page.locator('.speech').click();
+  await talkThrough(page);
   await talkTo(page, 'elev_h4');
-  await page.getByRole('button', { name: 'Ossuário dos Contados' }).click();
+  await page.getByRole('button', { name: 'Ossuário das Fichas' }).click();
   expect(await page.evaluate(() => { __game.step(100); return [__game.game.world.level.id, __game.game.save.world.checkpoint]; })).toEqual(['ossuario', 'ossuario:O1']);
   expect(errors).toEqual([]);
 });
@@ -98,6 +106,7 @@ test('Porta-Osso entrega o Fuso, a classe evolui na Roca e o save guarda', async
   await page.evaluate(() => { __game.teleport('O9', 0.8, 0.5, -90); __game.step(200); const w = __game.game.world, e = w.enemies.find((x: { def: { elite?: boolean } }) => x.def.elite); w.hurtEnemy(e, 99999, false, false, 0); __game.step(300); __game.game.save.hero.level = 15; });
   expect(await page.evaluate(() => __game.game.save.items.keys)).toContain('fuso_rachado');
   await page.evaluate(() => { __game.teleport('O1', 0.66, 0.5, -90); __game.step(100); __game.step(200, { press: ['interact'] }); });
+  await expect(page.locator('.speech')).toBeVisible(); await talkThrough(page);
   await page.getByRole('tab', { name: /Evoluir/ }).click();
   await expect(page.locator('.path')).toHaveCount(2);
   await page.locator('.path', { hasText: 'Criomante' }).getByRole('button').click();
@@ -125,7 +134,7 @@ test('Sóror Catraca muda de fase, perde as rodas e abre o fim da versão com o 
   expect(await page.evaluate(() => ({ down: __game.game.save.world.bossesDown, keys: __game.game.save.items.keys, near: __game.game.view.drawCalls }))).toMatchObject({ down: ['cravo', 'catraca'], keys: ['contrapeso'] });
   await page.evaluate(() => __game.game.travel('patamar:H1'));
   await talkTo(page, 'npc_bento');
-  for (let i = 0; i < 2; i++) await page.locator('.speech').click();
+  await talkThrough(page);
   await expect(page.getByRole('dialog', { name: 'Fim desta versão' })).toBeVisible();
   expect(errors).toEqual([]);
 });
@@ -219,6 +228,52 @@ test.describe('celular', () => {
     expect((await ticks(2)).act).toBe('attack');
     expect(errors).toEqual([]);
   });
+  test('os botões mostram recarga, falta de energia e mira, e o chefe não cobre as barras', async ({ page }) => {
+    const errors = await boot(page);
+    await page.evaluate(() => { __game.quick('mago', 'faisca'); const w = __game.game.world; w.player.cooldowns.lanca_arcana = 1500; w.player.energy = 25; });
+    await page.locator('.t-skill1').waitFor();
+    await page.evaluate(() => __game.draw(16));
+    await expect(page.locator('.t-skill1 .cd')).toHaveText('2');
+    await expect(page.locator('.t-skill2')).toHaveClass(/dry/); // Pulso custa 28
+    await expect(page.locator('.t-skill1')).not.toHaveClass(/dry/);
+    await page.evaluate(() => { __game.game.save.world.flags.intro_cravo = true; __game.teleport('P12', 0.5, 0.35, 0); __game.step(400); const w = __game.game.world; w.player.lock = w.bossActive.id; __game.draw(16); });
+    await expect(page.locator('.t-lock')).toHaveClass(/locked/);
+    const box = async (q: string) => (await page.locator(q).boundingBox())!;
+    const [hp, boss, coins] = [await box('.vitals .hp'), await box('.boss'), await box('.hud > .threads')];
+    expect(hp.x + hp.width).toBeLessThan(boss.x); expect(boss.x + boss.width).toBeLessThan(coins.x);
+    // Segurar o ataque e arrastar gira a câmera; com a mira travada, arrastar o lado direito pede outro alvo.
+    const cdp = await page.context().newCDPSession(page), touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', x = 0, y = 0) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+    const swipe = async (x: number, y: number) => { await touch('touchStart', x, y); for (let i = 1; i <= 6; i++) { await touch('touchMove', x - i * 15, y); await page.waitForTimeout(16); } await touch('touchEnd'); };
+    await page.evaluate(() => { const i = __game.game.input; i.takeLook(); i.lockedOn = false; });
+    const fire = await box('.t-light'); await swipe(fire.x + 40, fire.y + 40);
+    expect(Math.abs(await page.evaluate(() => __game.game.input.takeLook().x))).toBeGreaterThan(0.3);
+    await page.evaluate(() => { const i = __game.game.input; i.release(); i.lockedOn = true; });
+    await swipe(500, 150);
+    expect(await page.evaluate(() => [...__game.game.input.intent(0, true).pressed])).toEqual(['lockPrev']);
+    await page.locator('.t-menu').tap();
+    await expect(page.locator('[data-screen=character]')).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+  test('arrumar os botões: arrasta, não sai da tela, guarda e volta ao padrão', async ({ page }) => {
+    const errors = await boot(page);
+    await page.evaluate(() => { __game.quick('mago', 'faisca'); __game.settings.value = { ...__game.settings.value, touchScale: 1.2 }; __game.state.open('arrange'); });
+    const at = async (q: string) => { const b = (await page.locator(q).boundingBox())!; return [b.x + b.width / 2, b.y + b.height / 2] as const; };
+    const cdp = await page.context().newCDPSession(page), touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', x = 0, y = 0) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+    const drag = async (q: string, dx: number, dy: number) => { const [x, y] = await at(q); await touch('touchStart', x, y); for (let i = 1; i <= 8; i++) { await touch('touchMove', x + (dx * i) / 8, y + (dy * i) / 8); await page.waitForTimeout(16); } await touch('touchEnd'); };
+    const [x, y] = await at('.arrange .t-flask');
+    await drag('.arrange .t-flask', -120, -60);
+    const moved = await at('.arrange .t-flask');
+    expect(Math.abs(moved[0] - x + 120)).toBeLessThan(2); expect(Math.abs(moved[1] - y + 60)).toBeLessThan(2);
+    await drag('.arrange .t-dodge', 0, 900);
+    const low = (await page.locator('.arrange .t-dodge').boundingBox())!; expect(low.y + low.height).toBeLessThanOrEqual(390);
+    await page.getByRole('button', { name: 'Pronto' }).tap();
+    const inGame = await at('.touch .t-flask'); expect(Math.abs(inGame[0] - moved[0])).toBeLessThan(2); expect(Math.abs(inGame[1] - moved[1])).toBeLessThan(2);
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('roda-das-almas:opcoes')!).touchMoved.flask)).toEqual([-120, -60]);
+    await page.evaluate(() => __game.state.open('arrange'));
+    await page.getByRole('button', { name: 'Voltar ao padrão' }).tap();
+    expect(Math.abs((await at('.arrange .t-flask'))[0] - x)).toBeLessThan(2);
+    expect(errors).toEqual([]);
+  });
   test('criar a personagem no celular mantém os botões de toque e a câmera parada', async ({ page }) => {
     const errors = await boot(page);
     await page.getByText('Nova história').first().tap();
@@ -239,7 +294,7 @@ test.describe('celular', () => {
     await page.waitForSelector('.prologue');
     // O voltar do Android chega assim ao jogo.
     await page.evaluate(() => { for (const t of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(t, { code: 'Escape', key: 'Escape' })); });
-    for (let i = 0; i < 3; i++) await page.locator('.speech').tap();
+    await talkThrough(page, true);
     await page.locator('.card').first().tap();
     await expect(page.locator('.draw')).toHaveCount(0);
     await expect(page.locator('.touch')).toBeVisible();
@@ -286,7 +341,9 @@ test('a máscara de Cravo cai na fase 2 e o visual troca durante a luta', async 
     const w = __game.game.world, view = __game.game.view, e = w.enemies.find((x: any) => x.def.boss), set = (v: string) => { __game.settings.value = { ...__game.settings.value, visual: v }; __game.step(100); };
     const state = () => { const c = [...view.enemies.values()].find((x: any) => x.e === e).c; return { hero: view.hero.model, boss: c.model, mask: c.masked }; };
     const before = state();
-    set('antigo'); const old = state(); set('manhwa');
+    // Os bonecos antigos só são baixados agora, a pedido.
+    set('antigo'); for (let i = 0; i < 200 && state().hero !== 'rogue'; i++) await new Promise((r) => setTimeout(r, 100));
+    const old = state(); set('manhwa');
     e.hp = e.def.hp * 0.5; e.state = 'chase'; __game.step(600);
     return { before, old, after: state(), phase: e.phase };
   });
@@ -303,13 +360,13 @@ test('o Guarda e os moradores usam o modelo novo e voltam ao antigo pela opção
   const guard = () => page.evaluate(() => { const v = __game.game.view, w = __game.game.world, e = w.enemies.find((x: any) => x.def.id === 'guarda'); return ([...v.enemies.values()] as any[]).find((x) => x.e === e)?.c.model; });
   const town = () => page.evaluate(() => ['npc_bento', 'npc_zita', 'npc_tome'].map((id) => __game.game.view.npcs.get(id)?.c.model));
   await page.evaluate(async () => { await __game.quick('espadachim'); __game.teleport('P5', 0.5, 0.5, 0); __game.step(200); });
-  // Os modelos chegam em segundo plano; até lá aparecem os antigos.
+  // Os modelos chegam em segundo plano; até lá aparecem vultos.
   await expect.poll(guard).toBe('esquecido');
-  await set('antigo'); expect(await guard()).toBe('knight');
+  await set('antigo'); await expect.poll(guard, { timeout: 30_000 }).toBe('knight');
   await set('manhwa'); expect(await guard()).toBe('esquecido');
   await page.evaluate(() => { __game.game.travel('patamar:H1'); __game.step(200); });
   await expect.poll(town, { timeout: 30_000 }).toEqual(['bento', 'zita', 'tome']);
-  await set('antigo'); expect(await town()).toEqual(['barbarian', 'mage', 'rogue']);
+  await set('antigo'); await expect.poll(town, { timeout: 30_000 }).toEqual(['barbarian', 'mage', 'rogue']);
   expect(errors).toEqual([]);
 });
 
@@ -327,7 +384,7 @@ test('os esqueletos do Poço usam o modelo novo, a besta aponta para o alvo e o 
     return (m[8] * Math.sin(y) + m[10] * Math.cos(y)) / Math.hypot(m[8], m[9], m[10]);
   });
   expect(aim).toBeGreaterThan(0.9);
-  await set('antigo'); expect(await pit()).toEqual(['skeleton_minion', 'skeleton_rogue']);
+  await set('antigo'); await expect.poll(pit, { timeout: 30_000 }).toEqual(['skeleton_minion', 'skeleton_rogue']);
   await set('manhwa'); expect(await pit()).toEqual(['colono', 'besteiro']);
   expect(errors).toEqual([]);
 });
@@ -378,7 +435,7 @@ test('trocar de armadura muda a roupa do boneco e o save guarda', async ({ page 
   await expect.poll(async () => (await look()).model).toBe('guarda');
   const after = await look();
   expect(after).toMatchObject({ model: 'guarda', pieces: ['faixa', 'bainha1'], armor: 'arm_guarda' });
-  expect(after.def).toBe(before.def + 4);
+  expect(after.def).toBe(before.def + 10);
   await page.getByRole('tab', { name: 'Atributos' }).click();
   await expect.poll(async () => (await look()).covered).toBe(false);
   expect(errors).toEqual([]);
@@ -400,4 +457,21 @@ test('a versão publicada não tem atalhos de teste', async ({ page }) => {
   await page.goto('http://localhost:4198/');
   await page.waitForSelector('.slotrow');
   expect(await page.evaluate(() => '__game' in window)).toBe(false);
+});
+
+test.describe('rede', () => {
+  // O pedido que passa pelo service worker escaparia da falha simulada.
+  test.use({ serviceWorkers: 'block' });
+  test('sem rede no primeiro pedido, o modelo tenta de novo, e os bonecos antigos não são baixados', async ({ page }) => {
+    const asked: string[] = []; let fail = 2;
+    await page.route(/assets\/colono\.glb/, (r) => (fail-- > 0 ? r.abort() : r.continue()));
+    page.on('request', (r) => { const m = /assets\/(\w+)\.glb/.exec(r.url()); if (m) asked.push(m[1]!); });
+    await boot(page);
+    await page.evaluate(async () => { await __game.quick('espadachim'); __game.teleport('P3', 0.5, 0.5, 0); __game.step(100); });
+    const colono = () => page.evaluate(() => ([...__game.game.view.enemies.values()] as any[]).find((x) => x.e.def.id === 'colono')?.c.model);
+    expect(await colono()).toBe('descartado');
+    await expect.poll(colono, { timeout: 40_000 }).toBe('colono');
+    expect(asked.filter((n) => n === 'colono')).toHaveLength(3);
+    expect(asked).not.toContain('knight');
+  });
 });

@@ -9,6 +9,8 @@ import { Button, time, Window } from './widgets';
 import { canFullscreen, toggleFullscreen } from './menus';
 import { makeHero } from '../render/character';
 import { Mannequin } from './mannequin';
+import { loadFolk, TALE } from '../render/people';
+import { settings } from '../platform/settings';
 
 export const draft: { slot: Slot; save: Save | null } = { slot: 0, save: null };
 export function Title() {
@@ -24,13 +26,13 @@ export function Title() {
     <main class="title" data-layer>
       <svg class="emblem" viewBox="-60 -60 120 120" aria-hidden="true"><circle r="50" /><circle r="17" />{Array.from({ length: 12 }, (_, i) => <path key={i} d="M0-17V-50" transform={`rotate(${i * 30})`} />)}<path class="wire" d="M50 0C90 30 120-40 200-10" /></svg>
       <h1>Roda das Almas</h1>
-      <p class="tag">A Roda não achou seu registro. O Poço achou você.</p>
+      <p class="tag">Você morreu em dois mundos. Agora, suba.</p>
       <div class="slots">
         {slots?.map((s) => (
           <div class="slotrow" key={s.slot}>
-            {s.save ? <Button first={s === last} kind={s === last ? 'main' : undefined} onClick={() => game.start(s.slot, s.save!)}><b>{s.save.hero.name}</b><span>{s.save.hero.classId ? `${CLASSES[s.save.hero.classId].name}, nível ${s.save.hero.level}` : 'Sem classe'} · {s.save.world.checkpoint ? ROCAS[s.save.world.checkpoint]!.label.split(',')[0] : 'Início do Poço'} · {time(s.save.playtimeMs)}</span></Button>
+            {s.save ? <Button first={s === last} kind={s === last ? 'main' : undefined} onClick={() => void game.enter(s.slot, s.save!)}><b>{s.save.hero.name}</b><span>{s.save.hero.classId ? `${CLASSES[s.save.hero.classId].name}, nível ${s.save.hero.level}` : 'Sem classe'} · {s.save.world.checkpoint ? ROCAS[s.save.world.checkpoint]!.label.split(',')[0] : 'Começo do Poço'} · {time(s.save.playtimeMs)}</span></Button>
               : s.broken ? <Button onClick={() => { if (s.backup) void writeSave(s.slot, s.backup).then(refresh); }} disabled={!s.backup}><b>Save danificado</b><span>{s.backup ? 'Recuperar a cópia de segurança' : 'Sem cópia de segurança'}</span></Button>
-              : <Button first={!last && s.slot === 0} kind={!last && s.slot === 0 ? 'main' : undefined} onClick={() => { draft.slot = s.slot; screen.value = 'create'; }}><b>Nova história</b><span>Espaço {s.slot + 1}</span></Button>}
+              : <Button first={!last && s.slot === 0} kind={!last && s.slot === 0 ? 'main' : undefined} onClick={() => { draft.slot = s.slot; screen.value = 'create'; }}><b>Nova história</b><span>Espaço {s.slot + 1}, vazio</span></Button>}
             {s.save || s.broken ? <Button kind="quiet" class="x" label={`Apagar espaço ${s.slot + 1}`} onClick={() => ask(`Apagar ${s.save ? `a história de ${s.save.hero.name}` : 'este espaço'}? Não dá para desfazer.`, 'Apagar', () => void eraseSlot(s.slot).then(refresh))}>Apagar</Button>
               : <Button kind="quiet" class="x" onClick={() => paste(s.slot)}>Colar save</Button>}
           </div>
@@ -38,7 +40,7 @@ export function Title() {
       </div>
       {!persistent && <p class="err">Este navegador não deixa guardar o progresso aqui. Copie o save na pausa antes de fechar.</p>}
       <nav><Button kind="quiet" onClick={() => open('options')}>Opções</Button>{canFullscreen() && <Button kind="quiet" onClick={toggleFullscreen}>Tela cheia</Button>}<Button kind="quiet" onClick={() => { screen.value = 'studio'; }}>Estúdio de arte</Button><Button kind="quiet" onClick={() => open('credits')}>Créditos</Button></nav>
-      <p class="small">Sorteios só com itens achados no jogo. Nada aqui custa dinheiro.</p>
+      <p class="small">Os sorteios usam só itens achados no jogo. Nada aqui custa dinheiro.</p>
     </main>
   );
 }
@@ -46,6 +48,8 @@ export function Title() {
 const PRESETS = ['Sem nome', 'Ciano', 'Bruma', 'Noa', 'Raio', 'Lume'];
 export function Create() {
   const [name, setName] = useState(''), [look, setLook] = useState({ skin: 2, hair: 0, cloth: 0 });
+  // Quem aparece no prólogo vai chegando enquanto a pessoa escolhe a aparência.
+  useEffect(() => { if (settings.value.visual !== 'antigo') void loadFolk(TALE); }, []);
   const go = () => {
     const seed = crypto.getRandomValues(new Int32Array(1))[0]!;
     draft.save = newSave(crypto.randomUUID?.() ?? String(Date.now() + Math.random()), name.trim() || PRESETS[0]!, look, seed);
@@ -55,7 +59,7 @@ export function Create() {
   return (
     <main class="create" data-layer>
       <Mannequin make={() => makeHero({ classId: null, armor: 'arm_trapos' }, null, look)} on={JSON.stringify(look)} />
-      <Window title="Quem vai cair" onClose={() => { screen.value = 'title'; }}>
+      <Window title="Crie sua personagem" onClose={() => { screen.value = 'title'; }}>
         <label class="name"><span>Nome</span><input type="text" maxLength={16} value={name} placeholder={PRESETS[0]} autocomplete="off" enterkeyhint="done" onInput={(e) => setName(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} /></label>
         <div class="chips">{PRESETS.slice(1).map((n) => <button type="button" key={n} onClick={() => setName(n)}>{n}</button>)}</div>
         <Row k="skin" label="Pele" colors={SKINS} /><Row k="hair" label="Cabelo" colors={HAIRS} /><Row k="cloth" label="Roupa" colors={CLOTHS} />

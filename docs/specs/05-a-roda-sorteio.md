@@ -70,7 +70,7 @@ Dentro do ranque, a chance é igual entre os Dons.
 | segunda\_chance | Segunda Chance | S | Passivo | Uma vez por descanso, um golpe fatal deixa você com 1 de vida e invulnerável por 1,5 s |
 | copista | Copista | S | Ativo, 60 | Repete a última técnica usada por um inimigo a até 15 m, com 2,5× (40) |
 | gravidade | Queda Livre | S | Ativo, 55 | Ergue inimigos leves e os derruba em 5 m, 3,0× (60) |
-| sem\_registro | Sem Registro | SSS | Passivo | Ao morrer, 50% dos Fios ficam com você. Cada chefe vencido dá 3% de dano, até 15% |
+| sem\_registro | Sem Registro | SSS | Passivo | Ao morrer, 50% dos Fios ficam com você. 6% mais dano, e outros 3% por chefe vencido, até 15% |
 | devolucao | Devolução | SSS | Ativo, 70 | Por 1,2 s anula todo dano e devolve o dobro do que receberia, no máximo 8,0×, em 6 m |
 
 **Repetidos** sobem o Dom em +1, até +3. Cada nível aumenta em 15% o valor principal do efeito. Um repetido já em +3 devolve 500 Fios.

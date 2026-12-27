@@ -39,10 +39,10 @@ A base e o ritmo vêm da família (página 03). Cada arma muda um pouco a base e
 | mac\_carcereiro | Tranca de Cravo | Machado e escudo | 76 | Bloqueio gasta 15% menos Fôlego | Chefe Cravo |
 | mac\_bigorna | Meia Bigorna | Machado e escudo | 80 | Pesado acumula 30 de Queimadura | Chefe Bigorna |
 | ada\_presas | Presas Gêmeas | Adagas | 38 | Nenhum | Início do Assassino; loja |
-| ada\_agulhas | Agulhas de Nona | Adagas | 36 | Golpes acumulam 6 de Corte de Fio | Loja após Catraca |
+| ada\_agulhas | Agulhas de Nona | Adagas | 36 | Golpes acumulam 6 de Corte de Fio | Ossuário, O13 |
 | ada\_vela | Pavio e Cera | Adagas | 39 | Golpes acumulam 6 de Queimadura | Fundição, F9 |
 | caj\_freixo | Cajado de Freixo | Cajado | 46 | Nenhum | Início do Mago; loja |
-| caj\_rosario | Rosário de Fichas | Cajado | 45 | Terceiro golpe solta 3 projéteis de 0,5× | Chefe Catraca |
+| caj\_rosario | Rosário de Fichas | Cajado | 45 | Terceiro golpe solta 3 projéteis de 0,5× | Ossuário, O14 |
 | caj\_vitral | Vitral | Cajado | 48 | Projéteis atravessam 1 inimigo | Catedral, C7 |
 | foi\_tecelao | Foice de Tecelão | Foice | 84 | Nenhum | Início do Ceifador; loja após Cravo |
 | foi\_osso | Fêmur Longo | Foice | 82 | Crítico cura 6% da vida | Elite Porta-Osso |
@@ -54,10 +54,10 @@ Todas aceitam qualquer classe.
 
 | ID | Armadura | Defesa | Efeito | Onde |
 | --- | --- | --- | --- | --- |
-| arm\_trapos | Trapos da Cerimônia | 10 | 5% mais Fios | Início |
-| arm\_guarda | Couro de Guarda | 14 | Nenhum | Poço, P8; loja após Cravo |
+| arm\_trapos | Trapos da Cerimônia | 10 | 10% mais Fios | Início |
+| arm\_guarda | Couro de Guarda | 20 | Nenhum | Poço, P8; loja após Cravo |
 | arm\_manto | Manto de Cinzas | 9 | Energia máxima +20 | Ossuário, O7 |
-| arm\_ossos | Colete de Costelas | 16 | 8% menos dano de projéteis | Ossuário, O9 |
+| arm\_ossos | Colete de Costelas | 16 | 25% menos dano de projéteis | Ossuário, O9 |
 | arm\_forja | Avental de Forja | 18 | Metade do acúmulo de Queimadura | Fundição, F5 |
 | arm\_seda | Seda de Penumbra | 8 | Correr gasta 30% menos Fôlego | Fundição, F14 |
 | arm\_inquisidor | Placas do Conclave | 22 | Fôlego recupera 8% mais devagar | Catedral, C5 |
@@ -72,7 +72,7 @@ Dois por vez, sem repetir.
 | car\_vermelho | Vermelho | Vida máxima +8% | Poço, P5 |
 | car\_verde | Verde | Fôlego máximo +12 | Loja |
 | car\_azul | Azul | Energia máxima +15 | Loja após Cravo |
-| car\_ferro | de Ferro | Dano de postura +12% | Ossuário, O3 |
+| car\_ferro | de Ferro | Dano de postura +25% | Ossuário, O3 |
 | car\_gume | do Gume | Dano pesado +10% | Ossuário, O13 |
 | car\_eco | do Eco | Dano de técnicas +8% | Loja após Catraca |
 | car\_brasa | da Brasa | Estados acumulam 20% mais rápido | Fundição, F7 |

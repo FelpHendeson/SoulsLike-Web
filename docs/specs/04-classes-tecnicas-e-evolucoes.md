@@ -16,7 +16,7 @@ Esta página cobre as seis primeiras classes. As outras sete, o terceiro caminho
 | Estágio | Requisito | Onde se consegue |
 | --- | --- | --- |
 | I | Começo do jogo | Prólogo |
-| II | Nível 15 e o Fuso Rachado | Elite Porta-Osso, sala O9 do Ossuário |
+| II | Nível 13 e o Fuso Rachado | Elite Porta-Osso, sala O9 do Ossuário |
 | III | Nível 25 e o Fuso Incandescente | Chefe Bigorna, na Fundição |
 
 Os Fusos são itens-chave e não se gastam: servem para toda classe que o jogador vier a usar. A evolução acontece numa Roca, em uma sequência de 3 painéis com a nova silhueta e o novo nome. Visualmente mudam a cor da aura, o rastro da arma e as peças de roupa da classe, descritas na página 09B.
@@ -123,7 +123,7 @@ A escolha do estágio II pode ser refeita no refúgio por 2.000 Fios.
 
 | Estágio | Passiva | Técnica |
 | --- | --- | --- |
-| I, **Ceifador de Fios** | Golpes acumulam 10 de Corte de Fio | Puxão, 20: puxa inimigos leves até 9 m, ou puxa você até os pesados, 0,8× (20). Dívida, 0: gasta 15% da vida atual e dá 45 de Energia |
+| I, **Ceifador de Fios** | Golpes acumulam 10 de Corte de Fio | Puxão, 20: puxa inimigos leves até 9 m, ou puxa você até os pesados, 1,6× (20). Dívida, 0: gasta 15% da vida atual e dá 45 de Energia |
 | II, **Colhedor** | Derrotar inimigos cura 4% da vida | Costura, 35: liga até 3 inimigos por 10 s; 50% do dano em um passa aos outros |
 | III, **Fim da Linha** | Corte de Fio em alvo abaixo de 30% de vida causa o dobro | Última Volta, 80: giro de 5 m com três acertos de 1,8× (20 cada) e 35 de Corte de Fio por acerto |
 

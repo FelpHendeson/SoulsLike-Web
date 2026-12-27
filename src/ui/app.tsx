@@ -4,12 +4,12 @@ import { device } from '../input/input';
 import { settings } from '../platform/settings';
 import { EvolveScene, Forge, Lift } from './evolve';
 import { Hud } from './hud';
-import { CharacterMenu, Confirm, Credits, Dialog, End, Options, Pause, Roca, TextBox } from './menus';
+import { CharacterMenu, Confirm, Credits, Dialog, End, Guide, Options, Pause, Roca, TextBox } from './menus';
 import { Prologue } from './prologue';
 import { confirm, fatal, layers, progress, screen, textBox } from './state';
 import { Create, draft, Title } from './title';
 import { StudioView } from './studio';
-import { Touch } from './touch';
+import { Arrange, Touch } from './touch';
 import { Button, Window } from './widgets';
 import { Draw, Wheel } from './wheel';
 import type { Layer } from './state';
@@ -26,6 +26,8 @@ function View({ l }: { l: Layer }) {
     case 'evolve': return <EvolveScene />;
     case 'forge': return <Forge />;
     case 'lift': return <Lift />;
+    case 'arrange': return <Arrange />;
+    case 'guide': return <Guide />;
     case 'dialog': return <Dialog />;
     case 'draw': return <Draw />;
     case 'confirm': return confirm.value && <Confirm c={confirm.value} />;
@@ -41,7 +43,7 @@ export function App() {
       {on === 'loading' && <main class="loading"><h1>Roda das Almas</h1><div class="load" role="progressbar" aria-valuenow={Math.round(progress.value * 100)} aria-label="Carregando"><i style={{ transform: `scaleX(${progress.value})` }} /></div></main>}
       {on === 'title' && <Title />}
       {on === 'create' && <Create />}
-      {on === 'prologue' && draft.save && <Prologue save={draft.save} done={() => { const n = draft.save!; draft.save = null; game.start(draft.slot, n); void game.persist(); }} />}
+      {on === 'prologue' && draft.save && <Prologue save={draft.save} done={() => { const n = draft.save!; draft.save = null; void game.enter(draft.slot, n).then(() => game.persist()); }} />}
       {on === 'studio' && <StudioView />}
       {on === 'game' && <Hud />}
       {on === 'game' && device.value === 'touch' && !layers.value.length && <Touch />}

@@ -14,15 +14,16 @@ export const FAMILIES: Record<Family, FamilyDef> = {
 export const HEAVY = { windup: 1.6, recovery: 1.3, charge: 550, maxHold: 1400 };
 
 const list: WeaponDef[] = [
-  { id: 'esp_recruta', name: 'Espada de Recruta', family: 'espada', base: 62, text: 'Reta, honesta, um pouco cega.' },
-  { id: 'esp_vidro', name: 'Espada de Vidro', family: 'espada', base: 60, text: '25% mais dano com a vida cheia.' },
-  { id: 'edo_sino', name: 'Badalo', family: 'espadao', base: 98, text: 'Foi parte de um sino. O golpe carregado empurra 2 m.', bonus: { chargedPush: 2 } },
-  { id: 'mac_lenha', name: 'Machado de Lenha', family: 'machado', base: 74, text: 'Com escudo, bloqueia todo o dano enquanto houver Fôlego.' },
-  { id: 'mac_carcereiro', name: 'Tranca de Cravo', family: 'machado', base: 76, text: 'Bloquear gasta 15% menos Fôlego.', bonus: { blockStamina: 0.85 } },
-  { id: 'ada_presas', name: 'Presas Gêmeas', family: 'adagas', base: 38, text: 'Rápidas. Quase não quebram postura.' },
-  { id: 'caj_freixo', name: 'Cajado de Freixo', family: 'cajado', base: 46, text: 'Dispara mana a até 14 m.' },
-  { id: 'caj_rosario', name: 'Rosário de Fichas', family: 'cajado', base: 45, text: 'O terceiro golpe solta três projéteis com metade do dano cada.', bonus: { beads: 3 } },
-  { id: 'foi_tecelao', name: 'Foice de Tecelão', family: 'foice', base: 84, text: 'Corta fio. Corta o resto também.' },
-  { id: 'foi_osso', name: 'Fêmur Longo', family: 'foice', base: 82, text: 'Golpes críticos curam 6% da vida.', bonus: { critHeal: 0.06 } },
+  { id: 'esp_recruta', name: 'Espada de Recruta', family: 'espada', base: 62, text: 'Simples e equilibrada. Boa para aprender.' },
+  { id: 'esp_vidro', name: 'Espada de Vidro', family: 'espada', base: 60, text: 'Causa 25% mais dano enquanto a sua vida está cheia.' },
+  { id: 'edo_sino', name: 'Badalo', family: 'espadao', base: 98, text: 'Pedaço de um sino. Lento e forte. O golpe pesado carregado empurra os inimigos.', bonus: { chargedPush: 2 } },
+  { id: 'mac_lenha', name: 'Machado de Lenha', family: 'machado', base: 74, text: 'Vem com escudo, que segura todo o dano enquanto você tiver Fôlego.' },
+  { id: 'mac_carcereiro', name: 'Tranca de Cravo', family: 'machado', base: 76, text: 'O machado de Cravo. Defender gasta 15% menos Fôlego.', bonus: { blockStamina: 0.85 } },
+  { id: 'ada_presas', name: 'Presas Gêmeas', family: 'adagas', base: 38, text: 'Muito rápidas, mas desequilibram pouco o inimigo.' },
+  { id: 'ada_agulhas', name: 'Agulhas de Nona', family: 'adagas', base: 36, text: 'Cada golpe acumula 6 de Corte de Fio. Em 100, o seguinte arranca 8% da vida do alvo; em chefes, menos.', bonus: { cut: 6 } },
+  { id: 'caj_freixo', name: 'Cajado de Freixo', family: 'cajado', base: 46, text: 'Atira mana de longe, até 14 m.' },
+  { id: 'caj_rosario', name: 'Rosário de Fichas', family: 'cajado', base: 45, text: 'O terceiro golpe seguido solta três projéteis, com metade do dano cada.', bonus: { beads: 3 } },
+  { id: 'foi_tecelao', name: 'Foice de Tecelão', family: 'foice', base: 84, text: 'Lenta, com alcance longo. Feita para cortar fios.' },
+  { id: 'foi_osso', name: 'Fêmur Longo', family: 'foice', base: 82, text: 'Golpes críticos curam 6% da sua vida.', bonus: { critHeal: 0.06 } },
 ];
 export const WEAPONS: Record<string, WeaponDef> = Object.fromEntries(list.map((w) => [w.id, w]));

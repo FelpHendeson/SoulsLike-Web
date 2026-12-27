@@ -3,6 +3,7 @@ import '@fontsource/alegreya-sans/latin-700.css';
 import '@fontsource/chakra-petch/latin-600.css';
 import '@fontsource/chakra-petch/latin-700.css';
 import './ui/style.css';
+import './ui/hud.css';
 import { render } from 'preact';
 import { game } from './game/game';
 import { App } from './ui/app';

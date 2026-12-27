@@ -66,7 +66,7 @@ Uma vez por campanha. Barra de vida pequena com nome.
 
 | ID | Nome | Vida | Defesa | Postura | Ataque leve / pesado | O que muda | Prêmio |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| porta-osso | Porta-Osso | 900 | 25 | 110 | 170 / 260 | Skeleton\_Warrior 1,3×; carrega o Fuso nas costas. Investida de 8 m que o prende na parede por 2 s | Fuso Rachado, Fêmur Longo, 1 Ficha, 600 Fios |
+| porta-osso | Porta-Osso | 1.800 | 25 | 110 | 170 / 260 | Skeleton\_Warrior 1,3×; carrega o Fuso nas costas. Investida de 8 m que o prende na parede por 2 s | Fuso Rachado, Fêmur Longo, 1 Ficha, 600 Fios |
 | mestre-malho | Mestre-Malho | 1.500 | 40 | 140 | 220 / 340 | Barbarian 1,25×; aquece o malho e ganha alcance; esfria se for aparado duas vezes | Pavio e Cera, 1 Ficha, 1.300 Fios |
 | cardeal | Cardeal Othon | 2.700 | 62 | 130 | 310 / 450 | Mage; teleporta e gira uma mini-roda que decide entre feixe, selos ou reforço | Eixo Partido, 1 Ficha, 3.500 Fios |
 | sorteado-s | Sorteada Rank S | 2.600 | 62 | 120 | 310 / 460 | Rogue\_Hooded; usa Passo Sombrio e Leque; opcional | 1 Ficha, 3.200 Fios |

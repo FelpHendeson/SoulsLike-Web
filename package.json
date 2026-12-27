@@ -1,6 +1,6 @@
 {
   "name": "roda-das-almas",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "description": "Soulslike 3D para navegador, em português, com história de isekai.",
@@ -12,7 +12,8 @@
     "test": "vitest run",
     "e2e": "playwright test",
     "assets": "node scripts/build-assets.mjs",
-    "art": "node scripts/build-art.mjs"
+    "art": "node scripts/build-art.mjs",
+    "moves": "node scripts/build-moves.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.21.0",

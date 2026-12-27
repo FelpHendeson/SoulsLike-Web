@@ -14,6 +14,13 @@ A vida anterior rima com a nova: quem passava a noite fazendo os outros subirem 
 4. Sua alma não tem registro. A Roda não consegue consumir você e devolve. É por isso que você revive.
 5. O **Sistema** que fala com você é o último fio de consciência de Ilyra. Ela ajuda de verdade, mas esconde que precisa de alguém no lugar dela.
 
+## Os três anos
+
+A Roda levou três anos, dois meses e nove dias para devolver você na primeira vez. Para você, foi no mesmo dia. Nesse tempo, Aurel desceu ao Poço com uma corda, procurou você, não achou nem o corpo e voltou a subir sem dizer uma palavra. A Nona Zita conta isso na primeira conversa do Patamar.
+
+- Explica por que o Aurel da Catedral não é mais o do telhado.
+- Fia sabia e demorou a contar. É a primeira vez que ela esconde algo importante, e prepara a virada do ato 7.
+
 ## Vocabulário fixo
 
 | Termo | Significado |
@@ -56,27 +63,27 @@ A vida anterior rima com a nova: quem passava a noite fazendo os outros subirem 
 
 ## Prólogo: roteiro
 
-Formato: painéis de manhwa em sequência, com toque ou botão para avançar. O texto inteiro pode ser pulado segurando um botão por 1 segundo.
+Formato: nove painéis de manhwa, um balão por toque. O texto inteiro pode ser pulado segurando um botão por 1 segundo.
 
-**Painel 1. Casa de máquinas, 3h47.**<br />*"Trinta e dois andares. O chamado dizia: barulho estranho."*
+**Painel 1. Casa de máquinas, de madrugada.**<br />*"Na minha primeira vida, eu consertava elevadores no turno da madrugada."*<br />*"Naquela noite, o chamado dizia só: "barulho estranho no 32º andar"."*
 
-**Painel 2. O cabo.**<br />*"Barulho estranho era pouco."*
+**Painel 2. O cabo.**<br />*"O barulho era o cabo arrebentando."*
 
-**Painel 3. A queda, na vertical, ocupando a tela.**<br />*"Engraçado. Passei a vida garantindo que ninguém caísse."*
+**Painel 3. A queda, na vertical, ocupando a tela.**<br />*"Passei anos garantindo que ninguém caísse. Quem caiu fui eu."*
 
-**Painel 4. Preto. Um choro de bebê.**<br />*"...Esse choro é meu?"*
+**Painel 4. Preto. Um choro de bebê.**<br />*"Achei que era o fim. Então ouvi um bebê chorando."*<br />*"O bebê era eu."*
 
-**Painel 5. Dona Marga com um bebê no colo.**<br />Marga: *"Achei no barro, veio do barro. Vai ficar comigo."*
+**Painel 5. Dona Marga com um bebê no colo.**<br />*"Renasci em Orvane, um mundo de magia e espadas. E eu ainda lembrava da vida de antes."*<br />Dona Marga, oleira: *"Achei no barro, veio do barro. Esta criança fica comigo."*
 
-**Painel 6. Seis anos. Duas crianças no telhado, com a Catedral ao longe.**<br />Aurel: *"Quando a Roda escolher a gente, vamos subir juntos. Promete?"*
+**Painel 6. Seis anos. Duas crianças no telhado, com a Catedral ao longe.**<br />*"Em Orvane, aos 18 anos, a Roda das Almas decide a classe e o ranque de cada pessoa."*<br />Aurel: *"Quando a Roda escolher a gente, vamos subir juntos. Promete?"*<br />*"Prometi. Aurel e eu crescemos na mesma rua, no mesmo telhado."*
 
-**Painel 7. Dezoito anos. A Cerimônia. Aurel diante da Roda.**<br />Janela: `AUREL · CLASSE: SANTO DA ESPADA · RANQUE SSS`
+**Painel 7. Dezoito anos. Aurel diante da Roda.**<br />*"Quando fizemos 18 anos, Aurel foi primeiro."*<br />Janela: `AUREL · CLASSE: SANTO DA ESPADA · RANQUE SSS`<br />*"O ranque mais alto que existe. Depois dele, era a minha vez."*
 
-**Painel 8. A sua vez. A Roda gira e trava.**<br />Janela: `ERRO. ALMA SEM REGISTRO.`<br />Othon: *"Descartado. O próximo."*
+**Painel 8. A sua vez. A Roda gira e trava.**<br />Janela: `ERRO. ALMA SEM REGISTRO.`<br />Cardeal Othon: *"Sem classe e sem ranque. Carimbem "Descartado". O próximo."*
 
-**Painel 9. O alçapão. Aurel estende a mão e não alcança.**<br />*"Cair de novo. Na segunda vez dói igual."*
+**Painel 9. O alçapão. Aurel estende a mão e não alcança.**<br />*"Quem a Roda recusa é jogado no Poço, um buraco debaixo da cidade."*<br />Aurel: *"Segura a minha mão!"*<br />*"Não alcancei. E cair pela segunda vez dói igual."*
 
-**Jogável.** Você acorda no Monte dos Descartados (sala P1).<br />Janela: `VOCÊ MORREU. MOTIVO DA DEVOLUÇÃO: NÃO CONSTA NO CADASTRO.`<br />Fia: *"Oi. Isto nunca aconteceu. Já que você está aqui, quer escolher o que a Roda não quis lhe dar?"*
+**Jogável.** Você acorda no Monte dos Descartados (sala P1). Fia se apresenta, responde a perguntas e dá o objetivo: subir até a porta guardada por Cravo. O texto está em `src/data/dialogues.ts`, na conversa `wake`.
 
 A escolha abre o primeiro sorteio (página 05).
 
@@ -84,13 +91,13 @@ A escolha abre o primeiro sorteio (página 05).
 
 | Momento | Quem | Texto |
 | --- | --- | --- |
-| Primeira morte | Fia | "Devolvido. Sem multa, desta vez." |
-| Terceira morte no mesmo chefe | Fia | "Ele levanta o ombro antes de bater forte. Eu não disse nada." |
-| Chegada ao refúgio | Nona Zita | "Mais um que o Poço cuspiu. Senta. A Roda daqui é quebrada, mas é honesta." |
-| Antes de Cravo | Cravo | "Ninguém sobe. Eu também não subi." |
-| Derrota de Cravo | Cravo | "Então dava... Dava para subir..." |
-| Antes de Catraca | Catraca | "Cada osso, uma ficha. Cada ficha, uma oração." |
-| Derrota de Catraca | Catraca | "Contei todos. Nenhum tinha o seu nome." |
+| Primeira morte | Fia | "Devolvido. A Roda não consegue ficar com você, então você volta na última Roca que acendeu." |
+| Terceira morte no mesmo chefe | Fia | "Cravo levanta o ombro antes do golpe pesado. Espere o ombro subir e esquive. Eu não disse nada." |
+| Chegada ao refúgio | Nona Zita | "Espera. Esse rosto... Você é quem o cavaleiro procurava." |
+| Antes de Cravo | Cravo | "Volte. Por esta porta ninguém sobe. Eu a guardo há quarenta anos. Prometeram que o próximo a subir seria eu." |
+| Derrota de Cravo | Cravo | "Então dava para subir... Era só abrir a porta..." |
+| Antes de Catraca | Catraca | "Cada giro da Roda gasta uma pessoa. Os ossos descem para cá, e eu conto." |
+| Derrota de Catraca | Catraca | "Contei todos. Nenhum tinha o seu nome. A Roda não consegue gastar você." |
 | Fundição, sala F5 | Bento, por eco | "Mil para um. Era essa a conta. Eu fazia as fôrmas." |
 | Antes de Bigorna | Bigorna | Não fala. Bate no próprio peito três vezes, no ritmo da forja |
 | Antes de Aurel | Aurel | "Eu desci para buscar você. Eles me mostraram do que eu sou feito. Se eu parar, mil pessoas morreram por nada." |
@@ -103,10 +110,10 @@ Oito Lembranças, duas por zona. Cada uma mostra um objeto, um texto de até tr�
 
 | Zona | Sala | Objeto | Texto |
 | --- | --- | --- | --- |
-| Poço | P13 | Crachá rachado | "A foto é ruim. O nome, você já não lê. Alguém riu dessa foto com você." |
-| Poço | P9 | Chave de fenda | "Cabo de fita isolante. Você sabia o peso dela no escuro." |
-| Ossuário | O13 | Bilhete de geladeira | "Tem comida. Esquenta. Não some." |
-| Ossuário | O14 | Fone com um lado só | "O outro lado ficou com alguém." |
+| Poço | P13 | Crachá rachado | "Da firma de elevadores onde você trabalhava. O nome apagou. Alguém riu dessa foto com você." |
+| Poço | P9 | Chave de fenda | "A sua, da primeira vida, com fita isolante no cabo. A mão reconhece o peso." |
+| Ossuário | O13 | Bilhete de geladeira | "Tem comida. Esquenta. Não some." Alguém deixou para você, numa noite de turno. |
+| Ossuário | O14 | Fone com um lado só | "Vocês dividiam a música, um lado para cada. O outro ficou com alguém." |
 | Fundição | F13 | Marmita amassada | "Três da manhã, casa de máquinas, arroz frio. Era bom." |
 | Fundição | F14 | Botão do 32º andar | "Ainda acende." |
 | Catedral | C13 | Foto sem rosto | "Você lembra da risada. Só da risada. Basta." |
@@ -126,6 +133,10 @@ Em todos os finais: créditos, tela de resumo da campanha e opção de Nova Volt
 
 ## Regras de escrita
 
+- Primeiro a frase precisa ser entendida; depois, ser bonita. Quem nunca leu as specs tem de entender cada balão.
+- Toda palavra própria do jogo fica explicada no Guia, na pausa.
+- Perguntas de quem joga são opções curtas. O que é essencial fica fora das opções, para ninguém perder.
+- Dano aparece em porcentagem de um golpe leve comum, nunca como multiplicador.
 - Frases curtas e concretas. No máximo 140 caracteres por balão.
 - Humor seco vem de Fia e do narrador. Nunca no meio de uma cena de perda.
 - Nada de parágrafo de lore obrigatório. A história essencial cabe nos painéis e nas falas de chefe; o resto está em itens.
