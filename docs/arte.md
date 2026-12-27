@@ -55,7 +55,7 @@ As medidas da tabela são com o Guardião, que leva duas peças nas mãos. Em lu
 
 O teto para celular é de 150 chamadas e 250 mil triângulos. Os quadros por segundo em aparelho real ainda não foram medidos: o ambiente de desenvolvimento desenha por software.
 
-O primeiro download soma 11,6 MB, para um teto de 12 MB. O Couro de Guarda, os inimigos comuns e os moradores vêm em segundo plano, depois do título, e o traje do estágio III só ao vestir (`LATE`, em `src/render/assets.ts`). Enquanto a roupa não chega, o boneco segue com a anterior.
+O primeiro download soma 11,99 MB com os movimentos novos (0,25 MB), para um teto de 12 MB. O Couro de Guarda, os inimigos comuns e os moradores vêm em segundo plano, depois do título, e o traje do estágio III só ao vestir (`LATE`, em `src/render/assets.ts`). Enquanto a roupa não chega, o boneco segue com a anterior.
 
 ## Roupas e evolução
 
