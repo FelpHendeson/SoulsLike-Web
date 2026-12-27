@@ -8,7 +8,8 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { settings } from '../platform/settings';
 import { characterMaterial, inkMaterial, outlineMaterial, sculptedMaterial, type CharacterMaterial } from './materials';
-import { type Carry, type Load, readSkeleton, retarget, type Skeletal } from './retarget';
+import { COMMON, type MoveName } from '../data/moves';
+import { type Arms, type Human, isMove, perform, readHuman, readSkeleton, type Skeletal } from './retarget';
 
 declare global { interface Window { __ASSETS?: Record<string, string> } }
 
@@ -84,16 +85,16 @@ async function load(name: string): Promise<GLTF> {
 }
 
 export async function loadAssets(onProgress: (done: number, total: number) => void) {
-  const early = SCULPTED.filter((m) => !LATE.includes(m)), files = [...MODELS, ...early].map((m) => `${m}.glb`).concat('anims.glb', 'cenario.glb', 'weapons.glb', 'armas.glb');
+  const early = SCULPTED.filter((m) => !LATE.includes(m)), files = [...MODELS, ...early].map((m) => `${m}.glb`).concat('anims.glb', 'moves.glb', 'cenario.glb', 'weapons.glb', 'armas.glb');
   let done = 0;
-  const [scenery, arms, newArms, anims, ...models] = await Promise.all([...files.slice(-3), 'anims.glb', ...files.slice(0, -4)].map(async (f) => {
+  const [scenery, arms, newArms, anims, moves, ...models] = await Promise.all([...files.slice(-3), 'anims.glb', 'moves.glb', ...files.slice(0, -5)].map(async (f) => {
     const g = await load(f);
     onProgress(++done, files.length);
     return g;
   }));
   for (const c of anims!.animations) clips.set(c.name, c);
   models.splice(MODELS.length).forEach((g, i) => sculpted.set(early[i]!, sculpt(g!.scene)));
-  source = readSkeleton(anims!.scene, sculpted.get('cravo')!.names);
+  human = readHuman(moves!.scene, moves!.animations[0]!);
   models.forEach((g, i) => {
     let map: Texture | null = null;
     g!.scene.traverse((o) => { map ??= ((o as Mesh).material as MeshStandardMaterial | undefined)?.map ?? null; });
@@ -295,7 +296,7 @@ function sample(d: ImageData, u: number, v: number, out: Color): Color {
 // --- Modelos novos ---
 interface Sculpt { root: Object3D; map: Texture; names: string[]; inverses: Matrix4[]; base: BufferGeometry; index: Record<string, BufferAttribute>; skeleton: Skeletal; clips: Map<string, AnimationClip> }
 const sculpted = new Map<Sculpted, Sculpt>();
-let source: Skeletal;
+let human: Human;
 
 function sculpt(scene: Group): Sculpt {
   const meshes: SkinnedMesh[] = [];
@@ -359,26 +360,16 @@ export function looseMask(model: Sculpted): { geo: BufferGeometry; map: Texture;
   geo.setIndex(s.index.mascara);
   return { geo, map: s.map, head: s.inverses[s.names.indexOf('head')]! };
 }
-/** Andando, Cravo leva o machado nas duas mãos e o herói mantém a espada firme ao lado do corpo. */
-function carryFor(model: Model, name: string): Carry | undefined {
-  // O besteiro anda e espera com a besta no ombro.
-  if (model === 'besteiro') { const clip = /^(Idle|Walking|Running)/.test(name) && clips.get('2H_Ranged_Aiming'); return clip ? { clip, l: 1, r: 1 } : undefined; }
-  if (!/^(Walking|Running)/.test(name)) return undefined;
-  // Marreta e lança também vão nas duas mãos.
-  const boss = model === 'cravo' || model === 'portaosso' || model === 'lanceiro', clip = clips.get(boss ? '2H_Melee_Idle' : 'Idle');
-  return clip && { clip, l: boss ? 0.92 : 0, r: boss ? 0.92 : 0.6 };
-}
-export const SWORD_GUARD = 'Guarda';
-/** Clipe para o corpo do modelo: o original na KayKit, adaptado uma vez nos novos. */
-export function clipFor(model: Model, name: string, load?: Load): AnimationClip | undefined {
-  // Sem escudo, o herói apara com a espada nas duas mãos: a base de duas mãos com pegada curta.
-  const swordGuard = name === SWORD_GUARD, clip = clips.get(swordGuard ? '2H_Melee_Idle' : name);
-  if (!clip || !isSculpted(model)) return clip;
-  const s = sculpted.get(model)!;
-  // Só os clipes fora do golpe mudam com a carga; os outros servem a todas as armas.
-  const own = load && (load === 'besta' ? /^(Idle|Walking|Running|2H_Ranged)/ : /^(Idle|Walking|Running|Interact|Use_Item)/).test(name) ? load : undefined, key = own ? `${name}|${own}` : name;
+/** O movimento pedido, seja pelo nome próprio ou pelo da KayKit. */
+export const moveFor = (name: string): MoveName | undefined => (isMove(name) ? name : COMMON[name]);
+/** Clipe para o corpo do modelo: o da KayKit nos bonecos dela, o movimento humano, montado uma vez, nos novos. */
+export function clipFor(model: Model, name: string, arms: Arms | null = null): AnimationClip | undefined {
+  if (!isSculpted(model)) return clips.get(name);
+  const move = moveFor(name), s = sculpted.get(model)!;
+  if (!move) return undefined;
+  const key = arms ? `${move}|${arms.move}|${arms.l}|${arms.r}` : move;
   let made = s.clips.get(key);
-  if (!made) s.clips.set(key, (made = retarget(clip, source, s.skeleton, carryFor(model, name), swordGuard ? -0.095 : undefined, own)));
+  if (!made) s.clips.set(key, (made = perform(move, human, s.skeleton, arms)));
   return made;
 }
 

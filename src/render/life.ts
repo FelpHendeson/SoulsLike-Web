@@ -44,6 +44,7 @@ interface Sway {
   dir: Vector3; len: number; rest: Quaternion; hz: number; zeta: number; hang: number; max: number;
   tip: Vector3; vel: Vector3; world: Quaternion; pivot: Vector3;
 }
+const ARM = /^(upperarm|lowerarm|wrist)/;
 const LAGS: [string, number, number, boolean][] = [
   // osso, pressa, amortecimento, e se vale para quem segura a arma com as duas mãos
   ['spine', 6.5, 0.6, true], ['chest', 5, 0.52, true], ['head', 4, 0.48, true],
@@ -57,6 +58,8 @@ export class Life {
   /** De -1 (armando) a 1 (soltando o golpe). */
   strain = 0;
   dead = false;
+  /** As duas mãos no cabo: os braços não podem ter sobra, ou a esquerda larga a haste. */
+  firm = false;
   /** Vento contra o corpo, em m/s: no estúdio a personagem corre sem sair do lugar. */
   drift = 0;
   private raw = new Map<Object3D, Quaternion>();
@@ -121,7 +124,7 @@ export class Life {
     this.clock += t;
     this.effort = Math.max(0, this.effort - t * 0.22); if (moving) this.effort = Math.min(0.7, this.effort + t * 0.35);
     this.breath += t * EULER * ((this.heavy ? 0.2 : 0.27) + this.effort * 0.45);
-    for (let i = 0; i < steps; i++) { this.stretch.step(this.strain < 0 ? 1 - 0.035 * -this.strain : 1, h); this.gain.step(1 + Math.abs(this.strain) * (this.strain < 0 ? 0.4 : 0.28), h); }
+    for (let i = 0; i < steps; i++) { this.stretch.step(this.strain < 0 ? 1 - 0.035 * -this.strain : 1, h); this.gain.step(1 + Math.abs(this.strain) * (this.strain < 0 ? 0.16 : 0.1), h); }
 
     // Exagero: a pose do golpe se afasta mais da pose de descanso, sempre na direção que o clipe já ia.
     const extra = this.gain.x - 1;
@@ -140,7 +143,7 @@ export class Life {
       B.chest!.scale.setScalar(1 + 0.011 * amp * air);
     } else B.chest!.scale.setScalar(1);
     if (jump) this.lags.forEach((l) => l.reset());
-    for (const l of this.lags) l.step(steps, h);
+    for (const l of this.lags) { if (this.firm && ARM.test(l.bone.name)) l.reset(); else l.step(steps, h); }
     const y = MathUtils.clamp(this.stretch.x, 0.86, 1.14), side = 1 / Math.sqrt(y);
     this.body.scale.set(this.scale * side, this.scale * y, this.scale * side);
     this.cloth(steps, h, snap || jump);

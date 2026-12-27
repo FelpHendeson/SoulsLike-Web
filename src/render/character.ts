@@ -1,16 +1,17 @@
 import { AnimationAction, AnimationMixer, Color, Group, LoopOnce, LoopRepeat, Mesh, type Object3D, Quaternion, Vector3 } from 'three';
 import { bareHead, dress, type Worn } from '../data/wardrobe';
 import { CLOTHS, HAIRS, SKINS } from '../data/look';
-import { clipFor, isLoaded, isSculpted, SWORD_GUARD, makeRig, type Model, type Palette, type Rig, weapons } from './assets';
+import { clipFor, isLoaded, isSculpted, makeRig, moveFor, type Model, type Palette, type Rig, weapons } from './assets';
 import { characterMaterial, type CharacterMaterial, inkMaterial, outlineMaterial, sculptedMaterial } from './materials';
 import type { Save } from '../sim/save';
 import { Life } from './life';
 import { Trail } from './trail';
-import { type Load, STRIDE } from './retarget';
+import { CHOREO, MANNER, type MoveName, moveOf, SKILL_MOVES } from '../data/moves';
+import { type Arms, CARRY, EDGES, GUARD, type Load } from './retarget';
 import { settings } from '../platform/settings';
 import { makeScythe } from './procedural';
 
-/** Momento do impacto em cada clipe, como fração da duração. Medido pela velocidade da mão. */
+/** Momento do impacto em cada clipe da KayKit, como fração da duração. Os movimentos novos trazem o deles em src/data/moves.ts. */
 export const IMPACT: Record<string, [number, number]> = {
   '1H_Melee_Attack_Slice_Diagonal': [0.35, 0.46], '1H_Melee_Attack_Slice_Horizontal': [0.2, 0.33], '1H_Melee_Attack_Chop': [0.49, 0.57], '1H_Melee_Attack_Stab': [0.2, 0.28],
   '2H_Melee_Attack_Slice': [0.3, 0.41], '2H_Melee_Attack_Chop': [0.41, 0.54], '2H_Melee_Attack_Spin': [0.25, 0.54], '2H_Melee_Attack_Stab': [0.19, 0.28],
@@ -26,8 +27,14 @@ const EDGE: Record<string, [number, number, number, number, string]> = {
   arma_vidro: [0, 0.3, 0, 1.06, '#7FE0FF'], arma_foice: [0.12, 1.0, 0.7, 0.66, '#D66BFF'], arma_guarda: [0, 0.3, 0, 0.9, '#B9C8E6'],
   arma_osso: [0, 0.2, 0, 0.9, '#9dffc0'], arma_lanca: [0, 0.7, 0, 1.3, '#9dffc0'], arma_femur: [0, 0.6, 0, 1.05, '#ffcf9a'], arma_conta: [0, 0.7, 0, 1.15, '#9dffc0'], arma_costela: [0.12, 1.0, 0.7, 0.66, '#D66BFF'],
 };
-/** Armas de um gume só, modeladas com ele em -X. Nos golpes a mão avança para +X, então elas entram viradas. */
+/** Armas de um gume só, modeladas com ele em -X. No golpe, o fio gira até ficar na frente. */
 const ONE_EDGE = /^arma_(cravo|machado|foice|costela)$/;
+
+/** Quem leva a arma nas duas mãos mesmo fora do golpe. */
+const HEFT = /^(cravo|portaosso|lanceiro)$/;
+/** Velocidades, em corpo de escala 1, em que o andar vira trote, corrida e disparada. */
+const GAIT: [MoveName, number][] = [['anda', 1.9], ['trota', 4.15], ['corre', 6.1], ['dispara', Infinity]];
+const PACED = /^(anda|trota|corre|dispara|recua|lado_|arrasta|avanca)/;
 
 export class Character {
   readonly root = new Group();
@@ -36,12 +43,16 @@ export class Character {
   private actions = new Map<string, AnimationAction>();
   private current: AnimationAction | null = null;
   private currentName = '';
-  readonly held: { name: string; mesh: Mesh; mat: CharacterMaterial }[] = [];
+  readonly held: { name: string; side: 'l' | 'r'; mesh: Mesh; mat: CharacterMaterial }[] = [];
   readonly materials: CharacterMaterial[];
   flash = 0; private lastFlash = 0;
 
-  /** Quanto a passada é maior que a do pacote original: a velocidade do clipe divide por isso. */
-  readonly stride: number;
+  /** De quem são os golpes na coreografia: a família da arma no herói, o modelo nos outros. */
+  cast: string;
+  private guarding = false;
+  /** Quadril virado para onde o corpo anda, com o tronco ainda de frente para o alvo. */
+  private twist = 0; private twistGoal = 0; private posed = new Map<Object3D, Quaternion>();
+  private edge: Record<'l' | 'r', number> | null = null;
   /** Só nos modelos novos: respiração, olhar, pano e sobra de movimento. */
   readonly life: Life | null = null;
   /** Rastro da arma nos golpes, e o quanto a brasa ou as runas estão acesas. */
@@ -51,7 +62,6 @@ export class Character {
   private burn = 0; private pulse = 0;
   /** Calor de base: 1 é o normal; a fase 2 de Cravo passa disso. */
   heat = 1;
-  private shield = false;
   private light = false; private masked = true;
 
   constructor(readonly model: Model, readonly scale = 1, palette: Palette = {}, hide?: RegExp, slim = true, readonly pieces: string[] = []) {
@@ -60,8 +70,8 @@ export class Character {
     this.rig.root.scale.setScalar(scale);
     this.materials = [this.rig.mat];
     this.mixer = new AnimationMixer(this.rig.root);
+    this.cast = model; this.load = HEFT.test(model) ? 'duas' : undefined;
     // Os modelos novos já nascem adultos; só os da KayKit passam pelo ajuste.
-    this.stride = isSculpted(model) ? STRIDE / 1.28 : 1;
     if (slim && !isSculpted(model)) this.proportion();
     // Cravo luta no escuro: roupa e machado ganham luz própria para a silhueta não sumir na arena.
     if (model === 'cravo') this.rig.mat.u.tint.value.setScalar(1.12);
@@ -84,7 +94,6 @@ export class Character {
   hold(side: 'l' | 'r', name: string | null, scale = 1, tint?: string): Mesh | null {
     const slot: Object3D = this.rig.bones[`handslot${side}`]!;
     for (const c of slot.children.slice()) slot.remove(c);
-    if (side === 'l') this.shield = !!name && /shield|escudo|torre/.test(name);
     this.trails[side]?.dispose(); delete this.trails[side];
     if (!name) return null;
     const made = name === 'foice' ? makeScythe() : null, w = made ? null : weapons.get(name)!;
@@ -102,56 +111,114 @@ export class Character {
     if (/crossbow|besta/i.test(name)) mesh.rotation.y = Math.PI / 2;
     if (/shield/.test(name)) mesh.position.set(0, 0.02, 0.16);
     slot.add(mesh);
-    this.held.push({ name, mesh, mat }); this.materials.push(mat);
+    this.held.push({ name, side, mesh, mat }); this.materials.push(mat);
     const edge = art ? EDGE[name] : undefined;
     if (edge) this.trails[side] = new Trail(slot, new Vector3(edge[0], edge[1], 0), new Vector3(edge[2], edge[3], 0), edge[4]);
     return mesh;
   }
   /** Mão esquerda fechada ou solta, e a pose de braço que a arma pede. */
-  load?: Load;
+  load?: Load; private grip = false;
   carry(fist: boolean, load?: Load) {
-    if (fist !== this.fist) { this.fist = fist; this.reshape(); }
+    this.grip = fist; this.close(fist);
+    load ??= HEFT.test(this.model) ? 'duas' : undefined;
     if (load === this.load) return;
     this.load = load; this.mixer.stopAllAction(); this.actions.clear(); this.current = null; this.currentName = '';
     this.play('Idle', 0);
   }
+  private close(fist: boolean) { if (fist !== this.fist) { this.fist = fist; this.reshape(); } }
+  /** O movimento e os braços para um pedido, no jeito de quem faz. */
+  private choose(name: string): { move: MoveName; arms: Arms | null } {
+    const kind = this.load ?? (this.held.length ? 'espada' : 'nada'), manner = MANNER[this.cast];
+    if (name === 'Blocking' && !manner?.Blocking) return { move: GUARD[kind], arms: null };
+    const move = manner?.[name] ?? moveFor(name);
+    if (!move) throw new Error(`Movimento ausente: ${name}`);
+    if (PACED.test(move)) return { move, arms: this.guarding ? { move: GUARD[kind], l: 1, r: 1 } : /torto|arrasta/.test(move) && !this.held.length ? null : CARRY[kind] };
+    if (move !== 'repouso') return { move, arms: null };
+    if (kind === 'besta') return { move: 'mira', arms: null };
+    if (name === '2H_Melee_Idle' || kind === 'duas') return { move, arms: CARRY.duas };
+    return kind === 'cajado' || kind === 'foice' ? { move, arms: CARRY[kind] } : kind === 'escudo' ? { move, arms: { move: 'escudo_erguido', l: 0.45, r: 0 } } : { move: kind === 'nada' ? 'solto' : move, arms: null };
+  }
   private action(name: string): AnimationAction {
-    if (name === 'Blocking' && !this.shield && this.model !== 'cravo' && isSculpted(this.model)) name = this.load === 'foice' ? '2H_Melee_Idle' : SWORD_GUARD;
-    let a = this.actions.get(name);
+    const pick = this.life ? this.choose(name) : null, key = pick ? `${pick.move}|${pick.arms?.move ?? ''}|${pick.arms?.l ?? 0}` : name;
+    let a = this.actions.get(key);
     if (!a) {
-      const clip = clipFor(this.model, name, this.load);
+      const clip = clipFor(this.model, pick?.move ?? name, pick?.arms);
       if (!clip) throw new Error(`Animação ausente: ${name}`);
       a = this.mixer.clipAction(clip);
-      this.actions.set(name, a);
+      this.actions.set(key, a);
+    }
+    if (pick) {
+      this.close(this.grip || !!moveOf(pick.move).two || !!pick.arms && pick.arms.l > 0.5);
+      this.life!.firm = !!moveOf(pick.move).two || pick.arms?.move === 'duas_maos';
+      this.edge = EDGES.get(a.getClip()) ?? null;
     }
     return a;
   }
   /** Troca de clipe com transição curta. */
   play(name: string, fade = 0.15, speed = 1, loop = true, restart = false) {
+    if (loop) this.twistGoal = 0;
+    this.start(name, fade, speed, loop, restart);
+  }
+  private start(name: string, fade: number, speed: number, loop: boolean, restart: boolean) {
     // Corpo adulto troca de gesto mais devagar; os golpes entram com o tempo que a regra pede.
     if (this.life && loop) fade *= 1.6;
-    // A foice vai em uma mão só fora da luta; no golpe e na guarda, a esquerda fecha na haste.
-    if (this.load === 'foice') { const fist = !/^(Idle|Walking|Running|Interact|Use_Item|Sit)/.test(name); if (fist !== this.fist) { this.fist = fist; this.reshape(); } }
     const a = this.action(name);
     a.timeScale = speed;
-    if (this.currentName === name && !restart) return;
+    if (this.currentName === name && this.current === a && !restart) return;
+    const before = this.current, stride = !!before && before !== a && PACED.test(before.getClip().name) && PACED.test(a.getClip().name) ? (before.time / before.getClip().duration) % 1 : -1;
     a.reset().setLoop(loop ? LoopRepeat : LoopOnce, Infinity);
     a.clampWhenFinished = !loop;
     a.enabled = true;
     a.play();
-    if (this.current && this.current !== a) { if (fade > 0) { this.current.fadeOut(fade); a.fadeIn(fade); } else this.current.stop(); }
+    // Do andar para a corrida, o mesmo pé continua na frente.
+    if (stride >= 0) a.time = stride * a.getClip().duration;
+    if (before && before !== a) { if (fade > 0) { before.fadeOut(fade); a.fadeIn(fade); } else before.stop(); }
     this.current = a; this.currentName = name;
+  }
+  private gait = 0; private way: 'frente' | 'tras' | 'l' | 'r' = 'frente';
+  /**
+   * Anda ou corre a `speed` metros por segundo. `rel` é a direção do passo em relação à do peito: de lado e de costas,
+   * as pernas seguem o caminho e o tronco continua no alvo. `old` é o andar dos bonecos da KayKit. O ritmo do clipe acompanha a velocidade, para o pé não patinar.
+   */
+  travel(speed: number, rel = 0, guarding = false, old = '') {
+    this.clearPose();
+    const v = speed / this.scale, off = Math.abs(rel);
+    if (!this.life) {
+      if (guarding) this.play('Blocking', 0.08); else if (old) this.play(old, 0.2, v / 1.9); else if (off < 0.8) this.play(v < 2.6 ? 'Walking_A' : v < 6 ? 'Running_A' : 'Running_B', 0.15, v / (v < 2.6 ? 1.9 : 4.6));
+      else if (off > 2.35) this.play('Walking_Backwards', 0.14, (v / 4) * 1.7); else this.play(rel > 0 ? 'Running_Strafe_Left' : 'Running_Strafe_Right', 0.14, v / 4);
+      return;
+    }
+    this.guarding = guarding;
+    // Uma folga em cada limite, para o passo não ficar trocando de clipe na fronteira.
+    while (v > GAIT[this.gait]![1] * 1.04) this.gait++;
+    while (this.gait > 0 && v < GAIT[this.gait - 1]![1] * 0.93) this.gait--;
+    const slow = this.gait === 0, back = this.way === 'tras';
+    if (off > (back ? 1.6 : 1.95)) this.way = 'tras';
+    else if (slow && off > (this.way === 'l' || this.way === 'r' ? 0.7 : 1)) this.way = rel > 0 ? 'l' : 'r';
+    else this.way = 'frente';
+    let name: MoveName = GAIT[this.gait]![0], sense = 1, turn = rel;
+    if (this.way === 'l' || this.way === 'r') { name = `lado_${this.way}`; turn = rel - (this.way === 'l' ? 1 : -1) * Math.PI / 2; }
+    else if (this.way === 'tras') { turn = rel - Math.sign(rel) * Math.PI; if (slow) name = 'recua'; else { name = 'trota'; sense = -1; } }
+    this.twistGoal = Math.max(-1.25, Math.min(1.25, turn));
+    const move = moveOf(MANNER[this.cast]?.[name] ?? name), pace = move.pace ?? 1.5;
+    this.start(name, 0.13, sense * Math.min(2.4, Math.max(0.45, v / pace)), true, false);
   }
   /** A regra manda no tempo: o clipe é posicionado pela fase do golpe. */
   pose(name: string, fraction: number, key = name, fade = 0.07, strain = 0) {
     if (this.life) this.life.strain = strain;
-    if (this.poseKey !== key || this.currentName !== name) { this.play(name, fade, 0, false, true); this.poseKey = key; if (/^(Dodge|Hit)/.test(name)) this.life?.punch(name[0] === 'D' ? 0.055 : -0.075); if (/^Death/.test(name)) this.life?.punch(-0.05); }
+    if (this.poseKey !== key || this.currentName !== name) { this.twistGoal = 0; this.start(name, fade, 0, false, true); this.poseKey = key; if (/^(Dodge|Hit)/.test(name)) this.life?.punch(name[0] === 'D' ? 0.05 : -0.06); if (/^Death/.test(name)) this.life?.punch(-0.04); }
     this.current!.time = Math.min(0.999, Math.max(0, fraction)) * this.current!.getClip().duration;
   }
   private poseKey = '';
   clearPose() { this.poseKey = ''; if (this.life) { this.life.strain = 0; this.life.dead = false; } }
-  attack(name: string, t: number, windup: number, active: number, recovery: number, key: string) {
-    const [a, b] = IMPACT[name] ?? [0.35, 0.5];
+  /** `act` é o golpe na simulação: ele escolhe o gesto na coreografia; sem ele, vale o clipe pedido. */
+  attack(name: string, t: number, windup: number, active: number, recovery: number, key: string, act = '') {
+    let [a, b] = IMPACT[name] ?? [0.35, 0.5];
+    if (this.life) {
+      name = SKILL_MOVES[act] ?? CHOREO[this.cast]?.[act] ?? moveFor(name) ?? name;
+      const move = moveOf(name as MoveName), span = clipFor(this.model, name)!.duration;
+      if (move.hit) { a = move.hit[0] / span; b = move.hit[1] / span; }
+    }
     // Antecipação: chega depressa à pose armada, segura e solta.
     const k = Math.min(1, t / windup), wind = k < 0.55 ? (k / 0.55) ** 0.7 * 0.8 : 0.8 + ((k - 0.55) / 0.45) ** 3 * 0.2;
     const f = t < windup ? a * wind : t < windup + active ? a + (b - a) * ((t - windup) / active) : b + (0.97 - b) * (1 - (1 - Math.min(1, (t - windup - active) / recovery)) ** 1.6);
@@ -160,14 +227,36 @@ export class Character {
       const old = this.life.strain; strain = t < windup ? -Math.min(1, k * 1.8) : t < windup + active ? 1 : Math.max(0, 1 - (t - windup - active) / (recovery * 0.6));
       if (old <= 0 && strain > 0.9) this.life.punch(0.07);
     }
-    this.pose(name, f, key, 0.07, strain);
+    this.pose(name, f, key, Math.min(0.12, windup / 2000), strain);
+  }
+  /** Gira o quadril para o lado do passo e devolve o giro na coluna. */
+  private turnHips(dt: number) {
+    this.twist += (this.twistGoal - this.twist) * (1 - Math.exp(-dt * 11));
+    const { hips, spine, chest } = this.rig.bones as Record<string, Object3D>;
+    for (const b of [hips!, spine!, chest!]) { let q = this.posed.get(b); if (!q) this.posed.set(b, (q = new Quaternion())); q.copy(b.quaternion); }
+    if (Math.abs(this.twist) < 0.004) return;
+    // Cada osso gira em volta do prumo do corpo, seja qual for a inclinação dele.
+    const about = (b: Object3D, a: number, up: Vector3) => b.quaternion.premultiply(spin.setFromAxisAngle(up, a));
+    about(hips!, this.twist, axis.set(0, 1, 0));
+    about(spine!, -this.twist * 0.5, axis.set(0, 1, 0).applyQuaternion(back.copy(hips!.quaternion).invert()));
+    about(chest!, -this.twist * 0.5, axis.applyQuaternion(back.copy(spine!.quaternion).invert()));
+  }
+  /** No golpe o fio da lâmina vai na frente; fora dele, a arma volta ao jeito de levar. */
+  private turnEdge(dt: number) {
+    for (const h of this.held) {
+      if (!EDGE[h.name]) continue;
+      const one = ONE_EDGE.test(h.name), rest = one && !(this.load === 'foice' && !this.fist) ? Math.PI : 0, turn = one ? Math.PI * 2 : Math.PI;
+      let d = (this.edge && this.life!.strain ? this.edge[h.side] : rest) - h.mesh.rotation.y;
+      d -= Math.round(d / turn) * turn;
+      h.mesh.rotation.y += d * (1 - Math.exp(-dt * 16));
+    }
   }
   update(dt: number) {
     this.life?.restore();
+    for (const [b, q] of this.posed) b.quaternion.copy(q);
     this.mixer.update(dt);
-    // Em pé, a lâmina da foice fica para trás e para fora; ao armar o golpe, a haste gira na mão.
-    if (this.load === 'foice') { const m = this.held[0]?.mesh; if (m) m.rotation.y += ((this.fist ? Math.PI : 0) - m.rotation.y) * (1 - Math.exp(-dt * 14)); }
-    if (this.life) { this.life.dead = /^Death/.test(this.currentName); if (this.flash === 1 && this.lastFlash < 1) this.life.punch(-0.05); this.life.update(dt, /^(Running|Walking)/.test(this.currentName)); }
+    if (this.life) { this.turnHips(dt); this.turnEdge(dt); }
+    if (this.life) { this.life.dead = /^Death/.test(this.currentName); if (this.flash === 1 && this.lastFlash < 1) this.life.punch(-0.05); this.life.update(dt, PACED.test(this.current?.getClip().name ?? '')); }
     if (this.life) {
       for (const t of Object.values(this.trails)) { if (!t.mesh.parent) this.root.parent?.add(t.mesh); t.update(dt, this.life.strain > 0.55); }
       // A brasa respira parada, acende ao armar o golpe e apaga na morte.
@@ -187,13 +276,14 @@ export class Character {
   bone(name: string) { return this.rig.bones[name]!; }
   dispose() { this.mixer.stopAllAction(); Object.values(this.trails).forEach((t) => t.dispose()); this.materials.forEach((m) => m.dispose()); this.root.removeFromParent(); }
 }
+const axis = new Vector3(), spin = new Quaternion(), back = new Quaternion();
 /** Rotação dos ossos do tronco no primeiro quadro parado: a referência do exagero. */
 const idles = new Map<Model, Record<string, Quaternion>>();
 function idlePose(model: Model): Record<string, Quaternion> {
   let p = idles.get(model);
   if (!p) {
     p = {};
-    for (const t of clipFor(model, model === 'cravo' ? '2H_Melee_Idle' : 'Idle')?.tracks ?? []) { const [bone, prop] = t.name.split('.'); if (prop === 'quaternion') p[bone!] = new Quaternion().fromArray(t.values, 0); }
+    for (const t of clipFor(model, 'repouso')?.tracks ?? []) { const [bone, prop] = t.name.split('.'); if (prop === 'quaternion') p[bone!] = new Quaternion().fromArray(t.values, 0); }
     idles.set(model, p);
   }
   return p;
@@ -229,6 +319,7 @@ export function makeHero(worn: Worn, family: string | null, look: { skin: number
   if (art) { c.hold('r', art.r); c.hold('l', (art.l && look3d?.shield) ?? art.l ?? null); }
   else if (family === 'espada' && isSculpted(model)) c.hold('r', worn.weapon === 'esp_vidro' ? 'arma_vidro' : (worn.plus ?? 0) >= 4 ? 'arma_recruta' : 'arma_simples');
   else if (family) { const h = HANDS[family]!; c.hold('r', h.r, h.scale ?? 1, classId === 'lamina' ? '#bfeaff' : undefined); c.hold('l', h.l ?? null, h.scale ?? 1); }
-  if (c.life) c.carry(!!family && family !== 'espada' && family !== 'cajado' && family !== 'foice', art?.load);
+  if (family) c.cast = family;
+  if (c.life) c.carry(!!family && family !== 'espada' && family !== 'cajado' && family !== 'foice', art?.load ?? (family === 'espadao' ? 'duas' : undefined));
   return c;
 }
