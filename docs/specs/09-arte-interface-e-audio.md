@@ -109,13 +109,14 @@ Um script de build separa as animações em um único `anims.glb`, retira-as dos
 
 | Lugar | Elemento |
 | --- | --- |
-| Alto, esquerda | Vida, Fôlego e Energia, com rastro do dano recente |
-| Embaixo, esquerda (desktop) | Item rápido, Cantil e cargas |
-| Embaixo, centro (desktop) | 4 habilidades com custo |
-| Embaixo, centro | Barra do chefe, acima das habilidades |
-| Alto, direita | Fios e aviso de ganho |
-| Sobre o alvo | Ponto de mira, postura e estados |
-| Celular | As ações ficam no arco direito; a barra do chefe vai para o alto, ao centro |
+| Alto, esquerda | Retrato da personagem com o nível, na cor da classe; ao lado, Vida (marca a cada 100), Fôlego e Energia, com rastro do dano recente. Efeitos ativos embaixo |
+| Alto, direita | Fios e aviso de ganho; no toque, também a pausa |
+| Embaixo, centro (PC e gamepad) | Cantil e item rápido, depois as 4 técnicas com custo, recarga em segundos e a tecla de cada uma |
+| Barra do chefe | PC: acima das técnicas. Toque: no alto, ao centro. Traços marcam a troca de fase |
+| Sobre o alvo | Ponto de mira, vida, postura e estados |
+| Avisos | Dica no alto, ao centro; itens recebidos à direita no PC e abaixo das barras no toque |
+
+**Toque:** o ataque fica no canto direito, grande, com o ícone da arma em uso. No anel de dentro, esquiva, guarda e mira. No de fora, Cantil e as 4 técnicas, na cor da classe. Um botão sem energia ou em recarga fica apagado, a mira travada fica vermelha e o Cantil pulsa com a vida abaixo de 35%. O botão de interagir aparece ao lado do leque. O retrato abre o menu da personagem. Arrastar com o dedo no ataque gira a câmera; com a mira travada, arrastar o lado direito troca de alvo. O leque encolhe em tela baixa, e Opções, Toque, "Mudar os botões de lugar" deixa arrastar cada um.
 
 ### Telas
 

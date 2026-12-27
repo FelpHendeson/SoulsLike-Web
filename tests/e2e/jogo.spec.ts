@@ -219,6 +219,52 @@ test.describe('celular', () => {
     expect((await ticks(2)).act).toBe('attack');
     expect(errors).toEqual([]);
   });
+  test('os botões mostram recarga, falta de energia e mira, e o chefe não cobre as barras', async ({ page }) => {
+    const errors = await boot(page);
+    await page.evaluate(() => { __game.quick('mago', 'faisca'); const w = __game.game.world; w.player.cooldowns.lanca_arcana = 1500; w.player.energy = 25; });
+    await page.locator('.t-skill1').waitFor();
+    await page.evaluate(() => __game.draw(16));
+    await expect(page.locator('.t-skill1 .cd')).toHaveText('2');
+    await expect(page.locator('.t-skill2')).toHaveClass(/dry/); // Pulso custa 28
+    await expect(page.locator('.t-skill1')).not.toHaveClass(/dry/);
+    await page.evaluate(() => { __game.game.save.world.flags.intro_cravo = true; __game.teleport('P12', 0.5, 0.35, 0); __game.step(400); const w = __game.game.world; w.player.lock = w.bossActive.id; __game.draw(16); });
+    await expect(page.locator('.t-lock')).toHaveClass(/locked/);
+    const box = async (q: string) => (await page.locator(q).boundingBox())!;
+    const [hp, boss, coins] = [await box('.vitals .hp'), await box('.boss'), await box('.hud > .threads')];
+    expect(hp.x + hp.width).toBeLessThan(boss.x); expect(boss.x + boss.width).toBeLessThan(coins.x);
+    // Segurar o ataque e arrastar gira a câmera; com a mira travada, arrastar o lado direito pede outro alvo.
+    const cdp = await page.context().newCDPSession(page), touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', x = 0, y = 0) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+    const swipe = async (x: number, y: number) => { await touch('touchStart', x, y); for (let i = 1; i <= 6; i++) { await touch('touchMove', x - i * 15, y); await page.waitForTimeout(16); } await touch('touchEnd'); };
+    await page.evaluate(() => { const i = __game.game.input; i.takeLook(); i.lockedOn = false; });
+    const fire = await box('.t-light'); await swipe(fire.x + 40, fire.y + 40);
+    expect(Math.abs(await page.evaluate(() => __game.game.input.takeLook().x))).toBeGreaterThan(0.3);
+    await page.evaluate(() => { const i = __game.game.input; i.release(); i.lockedOn = true; });
+    await swipe(500, 150);
+    expect(await page.evaluate(() => [...__game.game.input.intent(0, true).pressed])).toEqual(['lockPrev']);
+    await page.locator('.t-menu').tap();
+    await expect(page.locator('[data-screen=character]')).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+  test('arrumar os botões: arrasta, não sai da tela, guarda e volta ao padrão', async ({ page }) => {
+    const errors = await boot(page);
+    await page.evaluate(() => { __game.quick('mago', 'faisca'); __game.settings.value = { ...__game.settings.value, touchScale: 1.2 }; __game.state.open('arrange'); });
+    const at = async (q: string) => { const b = (await page.locator(q).boundingBox())!; return [b.x + b.width / 2, b.y + b.height / 2] as const; };
+    const cdp = await page.context().newCDPSession(page), touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', x = 0, y = 0) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+    const drag = async (q: string, dx: number, dy: number) => { const [x, y] = await at(q); await touch('touchStart', x, y); for (let i = 1; i <= 8; i++) { await touch('touchMove', x + (dx * i) / 8, y + (dy * i) / 8); await page.waitForTimeout(16); } await touch('touchEnd'); };
+    const [x, y] = await at('.arrange .t-flask');
+    await drag('.arrange .t-flask', -120, -60);
+    const moved = await at('.arrange .t-flask');
+    expect(Math.abs(moved[0] - x + 120)).toBeLessThan(2); expect(Math.abs(moved[1] - y + 60)).toBeLessThan(2);
+    await drag('.arrange .t-dodge', 0, 900);
+    const low = (await page.locator('.arrange .t-dodge').boundingBox())!; expect(low.y + low.height).toBeLessThanOrEqual(390);
+    await page.getByRole('button', { name: 'Pronto' }).tap();
+    const inGame = await at('.touch .t-flask'); expect(Math.abs(inGame[0] - moved[0])).toBeLessThan(2); expect(Math.abs(inGame[1] - moved[1])).toBeLessThan(2);
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('roda-das-almas:opcoes')!).touchMoved.flask)).toEqual([-120, -60]);
+    await page.evaluate(() => __game.state.open('arrange'));
+    await page.getByRole('button', { name: 'Voltar ao padrão' }).tap();
+    expect(Math.abs((await at('.arrange .t-flask'))[0] - x)).toBeLessThan(2);
+    expect(errors).toEqual([]);
+  });
   test('criar a personagem no celular mantém os botões de toque e a câmera parada', async ({ page }) => {
     const errors = await boot(page);
     await page.getByText('Nova história').first().tap();
