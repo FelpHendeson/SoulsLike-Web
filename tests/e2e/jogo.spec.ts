@@ -20,6 +20,13 @@ async function reload(page: Page) {
   await page.waitForSelector('.hud');
 }
 
+/** Passa por uma conversa inteira, escolhendo sempre a última resposta. */
+async function talkThrough(page: Page, tap = false) {
+  const step = page.locator('.answers button:last-child, button.speech');
+  for (let i = 0; i < 20 && await page.locator('.talk').count(); i++) { if (tap) await step.first().tap(); else await step.first().click(); }
+  await expect(page.locator('.talk')).toHaveCount(0);
+}
+
 test('do prólogo ao sorteio, sem refazer cartas ao recarregar', async ({ page }) => {
   const errors = await boot(page);
   await page.getByText('Nova história').first().click();
@@ -28,12 +35,12 @@ test('do prólogo ao sorteio, sem refazer cartas ao recarregar', async ({ page }
   await page.waitForSelector('.prologue');
   await page.keyboard.press('Escape');
   await expect(page.locator('.speech')).toContainText('NÃO CONSTA NO CADASTRO');
-  for (let i = 0; i < 3; i++) await page.locator('.speech').click();
+  await talkThrough(page);
   await expect(page.locator('.card')).toHaveCount(3);
   const before = await snapshot(page);
   expect(new Set(before.hand.map((c: { classId: string }) => c.classId)).size).toBe(3);
   await reload(page);
-  for (let i = 0; i < 3; i++) await page.locator('.speech').click();
+  await talkThrough(page);
   expect((await snapshot(page)).hand).toEqual(before.hand);
   await page.getByRole('button', { name: /Trocar as três/ }).click();
   await expect(page.getByRole('button', { name: 'Troca já usada' })).toBeDisabled();
@@ -53,6 +60,7 @@ test('morrer, recuperar a Meada, descansar, subir de nível e recarregar', async
   await page.evaluate(() => { __game.game.world.enemies.length = 0; const [x, , z] = __game.game.save.world.bloodstain.pos; const p = __game.game.world.player; p.pos.x = x; p.pos.z = z; __game.step(100); __game.step(600, { press: ['interact'] }); });
   expect(await snapshot(page)).toMatchObject({ threads: 500, stain: 0 });
   await page.evaluate(() => { __game.teleport('P4', 0.55, 0.5, 90); __game.step(100); __game.step(200, { press: ['interact'] }); });
+  await expect(page.locator('.speech')).toContainText('Isto é uma Roca'); await talkThrough(page);
   await expect(page.getByRole('dialog', { name: 'Roca das Grades' })).toBeVisible();
   await page.getByRole('button', { name: 'Pôr 1 em Vigor' }).click();
   await page.getByRole('button', { name: /Subir para o nível 2/ }).click();
@@ -81,13 +89,13 @@ test('vencer Cravo, subir ao Patamar, girar a Roda e pegar o elevador para o Oss
   await page.getByRole('button', { name: 'Fechar' }).click();
   // Sem o Bento, o elevador só desce. Depois dele, sobe.
   await talkTo(page, 'elev_h4');
-  await page.locator('.speech').click();
+  await talkThrough(page);
   await expect(page.getByRole('button', { name: 'Descer' })).toBeVisible();
   await page.getByRole('button', { name: 'Voltar' }).click();
   await talkTo(page, 'npc_bento');
-  for (let i = 0; i < 3; i++) await page.locator('.speech').click();
+  await talkThrough(page);
   await talkTo(page, 'elev_h4');
-  await page.getByRole('button', { name: 'Ossuário dos Contados' }).click();
+  await page.getByRole('button', { name: 'Ossuário das Fichas' }).click();
   expect(await page.evaluate(() => { __game.step(100); return [__game.game.world.level.id, __game.game.save.world.checkpoint]; })).toEqual(['ossuario', 'ossuario:O1']);
   expect(errors).toEqual([]);
 });
@@ -98,6 +106,7 @@ test('Porta-Osso entrega o Fuso, a classe evolui na Roca e o save guarda', async
   await page.evaluate(() => { __game.teleport('O9', 0.8, 0.5, -90); __game.step(200); const w = __game.game.world, e = w.enemies.find((x: { def: { elite?: boolean } }) => x.def.elite); w.hurtEnemy(e, 99999, false, false, 0); __game.step(300); __game.game.save.hero.level = 15; });
   expect(await page.evaluate(() => __game.game.save.items.keys)).toContain('fuso_rachado');
   await page.evaluate(() => { __game.teleport('O1', 0.66, 0.5, -90); __game.step(100); __game.step(200, { press: ['interact'] }); });
+  await expect(page.locator('.speech')).toBeVisible(); await talkThrough(page);
   await page.getByRole('tab', { name: /Evoluir/ }).click();
   await expect(page.locator('.path')).toHaveCount(2);
   await page.locator('.path', { hasText: 'Criomante' }).getByRole('button').click();
@@ -125,7 +134,7 @@ test('Sóror Catraca muda de fase, perde as rodas e abre o fim da versão com o 
   expect(await page.evaluate(() => ({ down: __game.game.save.world.bossesDown, keys: __game.game.save.items.keys, near: __game.game.view.drawCalls }))).toMatchObject({ down: ['cravo', 'catraca'], keys: ['contrapeso'] });
   await page.evaluate(() => __game.game.travel('patamar:H1'));
   await talkTo(page, 'npc_bento');
-  for (let i = 0; i < 2; i++) await page.locator('.speech').click();
+  await talkThrough(page);
   await expect(page.getByRole('dialog', { name: 'Fim desta versão' })).toBeVisible();
   expect(errors).toEqual([]);
 });
@@ -239,7 +248,7 @@ test.describe('celular', () => {
     await page.waitForSelector('.prologue');
     // O voltar do Android chega assim ao jogo.
     await page.evaluate(() => { for (const t of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(t, { code: 'Escape', key: 'Escape' })); });
-    for (let i = 0; i < 3; i++) await page.locator('.speech').tap();
+    await talkThrough(page, true);
     await page.locator('.card').first().tap();
     await expect(page.locator('.draw')).toHaveCount(0);
     await expect(page.locator('.touch')).toBeVisible();

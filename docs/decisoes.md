@@ -61,3 +61,11 @@ As specs estão em [docs/specs](specs/README.md), copiadas do Notion do autor. E
 ## Ferramentas
 
 - `@playwright/test` está fixo na 1.63.0, a versão do navegador disponível no ambiente de desenvolvimento.
+
+## História e textos
+
+- As falas aceitam respostas (`choices` em `src/data/dialogues.ts`). Com `stay`, a pergunta volta sem a opção já usada; a última opção é sempre a de sair.
+- O objetivo atual e o resumo da história saem do save (`src/sim/story.ts`), sem campo novo. O objetivo aparece na pausa e em um aviso ao entrar na zona ou quando muda.
+- O Guia (`src/data/guide.ts`) explica as palavras do jogo. Palavra nova entra nele.
+- A primeira morte leva três anos no mundo: decisão desta revisão, para dar peso à busca de Aurel. Está na página 02.
+- A apresentação dos chefes dura o tempo de leitura das falas, e qualquer botão pula.

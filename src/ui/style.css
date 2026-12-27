@@ -83,7 +83,9 @@ kbd { display: inline-block; min-width: 1.7em; padding: 0.05em 0.45em; text-alig
 .savebox { width: 100%; background: #0d0a14; border: 1px solid var(--line); padding: 0.6rem; font: 0.875rem/1.35 ui-monospace, monospace; -webkit-user-select: text; user-select: text; resize: none; }
 
 /* Falas */
-.speech { display: grid; gap: 0.15rem; width: min(760px, 100%); margin-bottom: 4vh; padding: 1.1rem 3rem 1.2rem 1.6rem; text-align: left; font-size: 1.3125rem; line-height: 1.35; background: var(--paper); color: var(--ink); border: 3px solid var(--ink); border-radius: 26px 26px 26px 5px; position: relative; animation: rise 0.18s ease-out; }
+.talk { width: min(760px, 100%); max-height: 100%; margin-bottom: 4vh; display: grid; gap: 0.5rem; } .answers { display: grid; gap: 0.4rem; justify-items: end; }
+.answers button { min-height: 48px; padding: 0.5rem 1.3rem; text-align: left; font-size: 1.1875rem; line-height: 1.25; background: var(--panel); border: 2px solid rgb(243 235 221 / 0.55); border-radius: 20px 20px 4px 20px; } .answers button:hover, .answers button:focus-visible { border-color: var(--fio); color: var(--fio); outline: none; }
+.speech { display: grid; gap: 0.15rem; width: 100%; padding: 1.1rem 3rem 1.2rem 1.6rem; text-align: left; font-size: 1.3125rem; line-height: 1.35; background: var(--paper); color: var(--ink); border: 3px solid var(--ink); border-radius: 26px 26px 26px 5px; position: relative; animation: rise 0.18s ease-out; }
 .speech b { font-size: 1rem; color: #7a3b2e; } .speech > i { position: absolute; right: 1.2rem; bottom: 0.8rem; font-style: normal; animation: nudge 1s infinite; }
 .speech.system { background: var(--panel); color: var(--paper); border: 2px solid var(--fio); border-radius: 0; font-family: 'Chakra Petch', sans-serif; font-weight: 600; font-size: 1.1875rem; margin-bottom: 38vh; }
 
@@ -119,7 +121,7 @@ fieldset { border: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.4rem; a
 .card:hover, .card:focus-visible { transform: translateY(-4px); } .card strong { font: 700 1.625rem/1.05 'Chakra Petch', sans-serif; color: var(--c); } .card em { font-style: normal; } .card .rank { font-family: 'Chakra Petch', sans-serif; font-size: 0.9375rem; color: var(--dim); }
 .skillrow { display: grid; gap: 0.25rem; } .skillrow span { display: flex; align-items: center; gap: 0.5rem; } .skillrow .icon { color: var(--c); } .card .pass { font-size: 1rem; color: #ddd4e4; } .card .gift { margin-top: auto; padding-top: 0.6rem; border-top: 1px solid var(--line); } .card .gift b { color: var(--r); } .card .gift i { font-style: normal; color: var(--dim); }
 .picked .card:not(.chosen) { opacity: 0.15; transition: opacity 0.3s; } .picked .chosen { transform: scale(1.04); box-shadow: 0 0 50px var(--c); transition: transform 0.4s, box-shadow 0.4s; } .odds { color: var(--dim); }
-@media (max-height: 520px) { .draw { gap: 0.5rem; } .draw header p { display: none; } .card { padding: 0.7rem 0.8rem; gap: 0.3rem; } .card strong { font-size: 1.3125rem; } .card .pass, .card em { display: none; } }
+@media (max-height: 520px) { .draw { gap: 0.5rem; } .draw header p { display: none; } .card { padding: 0.7rem 0.8rem; gap: 0.3rem; } .card strong { font-size: 1.3125rem; } .card .pass { display: none; } .card em { line-height: 1.2; } }
 
 /* Roda */
 .wheel { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 480px); gap: 2rem; align-items: center; width: min(1080px, 100%); max-height: 100%; } .wheel > svg { width: 100%; max-height: calc(100dvh - 32px); filter: drop-shadow(0 0 34px var(--r)); transition: filter 0.4s; } .wheel .window { max-height: calc(100dvh - 24px); }
@@ -184,3 +186,8 @@ fieldset { border: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.4rem; a
 @media (max-height: 460px) { .frames { grid-template-columns: 230px minmax(0, 1fr); gap: 1.2rem; } .words { gap: 0.4rem; } }
 @media (max-height: 460px) { .wear { grid-template-columns: 170px minmax(0, 1fr); } }
 @media (max-height: 460px) { .banner { top: 18%; padding: 0.7rem 1rem; } }
+
+/* Objetivo e Guia */
+.goal { padding: 0.55rem 0.9rem; border-left: 3px solid var(--fio); background: rgb(247 227 161 / 0.08); font-size: 1.125rem; } .goal b { display: block; color: var(--fio); font-size: 1rem; }
+.tale { display: grid; gap: 0.8rem; max-width: 62ch; } .words-of { display: grid; gap: 0.7rem; } .words-of > div { padding: 0.2rem 0.3rem; } .words-of dt { font-family: 'Chakra Petch', sans-serif; font-weight: 600; color: var(--fio); } .words-of dd { font-family: inherit; font-weight: 400; }
+@media (max-height: 460px) { .talk { margin-bottom: 0; } .speech { padding: 0.7rem 2.6rem 0.8rem 1.2rem; font-size: 1.1875rem; } .answers { display: flex; flex-wrap: wrap; justify-content: flex-end; } .answers button { font-size: 1.0625rem; } }

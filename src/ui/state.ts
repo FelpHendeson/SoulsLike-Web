@@ -1,9 +1,9 @@
 import { signal } from '@preact/signals';
-import type { Line } from '../data/dialogues';
+import type { Choice, Line } from '../data/dialogues';
 import type { Rank } from '../data/types';
 
 export type Screen = 'loading' | 'title' | 'create' | 'prologue' | 'game' | 'studio';
-export type Layer = 'pause' | 'character' | 'roca' | 'wheel' | 'options' | 'credits' | 'end' | 'dialog' | 'draw' | 'confirm' | 'text' | 'evolve' | 'forge' | 'lift';
+export type Layer = 'pause' | 'character' | 'roca' | 'wheel' | 'options' | 'credits' | 'end' | 'dialog' | 'draw' | 'confirm' | 'text' | 'evolve' | 'forge' | 'lift' | 'guide';
 export interface Toast { id: number; title: string; text?: string; rank?: Rank; color?: string }
 
 export const screen = signal<Screen>('loading');
@@ -27,11 +27,13 @@ export function showHint(text: string | null, ms = 9000) { hint.value = text; cl
 /** Falas que não param o jogo. */
 export const subtitle = signal<Line | null>(null);
 let subTimer = 0;
-export function say(lines: Line[], ms = 3800) {
+/** Tempo de leitura confortável de uma fala. */
+export const readTime = (l: Line) => Math.max(3000, 1300 + l.text.length * 55);
+export function say(lines: Line[]) {
   clearTimeout(subTimer);
   const [first, ...rest] = lines;
   subtitle.value = first ?? null;
-  if (first) subTimer = window.setTimeout(() => say(rest, ms), ms);
+  if (first) subTimer = window.setTimeout(() => say(rest), readTime(first));
 }
 export const banner = signal<{ title: string; sub?: string; tone: 'zona' | 'morte' | 'vitoria' | 'chefe' } | null>(null);
 let bannerTimer = 0;
@@ -39,7 +41,22 @@ export function showBanner(b: NonNullable<typeof banner.value>, ms: number) { ba
 
 /** Conversa que para o jogo. Uma linha sem `who` aparece como Janela do Sistema. */
 export const dialog = signal<{ lines: Line[]; done?: () => void } | null>(null);
-export function talk(lines: Line[], done?: () => void) { dialog.value = { lines, done }; open('dialog'); }
+export function talk(lines: Line[], done?: () => void) { clearTimeout(subTimer); subtitle.value = null; showHint(null); dialog.value = { lines, done }; open('dialog'); }
+/** Passa para a fala seguinte; sem mais falas, fecha a conversa. */
+export function advance() {
+  const d = dialog.value;
+  if (!d) return;
+  if (d.lines.length > 1) { dialog.value = { ...d, lines: d.lines.slice(1) }; return; }
+  dialog.value = null; close('dialog'); d.done?.();
+}
+/** Escolher uma resposta mostra as falas dela. Com `stay`, a pergunta volta depois, sem a resposta já dada. */
+export function answer(c: Choice) {
+  const d = dialog.value, [at, ...rest] = d?.lines ?? [];
+  if (!d || !at) return;
+  const back = c.stay ? [{ ...at, choices: at.choices!.filter((x) => x !== c) }] : [];
+  dialog.value = { ...d, lines: [at, ...(c.then ?? []), ...back, ...rest] };
+  advance();
+}
 export const confirm = signal<{ text: string; yes: string; no?: string; act: () => void } | null>(null);
 export function ask(text: string, yes: string, act: () => void, no = 'Voltar') { confirm.value = { text, yes, no, act }; open('confirm'); }
 /** Caixa de texto para copiar ou colar um save. */

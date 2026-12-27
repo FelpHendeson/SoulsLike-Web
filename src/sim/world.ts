@@ -710,12 +710,12 @@ export class World {
     for (const l of this.level.loot) if (!this.save.world.looted.includes(l.id)) consider({ type: 'loot', loot: l, pos: l.pos, label: l.chest ? 'Abrir baú' : 'Pegar' });
     for (const pt of this.level.points) {
       if (pt.afterBoss && !this.save.world.bossesDown.includes(pt.afterBoss)) continue;
-      const verb = pt.kind === 'roca' ? (this.save.world.lit.includes(pt.id) ? 'Descansar na Roca' : 'Acender a Roca') : pt.kind === 'npc' ? `Falar com ${pt.label}` : pt.kind === 'wheel' ? 'Girar a Roda' : 'Usar o elevador';
+      const verb = pt.kind === 'roca' ? (this.save.world.lit.includes(pt.id) ? 'Descansar na Roca' : 'Acender a Roca') : pt.kind === 'npc' ? `Falar com ${pt.label}` : pt.kind === 'wheel' ? 'Usar a Roda' : 'Usar o elevador';
       consider({ type: 'point', point: pt, pos: pt.pos, label: verb }, pt.kind === 'elevator' || pt.kind === 'wheel' ? 3 : 2.3);
     }
     for (const d of this.level.doors) if ((d.type === 'atalho' || d.type === 'chave') && !this.isOpen(d)) consider({ type: 'door', door: d, pos: { x: d.x, y: d.y, z: d.z }, label: d.type === 'chave' ? 'Abrir o arquivo' : 'Abrir a grade' });
     const b = this.save.world.bloodstain;
-    if (b && b.level === this.level.id) consider({ type: 'meada', pos: v3(...b.pos), label: 'Recolher a Meada' });
+    if (b && b.level === this.level.id) consider({ type: 'meada', pos: v3(...b.pos), label: 'Recuperar seus Fios' });
   }
   interact(): number {
     const n = this.nearest, p = this.player;
@@ -732,25 +732,25 @@ export class World {
       this.save.hero.threads += b.threads;
       this.save.world.bloodstain = null;
       this.emit({ t: 'threads', amount: b.threads });
-      this.emit({ t: 'message', text: 'Meada recolhida' });
+      this.emit({ t: 'message', text: 'Fios recuperados' });
       this.emit({ t: 'save', reason: 'meada' });
       return 420;
     }
     if (n.type === 'door') {
       if (n.door.type === 'chave') {
         const key = KEY_DOORS[`${this.level.id}:${n.door.id}`]!;
-        if (!this.save.items.keys.includes(key)) { this.emit({ t: 'message', text: `Trancado. Falta: ${KEYS[key]!.name}` }); return 300; }
+        if (!this.save.items.keys.includes(key)) { this.emit({ t: 'message', text: `Trancado. Você precisa da ${KEYS[key]!.name}` }); return 300; }
         this.unlock(n.door);
         return 900;
       }
       // O atalho abre só pelo lado da primeira sala.
-      if (this.room.id !== n.door.a) { this.emit({ t: 'message', text: 'Não abre deste lado' }); return 300; }
+      if (this.room.id !== n.door.a) { this.emit({ t: 'message', text: 'Só abre pelo outro lado' }); return 300; }
       this.unlock(n.door);
       return 900;
     }
     const pt = n.point;
     if (pt.kind === 'roca') {
-      if (this.inCombat()) { this.emit({ t: 'message', text: 'Há inimigos por perto' }); return 0; }
+      if (this.inCombat()) { this.emit({ t: 'message', text: 'Não dá para descansar com inimigos por perto' }); return 0; }
       this.rest(pt.id);
     } else if (pt.kind === 'npc') this.emit({ t: 'talk', npc: pt.id });
     else if (pt.kind === 'wheel') this.emit({ t: 'wheel' });

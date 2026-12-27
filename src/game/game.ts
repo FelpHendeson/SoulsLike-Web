@@ -1,6 +1,6 @@
 import { effect } from '@preact/signals';
 import { audio } from '../audio/audio';
-import { HINTS, LINES } from '../data/dialogues';
+import { chat, HINTS, LINES, MEMORY_TALKS, ROOM_LINES } from '../data/dialogues';
 import { ENEMIES } from '../data/enemies';
 import { ARMORS, CONSUMABLES, KEYS, MEMORIES, RINGS } from '../data/items';
 import ossuario from '../data/levels/ossuario.json';
@@ -17,10 +17,11 @@ import { GameView, type Quality } from '../render/gameview';
 import { buildLevel, type Level } from '../sim/level';
 import { initPhysics } from '../sim/physics';
 import type { Save } from '../sim/save';
+import { objective } from '../sim/story';
 import type { SimEvent } from '../sim/types';
 import { STEP, World } from '../sim/world';
 import { focusLayer, navigate } from '../ui/focus';
-import { ask, banner, close, dialog, fatal, layers, open, progress, say, screen, showBanner, showHint, subtitle, talk, toast, touched } from '../ui/state';
+import { ask, banner, close, dialog, fatal, layers, open, progress, readTime, say, screen, showBanner, showHint, subtitle, talk, toast, touched } from '../ui/state';
 
 const levels: Record<string, Level> = { poco: buildLevel(poco), ossuario: buildLevel(ossuario), patamar: buildLevel(patamar) };
 export const ROCAS: Record<string, { level: string; label: string }> = Object.fromEntries(Object.values(levels).flatMap((l) => l.points.filter((p) => p.kind === 'roca').map((p) => [p.id, { level: l.id, label: `${p.label}, ${l.name}` }])));
@@ -40,6 +41,8 @@ export class Game {
   private hold = 0;
   private last = 0; private acc = 0; private idle = 0; private heart = 0; private autosave = 0; private wasFull = true;
   private dead = 0;
+  /** Último objetivo anunciado e a espera até conferir de novo. */
+  private goal = ''; private goalWait = 0;
   /** Desligado nos testes, que avançam o jogo passo a passo. */
   auto = true;
 
@@ -86,11 +89,7 @@ export class Game {
   }
   /** Acorda no Poço sem classe: a Fia aparece e oferece as cartas. */
   private firstDraw() {
-    talk([
-      { who: '', text: 'VOCÊ MORREU. MOTIVO DA DEVOLUÇÃO: NÃO CONSTA NO CADASTRO.' },
-      { who: 'Fia', text: 'Oi. Isto nunca aconteceu.' },
-      { who: 'Fia', text: 'Já que você está aqui, quer escolher o que a Roda não quis lhe dar?' },
-    ], () => open('draw'));
+    talk(LINES.wake!, () => open('draw'));
   }
   classChosen() { this.persist(); this.load(); close('draw'); }
   /** Monta a zona do último ponto de descanso. */
@@ -104,8 +103,8 @@ export class Game {
     this.view.cinematic = null;
     this.view.setWorld(this.world);
     this.view.warmup();
-    this.acc = 0; this.dead = 0; this.hold = 0;
-    if (from !== id && s.hero.classId) { showBanner({ title: this.world.level.name, tone: 'zona' }, 3400); if (id === 'ossuario' && !s.world.flags.said_ossuario) { s.world.flags.said_ossuario = true; say(LINES.ossuaryArrive!, 5000); } }
+    this.acc = 0; this.dead = 0; this.hold = 0; this.goal = ''; this.goalWait = 4.5;
+    if (from !== id && s.hero.classId) { showBanner({ title: this.world.level.name, tone: 'zona' }, 3400); if (id === 'ossuario' && !s.world.flags.said_ossuario) { s.world.flags.said_ossuario = true; say(LINES.ossuaryArrive!); } }
     this.redraw();
   }
   travel(checkpoint: string) {
@@ -186,8 +185,17 @@ export class Game {
     this.autosave += dt;
     if (this.autosave > 30) void this.persist();
   }
+  /** Anuncia o objetivo ao entrar em uma zona e sempre que ele muda, fora de luta. */
+  private guide(w: World, dt: number) {
+    this.goalWait -= dt;
+    if (this.goalWait > 0 || this.dead > 0 || !w.save.hero.classId || w.inCombat() || subtitle.value || banner.value) return;
+    this.goalWait = 1;
+    const now = objective(w.save);
+    if (now !== this.goal) { this.goal = now; toast('Objetivo', { text: now, color: '#F7E3A1', ms: 7000 }); }
+  }
   private signs(w: World, dt: number) {
     const p = w.player;
+    this.guide(w, dt);
     audio.zone = w.level.id; audio.setMood(w.bossActive ? 'boss' : w.inCombat() ? 'combat' : w.level.id === 'patamar' ? 'refuge' : 'explore');
     if (p.hp > 0 && p.hp < w.stats.maxHp * 0.3) { this.heart -= dt; if (this.heart <= 0) { this.heart = 0.95; audio.heart(); } }
     const full = p.energy >= w.stats.maxEn * 0.99;
@@ -206,9 +214,9 @@ export class Game {
     const s = this.save!, f = s.world.flags, third = Number(f.deaths_cravo ?? 0) >= 3 && !f.said_third, nun = Number(f.deaths_catraca ?? 0) >= 3 && !f.said_catraca;
     banner.value = null;
     this.load();
-    if (s.stats.deaths === 1) say(LINES.firstDeath!);
-    else if (third) { s.world.flags.said_third = true; say(LINES.thirdBossDeath!, 5000); }
-    else if (nun) { f.said_catraca = true; say(LINES.catracaThird!, 5000); }
+    if (s.stats.deaths === 1) say([...LINES.firstDeath!, ...(s.world.bloodstain ? LINES.firstDeathThreads! : [])]);
+    else if (third) { s.world.flags.said_third = true; say(LINES.cravoThird!); }
+    else if (nun) { f.said_catraca = true; say(LINES.catracaThird!); }
   }
 
   private react(e: SimEvent, w: World) {
@@ -220,20 +228,21 @@ export class Game {
       case 'postureBreak': rumble(0.7, 200); break;
       case 'message': toast(e.text, { ms: 2200 }); break;
       case 'loot': e.gives.forEach((g) => announce(g)); break;
-      case 'hint': { const h = HINTS[e.room]; if (h) showHint(h.replace(/\{(\w+)\}/g, (_, a: string) => glyph(a))); break; }
+      case 'hint': { const h = HINTS[e.room]; if (h) showHint(h.replace(/\{(\w+)\}/g, (_, a: string) => glyph(a)), 12000); if (ROOM_LINES[e.room]) say(ROOM_LINES[e.room]!); break; }
+      case 'threads': if (!s.world.flags.said_fios) { s.world.flags.said_fios = true; toast('Você ganhou Fios', { text: 'Gaste em uma Roca para subir de nível. Se morrer, eles ficam no lugar da queda.', color: '#F7E3A1', ms: 7000 }); } break;
       case 'secondChance': showBanner({ title: 'Segunda Chance', tone: 'zona' }, 1600); break;
-      case 'rest': setTimeout(() => { if (this.world === w) open('roca'); }, e.first ? 900 : 350); if (e.first) toast('Roca acesa', { text: 'Se você cair, volta para cá.', color: '#F7E3A1' }); break;
+      case 'rest': { const lines = this.restTalk(s); setTimeout(() => { if (this.world !== w) return; if (lines) talk(lines, () => open('roca')); else open('roca'); }, e.first ? 900 : 350); if (e.first) toast('Roca acesa', { text: 'Se morrer, você volta para cá.', color: '#F7E3A1' }); break; }
       case 'talk': this.converse(e.npc, s); break;
       case 'wheel': open('wheel'); break;
       case 'elevator':
         if (e.id !== 'elev_h4') this.travel('patamar:H1');
         else if (s.world.flags.bento) open('lift');
-        else talk(LINES.elevatorUp!, () => ask('Descer ao Poço dos Descartados?', 'Descer', () => this.travel('poco:P12')));
+        else talk(LINES.elevatorUp!, () => ask('Descer de volta ao Poço dos Descartados?', 'Descer', () => this.travel('poco:P12')));
         break;
-      case 'elite': showBanner({ title: 'O carregador largou o peso', tone: 'vitoria' }, 3600); setTimeout(() => { if (this.world === w && s.hero.stages[s.hero.classId!]?.stage !== 2) say(LINES.portaOsso!, 6000); }, 3200); rumble(0.8, 260); break;
+      case 'elite': showBanner({ title: 'Porta-Osso caiu', tone: 'vitoria' }, 3600); setTimeout(() => { if (this.world === w && s.hero.stages[s.hero.classId!]?.stage !== 2) say(LINES.portaOsso!); }, 3200); rumble(0.8, 260); break;
       case 'trap': break;
       case 'boss': this.bossBeat(e, w); break;
-      case 'playerDead': this.dead = 0.001; showHint(null); showBanner({ title: 'DEVOLVIDO', tone: 'morte' }, 2600); break;
+      case 'playerDead': this.dead = 0.001; showHint(null); showBanner({ title: 'DEVOLVIDO', sub: s.world.bloodstain ? `${s.world.bloodstain.threads.toLocaleString('pt-BR')} Fios ficaram onde você caiu` : 'A Roda mandou você de volta', tone: 'morte' }, 2600); break;
       default: break;
     }
   }
@@ -242,34 +251,53 @@ export class Game {
     if (e.phase === 'intro') {
       if (s.world.flags[`intro_${e.id}`]) { this.view.cinematic = null; return; }
       s.world.flags[`intro_${e.id}`] = true;
-      this.hold = 3.4;
+      // A apresentação dura o que as falas pedem; qualquer botão pula.
+      const lines = LINES[`${e.id}Intro`]!, time = lines.reduce((a, l) => a + readTime(l), 0) / 1000;
+      this.hold = time;
+      if (this.view.cinematic) this.view.cinematic.until += time - 3.4;
       showBanner({ title: def.name, sub: def.title, tone: 'chefe' }, 3400);
-      say(LINES[`${e.id}Intro`]!, 3400);
+      say(lines);
       showHint(null);
     } else if (e.phase === 'down') {
-      showBanner({ title: e.id === 'cravo' ? `${def.name} não segura mais a porta` : `${def.name} fechou a conta`, tone: 'vitoria' }, 5200);
-      say(LINES[`${e.id}Defeat`]!, 5000);
-    } else if (e.id === 'catraca') say(LINES[e.phase === 'two' ? 'catracaTwo' : 'catracaThree']!, 3200);
+      showBanner({ title: `${def.name} caiu`, sub: e.id === 'cravo' ? 'O caminho para fora do Poço está aberto' : 'O Ossuário ficou em silêncio', tone: 'vitoria' }, 5200);
+      say(LINES[`${e.id}Defeat`]!);
+    } else { const l = LINES[e.id + (e.phase === 'two' ? 'Two' : 'Three')]; if (l) say(l); }
+  }
+  /** O que Fia tem a dizer ao descansar: a explicação da primeira Roca ou a conversa de uma Lembrança nova. */
+  private restTalk(s: Save) {
+    const f = s.world.flags;
+    // Quem já passou por Cravo em um save antigo não precisa da explicação.
+    if (!f.said_roca) { f.said_roca = true; if (!s.world.bossesDown.length) return LINES.firstRoca!; }
+    const id = s.world.memories.find((m) => MEMORY_TALKS[m] && !f[`fia_${m}`]);
+    if (!id) return null;
+    f[`fia_${id}`] = true;
+    return MEMORY_TALKS[id]!;
+  }
+  /** Conversa livre com quem mora no Patamar. */
+  chat(npc: 'zita' | 'bento' | 'tome') {
+    const w = this.save!.world;
+    talk(chat(npc, { catraca: w.bossesDown.includes('catraca'), zita: !!w.flags.zita }), npc === 'bento' ? () => open('forge') : undefined);
   }
   private converse(npc: string, s: Save) {
     const f = s.world.flags, after = s.world.bossesDown.includes('catraca');
-    if (npc === 'npc_zita') { const first = !f.zita; f.zita = true; talk(first ? LINES.zitaArrive! : after ? LINES.zitaAfter! : LINES.zita!); }
-    else if (npc === 'npc_tome') talk(after ? LINES.tomeAfter! : LINES.tome!);
-    else if (!f.bento) { f.bento = true; talk(LINES.bento!); }
-    else if (after && !f.bento_contrapeso) { f.bento_contrapeso = true; talk(LINES.bentoAfter!, () => open('end')); }
-    else if (!f.bento_forja && !s.world.lit.includes('ossuario:O1')) { f.bento_forja = true; talk(LINES.bentoLift!, () => open('forge')); }
-    else open('forge');
+    /** Fala que só acontece uma vez. */
+    const once = (flag: string, lines: string, done?: () => void) => { if (f[flag]) return false; f[flag] = true; talk(LINES[lines]!, done); return true; };
+    if (npc === 'npc_zita') { if (!once('zita', 'zitaArrive') && !(after && once('zita_catraca', 'zitaAfter'))) this.chat('zita'); }
+    else if (npc === 'npc_tome') { if (!once('tome', 'tome') && !(after && once('tome_catraca', 'tomeAfter'))) this.chat('tome'); }
+    else if (once('bento', 'bento')) { /* a polia vai para o elevador */ }
+    else if (after && once('bento_contrapeso', 'bentoAfter', () => open('end'))) { /* fim desta versão */ }
+    else if (s.world.lit.includes('ossuario:O1') || !once('bento_forja', 'bentoLift', () => open('forge'))) open('forge');
     void this.persist();
   }
 }
 function announce(g: Grant) {
-  if (g.type === 'ticket') toast(g.n > 1 ? `${g.n} Fichas do Destino` : 'Ficha do Destino', { text: 'A Roda do Patamar aceita.', color: '#FFC24A' });
-  else if (g.type === 'weapon') toast(WEAPONS[g.id]!.name, { text: WEAPONS[g.id]!.text, color: '#58B7FF' });
-  else if (g.type === 'armor') toast(ARMORS[g.id]!.name, { text: `Defesa ${ARMORS[g.id]!.defense}. Vista no menu do personagem.`, color: '#E0A15A' });
-  else if (g.type === 'ring') toast(RINGS[g.id]!.name, { text: `${RINGS[g.id]!.text} Equipe no menu do personagem.`, color: RINGS[g.id]!.color });
+  if (g.type === 'ticket') toast(g.n > 1 ? `${g.n} Fichas do Destino` : 'Ficha do Destino', { text: 'Vale um giro na Roda da Nona Zita, no Patamar. Cada giro dá um Dom.', color: '#FFC24A' });
+  else if (g.type === 'weapon') toast(WEAPONS[g.id]!.name, { text: `Arma nova. ${WEAPONS[g.id]!.text}`, color: '#58B7FF' });
+  else if (g.type === 'armor') toast(ARMORS[g.id]!.name, { text: `Defesa ${ARMORS[g.id]!.defense}. Para vestir, abra Personagem e depois Equipamento.`, color: '#E0A15A' });
+  else if (g.type === 'ring') toast(RINGS[g.id]!.name, { text: `${RINGS[g.id]!.text} Para usar, abra Personagem e depois Equipamento.`, color: RINGS[g.id]!.color });
   else if (g.type === 'consumable') toast(`${CONSUMABLES[g.id]!.name} ×${g.n}`, { text: CONSUMABLES[g.id]!.text });
   else if (g.type === 'key') toast(KEYS[g.id]!.name, { text: KEYS[g.id]!.text });
-  else if (g.type === 'memory') toast(`Lembrança: ${MEMORIES[g.id]!.name}`, { text: MEMORIES[g.id]!.text, ms: 6500, color: '#F3EBDD' });
-  else toast('Gota de Orvalho', { text: 'O Cantil ganhou uma carga.', color: '#8BE0A8' });
+  else if (g.type === 'memory') toast(`Lembrança: ${MEMORIES[g.id]!.name}`, { text: `${MEMORIES[g.id]!.text} Descanse em uma Roca para falar disso com Fia.`, ms: 9000, color: '#F3EBDD' });
+  else toast('Gota de Seiva', { text: 'Seu Cantil ganhou mais uma carga de cura.', color: '#8BE0A8' });
 }
 export const game = new Game();

@@ -56,12 +56,12 @@ export function Evolution() {
       <p class="lead">Você é <b style={{ color: c.color }}>{nameNow()}</b>, estágio {'I'.repeat(stage)} de III.</p>
       {step ? <ul class="needs">
         <li data-ok={step.hasLevel || undefined}><i aria-hidden="true">{step.hasLevel ? '✓' : '○'}</i>Nível {step.level}<span>{step.hasLevel ? 'Pronto' : `Você está no ${s.hero.level}`}</span></li>
-        <li data-ok={step.hasKey || undefined}><i aria-hidden="true">{step.hasKey ? '✓' : '○'}</i>{KEYS[step.key]!.name}<span>{step.hasKey ? 'Com você' : step.key === 'fuso_rachado' ? 'Alguém no Ossuário carrega' : 'Fica mais acima, onde é quente'}</span></li>
-      </ul> : <p>Não há degrau acima deste.</p>}
+        <li data-ok={step.hasKey || undefined}><i aria-hidden="true">{step.hasKey ? '✓' : '○'}</i>{KEYS[step.key]!.name}<span>{step.hasKey ? 'Com você' : step.key === 'fuso_rachado' ? 'Está com o Porta-Osso, no Ossuário' : 'Está na Fundição, na próxima versão'}</span></li>
+      </ul> : <p>Sua classe já chegou ao último estágio.</p>}
       {step && <div class="paths">{list.map((p, i) => <Path key={p.id} p={p} stage={step.stage} color={c.color} action={<Button first={i === 0} kind={step.ready ? 'main' : undefined} disabled={!step.ready} onClick={() => choose(p)}>{step.ready ? (list.length > 1 ? 'Seguir este caminho' : 'Mudar de estágio') : 'Ainda não'}</Button>} />)}</div>}
       {canRedo(s) && (() => {
         const other = PATHS[id].find((p) => p.id !== branch)!, here = s.world.checkpoint === 'patamar:H1';
-        return <div class="redo"><h3>Desfazer o ponto</h3><p class="small">Troca {nameNow()} por {other.second.name}. Custa {num(REDO_COST)} Fios{here ? '' : ', e só na Roca do Patamar'}.</p><Button disabled={!here || s.hero.threads < REDO_COST} onClick={() => ask(`Trocar para ${other.second.name} por ${num(REDO_COST)} Fios?`, 'Trocar', () => start(() => redo(s)))}>{`Virar ${other.second.name}`}</Button></div>;
+        return <div class="redo"><h3>Trocar de caminho</h3><p class="small">Troca {nameNow()} por {other.second.name}. Custa {num(REDO_COST)} Fios{here ? '' : ', e só na Roca do Patamar'}.</p><Button disabled={!here || s.hero.threads < REDO_COST} onClick={() => ask(`Trocar para ${other.second.name} por ${num(REDO_COST)} Fios?`, 'Trocar', () => start(() => redo(s)))}>{`Virar ${other.second.name}`}</Button></div>;
       })()}
     </div>
   );
@@ -83,14 +83,14 @@ export function EvolveScene() {
     // O botão de pular saiu: o foco passa para o novo, senão o controle precisaria apertar duas vezes.
     audio.full(); requestAnimationFrame(focusLayer); return undefined;
   }, [at]);
-  const done = () => { close('evolve'); before.value = null; game.changed(true); if (!s.hero.skills.includes(now.skill)) toast(`${k.name} liberada`, { text: 'Escolha o espaço dela em Personagem, Técnicas.', color: c.color, ms: 6000 }); };
+  const done = () => { close('evolve'); before.value = null; game.changed(true); if (!s.hero.skills.includes(now.skill)) toast(`Nova técnica: ${k.name}`, { text: 'Para dar um botão a ela, abra Personagem e depois Técnicas.', color: c.color, ms: 6000 }); };
   const worn = at === 0 && was ? was.worn : wornBy(s), family = WEAPONS[s.equipped.weapon]?.family ?? null;
   return (
     <div class="layer solid evolve" data-layer data-at={at} style={{ '--c': c.color }} onClick={() => at < 2 && setAt(at + 1)}>
       <div class="frames">
         <Mannequin make={() => makeHero(worn, family, s.hero.look)} on={`${at > 0}|${arrived.value}`} />
         <div class="words" aria-live="polite">
-          {at === 0 && <><small>{was?.name}</small><p>A Roda da Roca para. Depois gira ao contrário.</p></>}
+          {at === 0 && <><small>{was?.name}</small><p>A Roca para de girar. Depois gira ao contrário.</p></>}
           {at === 1 && <p class="big">{now.text}</p>}
           {at === 2 && <>
             <small>Estágio {'I'.repeat(stage)}</small><h1>{now.name}</h1>
@@ -109,11 +109,11 @@ export function EvolveScene() {
 export function Forge() {
   void rev.value;
   const s = game.save!, attack = (id: string, plus: number) => computeStats({ ...s, equipped: { ...s.equipped, weapon: id }, items: { ...s.items, weapons: s.items.weapons.map((w) => (w.id === id ? { ...w, plus } : w)) } }).attack;
-  const hit = (id: string) => { if (!forge(s, id)) { audio.click('no'); return; } audio.snap(); game.input.rumble(0.7, 140); game.changed(id === s.equipped.weapon); toast(`${WEAPONS[id]!.name} +${s.items.weapons.find((w) => w.id === id)!.plus}`, { text: 'Bento aprova com a sobrancelha.', color: '#E0A15A' }); };
+  const hit = (id: string) => { if (!forge(s, id)) { audio.click('no'); return; } audio.snap(); game.input.rumble(0.7, 140); game.changed(id === s.equipped.weapon); toast(`${WEAPONS[id]!.name} +${s.items.weapons.find((w) => w.id === id)!.plus}`, { text: 'Bento quase sorriu.', color: '#E0A15A' }); };
   return (
     <div class="layer" data-layer data-screen="forge">
       <Window wide title="Bigorna do Bento" onClose={() => close('forge')} aside={<span class="count">{num(s.hero.threads)} Fios, {scrapOf(s)} Limalha{scrapOf(s) === 1 ? '' : 's'}</span>}>
-        <p class="small">Cada melhoria dá 8% do ataque da arma. Com Limalha Fosca, Bento vai até +{FORGE_MAX}.</p>
+        <p class="small">Cada melhoria aumenta o ataque da arma em 8%, até +{FORGE_MAX}. Limalha Fosca fica espalhada pelo Poço e pelo Ossuário.</p>
         <div class="list">{s.items.weapons.map((w, i) => {
           const d = WEAPONS[w.id]!, step = forgeStep(s, w.id), now = attack(w.id, w.plus);
           return (
@@ -123,6 +123,7 @@ export function Forge() {
             </div>
           );
         })}</div>
+        <Button kind="quiet" onClick={() => { close('forge'); game.chat('bento'); }}>Conversar com o Bento</Button>
       </Window>
     </div>
   );
@@ -130,7 +131,7 @@ export function Forge() {
 
 /** O Elevador Velho: escolhe onde parar. */
 export function Lift() {
-  const s = game.save!, places: [string, string, string][] = [['ossuario:O1', 'Ossuário dos Contados', s.world.bossesDown.includes('catraca') ? 'A última conta foi feita.' : 'Subida. Alguém lá em cima conta em voz alta.'], ['poco:P12', 'Poço dos Descartados', 'Descida, até a porta do Carcereiro.']];
+  const s = game.save!, places: [string, string, string][] = [['ossuario:O1', 'Ossuário das Fichas', s.world.bossesDown.includes('catraca') ? 'Para cima. Sóror Catraca já não conta mais.' : 'Para cima. É lá que está a próxima peça do elevador.'], ['poco:P12', 'Poço dos Descartados', 'Para baixo, até a sala onde Cravo guardava a porta.']];
   return (
     <div class="layer" data-layer>
       <Window title="Elevador Velho" onClose={() => close('lift')}>

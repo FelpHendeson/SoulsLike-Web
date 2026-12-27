@@ -4,7 +4,7 @@ import { device } from '../input/input';
 import { settings } from '../platform/settings';
 import { EvolveScene, Forge, Lift } from './evolve';
 import { Hud } from './hud';
-import { CharacterMenu, Confirm, Credits, Dialog, End, Options, Pause, Roca, TextBox } from './menus';
+import { CharacterMenu, Confirm, Credits, Dialog, End, Guide, Options, Pause, Roca, TextBox } from './menus';
 import { Prologue } from './prologue';
 import { confirm, fatal, layers, progress, screen, textBox } from './state';
 import { Create, draft, Title } from './title';
@@ -26,6 +26,7 @@ function View({ l }: { l: Layer }) {
     case 'evolve': return <EvolveScene />;
     case 'forge': return <Forge />;
     case 'lift': return <Lift />;
+    case 'guide': return <Guide />;
     case 'dialog': return <Dialog />;
     case 'draw': return <Draw />;
     case 'confirm': return confirm.value && <Confirm c={confirm.value} />;
