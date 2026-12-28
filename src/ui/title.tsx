@@ -17,22 +17,21 @@ export function Title() {
   const [slots, setSlots] = useState<SlotInfo[] | null>(null);
   const refresh = () => void listSlots().then(setSlots);
   useEffect(refresh, []);
-  // Os espaços chegam depois do primeiro desenho: só então há um botão principal para focar.
-  const loaded = !!slots;
-  useEffect(() => { if (loaded) document.querySelector<HTMLElement>('.title [data-first]')?.focus({ preventScroll: true }); }, [loaded]);
-  const last = slots?.filter((s) => s.save).sort((a, b) => b.save!.updatedAt.localeCompare(a.save!.updatedAt))[0];
+  useEffect(() => { document.querySelector<HTMLElement>('.title [data-first]')?.focus({ preventScroll: true }); }, []);
   const paste = (slot: Slot) => { textBox.value = { title: 'Colar um save', value: '', load: async (v) => { let data: unknown; try { data = JSON.parse(v); } catch { return 'Esse texto não é um save completo.'; } const s = parseSave(data); if (!s) return 'Esse save não é desta versão do jogo.'; await writeSave(slot, s); refresh(); return null; } }; open('text'); };
   return (
     <main class="title" data-layer>
       <svg class="emblem" viewBox="-60 -60 120 120" aria-hidden="true"><circle r="50" /><circle r="17" />{Array.from({ length: 12 }, (_, i) => <path key={i} d="M0-17V-50" transform={`rotate(${i * 30})`} />)}<path class="wire" d="M50 0C90 30 120-40 200-10" /></svg>
       <h1>SoulsLike-Web</h1>
-      <p class="tag">Laboratório técnico das Torres — campanha anterior em teste.</p>
+      <p class="tag">Ambiente de testes das Torres</p>
+      <Button first kind="main" class="lab-entry" onClick={() => game.startLab()}><b>Laboratório de combate</b><span>Arena de masmorra para testar classes, armas, técnicas e inimigos.</span></Button>
+      <p class="lab-section-label">Campanha anterior (compatibilidade)</p>
       <div class="slots">
         {slots?.map((s) => (
           <div class="slotrow" key={s.slot}>
-            {s.save ? <Button first={s === last} kind={s === last ? 'main' : undefined} onClick={() => void game.enter(s.slot, s.save!)}><b>{s.save.hero.name}</b><span>{s.save.hero.classId ? `${CLASSES[s.save.hero.classId].name}, nível ${s.save.hero.level}` : 'Sem classe'} · {s.save.world.checkpoint ? ROCAS[s.save.world.checkpoint]!.label.split(',')[0] : 'Começo do Poço'} · {time(s.save.playtimeMs)}</span></Button>
+            {s.save ? <Button onClick={() => void game.enter(s.slot, s.save!)}><b>{s.save.hero.name}</b><span>{s.save.hero.classId ? `${CLASSES[s.save.hero.classId].name}, nível ${s.save.hero.level}` : 'Sem classe'} · {s.save.world.checkpoint ? ROCAS[s.save.world.checkpoint]!.label.split(',')[0] : 'Começo do Poço'} · {time(s.save.playtimeMs)}</span></Button>
               : s.broken ? <Button onClick={() => { if (s.backup) void writeSave(s.slot, s.backup).then(refresh); }} disabled={!s.backup}><b>Save danificado</b><span>{s.backup ? 'Recuperar a cópia de segurança' : 'Sem cópia de segurança'}</span></Button>
-              : <Button first={!last && s.slot === 0} kind={!last && s.slot === 0 ? 'main' : undefined} onClick={() => { draft.slot = s.slot; screen.value = 'create'; }}><b>Nova história</b><span>Espaço {s.slot + 1}, vazio</span></Button>}
+              : <Button onClick={() => { draft.slot = s.slot; screen.value = 'create'; }}><b>Nova história</b><span>Espaço {s.slot + 1}, vazio</span></Button>}
             {s.save || s.broken ? <Button kind="quiet" class="x" label={`Apagar espaço ${s.slot + 1}`} onClick={() => ask(`Apagar ${s.save ? `a história de ${s.save.hero.name}` : 'este espaço'}? Não dá para desfazer.`, 'Apagar', () => void eraseSlot(s.slot).then(refresh))}>Apagar</Button>
               : <Button kind="quiet" class="x" onClick={() => paste(s.slot)}>Colar save</Button>}
           </div>

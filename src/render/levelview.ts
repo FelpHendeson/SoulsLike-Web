@@ -10,12 +10,14 @@ import { glow, makeElevator, makeGate, makeItem, makeMeada, makeRoca, makeWheel 
 export interface Theme { fog: string; density: number; tint: string; sky: string; ground: string; skyPower: number; sun: string; sunPower: number; torch: string }
 /** O jogo de peças novo já tem cor própria: a luz é mais neutra, para o quente das tochas e o frio da sombra aparecerem. */
 export const FRESH: Record<string, Partial<Theme>> = {
+  laboratorio: { density: 0.009, tint: '#d7d6d2', sky: '#b1bdd2', ground: '#52505a', skyPower: 1.65, sun: '#e5dfd0', sunPower: 3.1 },
   poco: { fog: '#171d30', density: 0.026, tint: '#d3dbe4', sky: '#8fa6cf', ground: '#33254a', skyPower: 1.4, sun: '#cfe0f6', sunPower: 2.9 },
   ossuario: { fog: '#1f332c', density: 0.027, tint: '#eef3d8', sky: '#8fc7a6', ground: '#3d2f48', skyPower: 1.75, sun: '#e6f2cc', sunPower: 3.1, torch: '#ffbe73' },
   patamar: { fog: '#2a2036', tint: '#efe6e4', sky: '#b3a2d2', ground: '#4c3656', skyPower: 1.35, sun: '#ffdfba', sunPower: 3.5, torch: '#ffb273' },
 };
 export const themeOf = (level: string, old: boolean): Theme => ({ ...THEMES[level]!, ...(old ? {} : FRESH[level]) });
 export const THEMES: Record<string, Theme> = {
+  laboratorio: { fog: '#242630', density: 0.012, tint: '#bdbab5', sky: '#abb6c9', ground: '#504651', skyPower: 1.5, sun: '#e9dfcd', sunPower: 1.7, torch: '#ffb967' },
   poco: { fog: '#142a30', density: 0.028, tint: '#9fc4c4', sky: '#7fb6c0', ground: '#2c2342', skyPower: 1.15, sun: '#bfe6ea', sunPower: 1.25, torch: '#ffab4d' },
   ossuario: { fog: '#1c2624', density: 0.026, tint: '#c9c4a4', sky: '#8fb8a2', ground: '#302540', skyPower: 1.2, sun: '#e6ecc8', sunPower: 1.3, torch: '#ffb45e' },
   patamar: { fog: '#2a2036', density: 0.02, tint: '#d8c3b4', sky: '#c4a4c8', ground: '#3a2844', skyPower: 1.25, sun: '#ffdcae', sunPower: 1.5, torch: '#ffb866' },
@@ -72,11 +74,13 @@ export class LevelView {
   private elevators: { obj: Group | Mesh; after?: string; room: string }[] = [];
   private vis = '';
 
+  private readonly mainMaterial: SceneryMaterial;
   private readonly kit: ReturnType<typeof sceneryKit>;
   constructor(scene: Scene, readonly level: Level, private world: World, old = false) {
     this.kit = sceneryKit(old, level.id);
     const { pieces, fresh } = this.kit, theme = themeOf(level.id, !fresh);
     const mat = fresh ? sceneryMaterial(this.kit.map, theme.tint) : dungeonMaterial(this.kit.map, theme.tint);
+    this.mainMaterial = mat;
     this.placeTorches();
     if (this.kit.town) this.furnish();
     if (level.id === 'ossuario' && this.kit.fresh) this.shelve();
@@ -242,7 +246,7 @@ export class LevelView {
       if (d > 8) for (let i = 0; i < nz; i++) { const z = r.z0 + (d * (i + 0.5)) / nz; spots.push([r.x0 + 0.5, z, Math.PI / 2, 0], [r.x1 - 0.5, z, -Math.PI / 2, 0]); }
       const rng = new Rng(hash(`tocha/${id}`));
       for (const [x, z, yaw] of spots) {
-        if (!free(x, z) || (spots.length > 4 && rng.next() < 0.35 && !(this.kit.fresh && id === this.level.boss)) || (cold && this.torches.some((t) => t.rooms[0] === id))) continue;
+        if (!free(x, z) || (this.level.id !== 'laboratorio' && spots.length > 4 && rng.next() < 0.35 && !(this.kit.fresh && id === this.level.boss)) || (cold && this.torches.some((t) => t.rooms[0] === id))) continue;
         const y = floorAt(r, x, z) + 2.35;
         const flame = new Sprite(new SpriteMaterial({ map: flameTexture, color: cold ? '#8fd0ff' : theme.torch, blending: AdditiveBlending, depthWrite: false, transparent: true }));
         flame.scale.set(0.55, 0.85, 1);
@@ -556,6 +560,8 @@ export class LevelView {
   }
   dispose() {
     this.group.removeFromParent();
+    this.mainMaterial.dispose();
+    for (const t of this.torches) t.flame.material.dispose();
     this.group.traverse((o) => { const m = o as Mesh; if (m.isMesh && m.geometry && !m.userData.shared) m.geometry.dispose(); });
   }
 }

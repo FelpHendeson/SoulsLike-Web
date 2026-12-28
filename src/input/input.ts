@@ -82,12 +82,13 @@ export class Input {
     return b === code && !(shift && Object.values(settings.value.keys).includes(`Shift+${code}`));
   }
   private key(e: KeyboardEvent, down: boolean) {
-    const field = (e.target as HTMLElement)?.tagName === 'INPUT' && (e.target as HTMLInputElement).type === 'text';
+    const field = (e.target as HTMLElement)?.tagName === 'INPUT' && ['text', 'number'].includes((e.target as HTMLInputElement).type);
+    const numberField = field && (e.target as HTMLInputElement).type === 'number';
     if (down && this.capture) { e.preventDefault(); const c = this.capture; this.capture = null; c(e.code); return; }
     // Teclado virtual não manda o código da tecla, e o voltar do Android chega como Esc simulado: nenhum dos dois é um teclado de verdade.
     if (down && !field && e.isTrusted && e.code && e.keyCode !== 229) device.value = 'kbm';
     if (!this.playing) {
-      if (!down || (field && !['Escape', 'Enter', 'ArrowDown', 'ArrowUp'].includes(e.code))) return;
+      if (!down || (field && !['Escape', 'Enter', 'ArrowDown', 'ArrowUp'].includes(e.code)) || (numberField && e.code.startsWith('Arrow'))) return;
       const map: Record<string, Nav> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Escape: 'back', KeyQ: 'tabL', KeyE: 'tabR' };
       if (e.code === 'Tab' && !e.repeat && document.querySelector('[data-screen=character]')) { e.preventDefault(); this.onNav('back'); return; }
       const n = map[e.code];

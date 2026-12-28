@@ -26,3 +26,9 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run e2e -- --trace off
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: laboratorio-web
+          path: test-results/**/*.png
+          if-no-files-found: ignore

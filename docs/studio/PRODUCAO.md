@@ -2,6 +2,8 @@
 
 **Objetivo**: 20–35 min de um soulslike 3D original em que combate, classes e exploração já convençam, antes de crescer para os cem andares. Não prometer campanha inteira inicialmente.
 
+**Diretriz de 28/12/2026:** foco exclusivo em S1 até Felipe aprovar modelos, animações, classes, técnicas e mecânicas. A [especificação do laboratório](LABORATORIO.md) define o cenário e seus controles. S2 em diante fica aguardando essa validação.
+
 ## Marcos
 | Marco | Dono principal | Aceite |
 |---|---|---|

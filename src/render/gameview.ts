@@ -19,7 +19,7 @@ import { isLoaded, loadBoneArms, loadBoneKit, loadLate, looseMask, loadOldBodies
 import { type Folk, isFolk, loadFolk, makeFolk, outdated, CRYPT, PIT, TOWN } from './people';
 import { Shell, TALLY, Wheels, Zones } from './powers';
 import { Effects } from './effects';
-import { inkMaterial, setFinish, sculptedMaterial } from './materials';
+import { inkMaterial, outlineMaterial, setFinish, sculptedMaterial } from './materials';
 import { LevelView, themeOf } from './levelview';
 import { glow, inked, makeMask, makeWolf, runWolf, toon } from './procedural';
 
@@ -156,7 +156,7 @@ export class GameView {
     }
     this.syncEnemies();
     this.bringFolk();
-    this.yaw = world.player.yaw; this.pitch = 0.22;
+    this.yaw = world.player.yaw; this.pitch = 0.22; this.dist = 5.2; this.lift = this.away = this.shake = 0; this.flare.t = 0; this.runeMark.visible = false;
     this.focus.set(world.player.pos.x, world.player.pos.y + 1.7, world.player.pos.z);
   }
   /** Monta a zona com as peças do visual escolhido e acerta luz e neblina. */
@@ -184,6 +184,13 @@ export class GameView {
   private bringFolk() {
     if (oldLook()) return;
     const w = this.world;
+    if (w?.level.id === 'laboratorio') {
+      const cast = [...new Set(w.enemies.map((e) => e.def.id).filter(isFolk))];
+      if (cast.includes('catraca') && !cast.includes('ossario')) cast.push('ossario');
+      const fresh = () => { if (this.world === w) this.refreshFolk(); };
+      void Promise.all([...cast.map((f) => loadFolk([f]).then(fresh)), loadBoneArms().then(fresh)]);
+      return;
+    }
     const here = this.npcs.size ? TOWN : w?.level.id === 'ossuario' ? CRYPT : PIT, next = here === PIT ? TOWN : here === TOWN ? CRYPT : [];
     const fresh = () => { if (this.world === w) this.refreshFolk(); };
     void Promise.all([...here.map((f) => loadFolk([f]).then(fresh)), here === TOWN ? loadBoneArms().then(fresh) : null]).then(() => { return Promise.all([loadFolk(next), here === PIT ? Promise.all([loadTownKit(), loadBoneArms()]) : here === TOWN ? loadBoneKit() : null]); });
@@ -225,7 +232,19 @@ export class GameView {
     for (const [id, v] of this.enemies) if (!ids.has(id) || !w.enemies.includes(v.e)) this.dropView(id, v);
     for (const e of w.enemies) if (!this.enemies.has(e.id)) this.enemies.set(e.id, this.makeEnemy(e));
   }
-  private dropView(id: number, v: EnemyView) { v.c?.dispose(); v.dummy?.removeFromParent(); v.mark.removeFromParent(); v.wheels?.g.removeFromParent(); this.enemies.delete(id); }
+  private dropView(id: number, v: EnemyView) {
+    v.c?.dispose();
+    if (v.dummy) {
+      v.dummy.traverse((o) => {
+        const m = o as Mesh;
+        if (!m.isMesh) return;
+        if (!v.dummy!.userData.art) m.geometry.dispose();
+        for (const mat of Array.isArray(m.material) ? m.material : [m.material]) if (mat !== inkMaterial && mat !== outlineMaterial) mat.dispose();
+      });
+      v.dummy.removeFromParent();
+    }
+    v.mark.removeFromParent(); v.wheels?.g.removeFromParent(); this.enemies.delete(id);
+  }
   private clearGhosts() { for (const c of this.ghosts) c.dispose(); this.ghosts.length = 0; }
   private makeEnemy(e: Enemy): EnemyView {
     let c: Character | null = null, dummy: Group | null = null, mask: Group | null = null;

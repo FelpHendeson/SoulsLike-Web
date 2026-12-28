@@ -29,6 +29,23 @@ export const canFullscreen = () => !!document.documentElement.requestFullscreen 
 export const toggleFullscreen = () => { if (document.fullscreenElement) void document.exitFullscreen(); else void document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(() => (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.('landscape')).catch(() => {}); };
 
 export function Pause() {
+  if (game.isLab) return (
+    <div class="layer" data-layer>
+      <Window title="Pausa · Laboratório" onClose={() => close('pause')}>
+        <div class="menu">
+          <Button first kind="main" onClick={() => close('pause')}>Continuar</Button>
+          <Button onClick={() => open('lab')}>Configurar laboratório</Button>
+          <Button onClick={() => { game.resetLab(); close('pause'); touched(); }}>Reiniciar teste</Button>
+          <Button onClick={() => { game.restoreLab(); close('pause'); touched(); }}>Repor vida e recursos</Button>
+          <Button onClick={() => open('character')}>Personagem</Button>
+          <Button onClick={() => open('options')}>Opções</Button>
+          {canFullscreen() && <Button onClick={toggleFullscreen}>Tela cheia</Button>}
+          <Button kind="quiet" onClick={() => ask('Encerrar este teste e voltar ao título? A campanha não será alterada.', 'Sair do laboratório', () => game.quit())}>Sair para o título</Button>
+        </div>
+        <ControlsHelp />
+      </Window>
+    </div>
+  );
   const s = game.save!;
   return (
     <div class="layer" data-layer>
@@ -67,7 +84,7 @@ export function CharacterMenu() {
         <Tabs items={CHAR_TABS} value={tab} set={setTab} />
         {tab === 'atributos' && <div class="cols">
           <dl class="stats">{ATTRS.map((a) => <div key={a.id}><dt>{a.name}<small>{a.text}</small></dt><dd>{s.hero.attrs[a.id]}</dd></div>)}</dl>
-          <div><dl class="stats">{statRows(st).map(([n, v]) => <div key={n}><dt>{n}</dt><dd>{num(v)}</dd></div>)}</dl><p class="note"><b>{c.passive.name}</b> {c.passive.text}</p>{grown(s).map((p) => <p class="note" key={p.name}><b>{p.name}</b> {p.text}</p>)}<p class="small">Para subir de nível, descanse em uma Roca.</p></div>
+          <div><dl class="stats">{statRows(st).map(([n, v]) => <div key={n}><dt>{n}</dt><dd>{num(v)}</dd></div>)}</dl><p class="note"><b>{c.passive.name}</b> {c.passive.text}</p>{grown(s).map((p) => <p class="note" key={p.name}><b>{p.name}</b> {p.text}</p>)}<p class="small">{game.isLab ? 'Estágio ajustável na configuração do laboratório.' : 'Para subir de nível, descanse em uma Roca.'}</p></div>
         </div>}
         {tab === 'equipamento' && <Equipment />}
         {tab === 'tecnicas' && <Skills />}
@@ -81,7 +98,7 @@ function Item(p: { on: boolean; name: string; meta?: string; text: string; color
   return <button type="button" class={`item ${p.on ? 'on' : ''}`} aria-pressed={p.on} data-first={p.first || undefined} style={{ '--c': p.color ?? '#F3EBDD' }} onClick={() => { audio.click('ok'); p.act(); }}><b>{p.name}</b>{p.meta && <i>{p.meta}</i>}<span>{p.text}</span>{p.on && <em>Em uso</em>}</button>;
 }
 /** Equipamento e Dom não trocam no meio da luta. */
-const fighting = () => { const w = game.world!; if (!w.bossActive && !w.inCombat()) return false; audio.click('no'); toast('Agora não', { text: 'Termine a luta para trocar de equipamento ou de Dom.' }); return true; };
+const fighting = () => { if (game.isLab) return false; const w = game.world!; if (!w.bossActive && !w.inCombat()) return false; audio.click('no'); toast('Agora não', { text: 'Termine a luta para trocar de equipamento ou de Dom.' }); return true; };
 function Equipment() {
   const s = game.save!, cls = CLASSES[s.hero.classId!];
   const attack = (id: string) => computeStats({ ...s, equipped: { ...s.equipped, weapon: id } }).attack;

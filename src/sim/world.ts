@@ -53,7 +53,7 @@ export class World {
   private propBody = new Map<string, Collider>();
   private doorBody = new Map<string, Collider>();
 
-  constructor(readonly level: Level, readonly save: Save, seed = hash(save.id) ^ save.stats.deaths) {
+  constructor(readonly level: Level, readonly save: Save, seed = hash(save.id) ^ save.stats.deaths, readonly labRules?: { infiniteResources: boolean }) {
     this.rng = new Rng(seed);
     this.physics = new Physics(level);
     this.stats = computeStats(save);
@@ -179,6 +179,7 @@ export class World {
     for (const q of this.queue.splice(0)) if ((q.ms -= STEP) <= 0) q.run(); else this.queue.push(q);
     this.updateRoom();
     this.updateNearest();
+    if (this.labRules?.infiniteResources && p.hp > 0) this.restoreLabResources(false);
   }
 
   moveActor(a: ActorBase, vx: number, vz: number, dt: number) {
@@ -482,7 +483,7 @@ export class World {
     else {
       this.save.stats.kills++;
       this.emit({ t: 'death', id: e.id, pos: { ...e.pos } });
-      this.gainThreads(e.def.threads);
+      if (!this.labRules) this.gainThreads(e.def.threads);
       if (this.stats.traits.has('colhedor')) this.heal(this.stats.maxHp * 0.04);
       if (this.stats.traits.has('sombra3')) delete this.player.cooldowns.passo_sombrio;
     }
@@ -491,6 +492,7 @@ export class World {
       this.player.lock = next?.id ?? null;
     }
     if (e.def.elite) {
+      if (this.labRules) { this.emit({ t: 'elite', id: e.id, pos: { ...e.pos } }); return; }
       this.save.world.flags[`elite_${e.def.id}`] = true;
       this.grant(BOSS_LOOT[e.def.id] ?? [], false, e.pos);
       this.emit({ t: 'elite', id: e.id, pos: { ...e.pos } });
@@ -500,6 +502,7 @@ export class World {
     this.bossActive = null;
     this.projectiles = []; this.queue = [];
     for (const x of this.enemies) if (x.raised && x.state !== 'dead') { x.hp = 0; x.state = 'dead'; x.t = 0; x.run = null; this.emit({ t: 'death', id: x.id, pos: { ...x.pos } }); }
+    if (this.labRules) { this.emit({ t: 'boss', id: e.def.id, phase: 'down' }); return; }
     this.save.world.bossesDown.push(e.def.id);
     for (const d of this.level.doors) if (d.type === 'chefe') this.openDoor(d);
     this.stats = computeStats(this.save);
@@ -623,6 +626,7 @@ export class World {
     const p = this.player, w = this.save.world;
     p.hp = 0; p.act = { type: 'dead', t: 0 }; p.guarding = false; p.counter = null; p.clones = null; p.mending = null; p.shell = null; p.lock = null;
     const boss = this.bossActive?.def.id ?? null;
+    if (this.labRules) { this.save.stats.deaths++; this.emit({ t: 'playerDead', boss }); return; }
     let kept = 0;
     if (this.save.hero.gift === 'sem_registro') kept = Math.floor(this.save.hero.threads * 0.5);
     const lost = this.save.hero.threads - kept;
@@ -636,6 +640,16 @@ export class World {
   }
 
   // --- Recursos ---
+  /** Reposição opcional do laboratório; vida só é restaurada por ação explícita. */
+  restoreLabResources(heal = true) {
+    const p = this.player;
+    if (!this.labRules || p.hp <= 0) return;
+    if (heal) { p.hp = this.stats.maxHp; p.secondChance = true; }
+    p.stamina = this.stats.maxSt; p.energy = this.stats.maxEn; p.flasks = this.stats.flaskMax;
+    for (const [id, def] of Object.entries(CONSUMABLES)) this.save.items.consumables[id] = def.max;
+    // Cooldowns internos de passivas continuam funcionando no modo ilimitado.
+    if (heal) p.cooldowns = {};
+  }
   spend(n: number) { this.player.stamina = Math.max(0, this.player.stamina - n); this.player.sinceSpend = 0; }
   gainEnergy(n: number) { this.player.energy = clamp(this.player.energy + n, 0, this.stats.maxEn); }
   gainThreads(n: number) {
@@ -691,7 +705,7 @@ export class World {
     const r = roomAt(this.level, p.pos.x, p.pos.z, p.pos.y);
     if (!r) return;
     if (r !== this.room) this.room = r;
-    if (p.hp > 0 && !this.save.world.flags[`hint_${r.id}`] && this.level.id !== 'patamar') { this.save.world.flags[`hint_${r.id}`] = true; this.emit({ t: 'hint', room: r.id }); }
+    if (!this.labRules && p.hp > 0 && !this.save.world.flags[`hint_${r.id}`] && this.level.id !== 'patamar') { this.save.world.flags[`hint_${r.id}`] = true; this.emit({ t: 'hint', room: r.id }); }
     const bossRoom = this.level.boss === r.id && this.enemies.find((e) => e.def.boss && e.hp > 0);
     if (!bossRoom) { if (p.grounded && p.hp > 0) p.safe = { ...p.pos }; return; }
     if (this.bossActive) return;

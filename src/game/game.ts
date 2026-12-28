@@ -1,4 +1,5 @@
 import { effect } from '@preact/signals';
+import { createLabWorld, DEFAULT_LAB_CONFIG, normalizeLabConfig, type LabConfig } from './lab';
 import { audio } from '../audio/audio';
 import { chat, HINTS, LINES, MEMORY_TALKS, ROOM_LINES } from '../data/dialogues';
 import { ENEMIES } from '../data/enemies';
@@ -23,7 +24,7 @@ import { objective } from '../sim/story';
 import type { SimEvent } from '../sim/types';
 import { STEP, World } from '../sim/world';
 import { focusLayer, navigate } from '../ui/focus';
-import { ask, banner, close, dialog, fatal, layers, open, progress, readTime, say, screen, showBanner, showHint, subtitle, talk, toast, touched } from '../ui/state';
+import { ask, banner, close, dialog, fatal, layers, open, progress, readTime, say, screen, showBanner, showHint, subtitle, talk, toast, toasts, touched } from '../ui/state';
 
 const levels: Record<string, Level> = { poco: buildLevel(poco), ossuario: buildLevel(ossuario), patamar: buildLevel(patamar) };
 export const ROCAS: Record<string, { level: string; label: string }> = Object.fromEntries(Object.values(levels).flatMap((l) => l.points.filter((p) => p.kind === 'roca').map((p) => [p.id, { level: l.id, label: `${p.label}, ${l.name}` }])));
@@ -36,6 +37,10 @@ export class Game {
   world: World | null = null;
   save: Save | null = null;
   slot: Slot = 0;
+  isLab = false;
+  labConfig: LabConfig = { ...DEFAULT_LAB_CONFIG };
+  private labLoadout: { equipped: Save['equipped']; skills: Save['hero']['skills'] } | null = null;
+  labMetrics = { hits: 0, damageDealt: 0, damageTaken: 0, lastHit: 0, parries: 0, kills: 0, deaths: 0 };
   /** Atualização do HUD, chamada a cada quadro. */
   onFrame: (dt: number) => void = () => {};
   onHit: (e: Extract<SimEvent, { t: 'hit' }>) => void = () => {};
@@ -54,7 +59,7 @@ export class Game {
     this.input.onNav = navigate;
     this.input.onPause = () => { this.persist(); if (screen.value === 'game' && !layers.value.length && !this.dead) open('pause'); };
     this.input.onMenu = () => { if (!layers.value.length && !this.dead) open('character'); };
-    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.persist(); fatal.value = 'O navegador desligou a placa de vídeo desta página. Seu progresso está salvo.'; });
+    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.persist(); fatal.value = this.isLab ? 'O navegador desligou a placa de vídeo desta página. Reinicie o laboratório.' : 'O navegador desligou a placa de vídeo desta página. Seu progresso está salvo.'; });
     addEventListener('resize', () => { this.view.resize(); this.redraw(); });
     for (const ev of ['pointerdown', 'keydown'] as const) addEventListener(ev, () => audio.unlock(), { capture: true });
     document.addEventListener('visibilitychange', () => audio.suspend(document.hidden));
@@ -91,6 +96,7 @@ export class Game {
     this.start(slot, save);
   }
   start(slot: Slot, save: Save) {
+    this.isLab = false;
     this.slot = slot; this.save = save;
     this.load();
     screen.value = 'game';
@@ -101,19 +107,46 @@ export class Game {
     talk(LINES.wake!, () => open('draw'));
   }
   classChosen() { this.persist(); this.load(); close('draw'); }
+  /** Encontro independente de qualquer slot. */
+  startLab(config: LabConfig = DEFAULT_LAB_CONFIG, reuseLoadout = false) {
+    if (!reuseLoadout) this.labLoadout = null;
+    this.isLab = true; this.labConfig = normalizeLabConfig(config);
+    this.labMetrics = { hits: 0, damageDealt: 0, damageTaken: 0, lastHit: 0, parries: 0, kills: 0, deaths: 0 };
+    layers.value = []; say([]); toasts.value = []; banner.value = null; showHint(null); dialog.value = null;
+    this.load();
+    screen.value = 'game';
+    touched();
+  }
+  resetLab(config?: LabConfig) { this.startLab(config ?? this.labConfig, config === undefined); }
+  restoreLab() {
+    if (!this.isLab || !this.world) return;
+    if (this.dead || this.world.player.hp <= 0) this.resetLab();
+    else { this.world.restoreLabResources(); touched(); this.redraw(); }
+  }
   /** Monta a zona do último ponto de descanso. */
   load() {
-    const s = this.save!;
-    const id = s.world.checkpoint ? ROCAS[s.world.checkpoint]!.level : 'poco';
-    s.world.level = id;
     const from = this.world?.level.id;
     this.world?.free();
-    this.world = new World(levels[id]!, s);
+    if (this.isLab) {
+      this.world = createLabWorld(this.labConfig); this.save = this.world.save;
+      if (this.labLoadout) {
+        this.save.equipped = structuredClone(this.labLoadout.equipped);
+        this.save.hero.skills = [...this.labLoadout.skills];
+        this.world.applyLoadout(); this.world.restoreLabResources();
+      }
+    }
+    else {
+      const s = this.save!;
+      const id = s.world.checkpoint ? ROCAS[s.world.checkpoint]!.level : 'poco';
+      s.world.level = id;
+      this.world = new World(levels[id]!, s);
+    }
+    const s = this.save!, id = this.world.level.id;
     this.view.cinematic = null;
     this.view.setWorld(this.world);
     this.view.warmup();
     this.acc = 0; this.dead = 0; this.hold = 0; this.goal = ''; this.goalWait = 4.5;
-    if (from !== id && s.hero.classId) { showBanner({ title: this.world.level.name, tone: 'zona' }, 3400); if (id === 'ossuario' && !s.world.flags.said_ossuario) { s.world.flags.said_ossuario = true; say(LINES.ossuaryArrive!); } }
+    if (!this.isLab && from !== id && s.hero.classId) { showBanner({ title: this.world.level.name, tone: 'zona' }, 3400); if (id === 'ossuario' && !s.world.flags.said_ossuario) { s.world.flags.said_ossuario = true; say(LINES.ossuaryArrive!); } }
     this.redraw();
   }
   travel(checkpoint: string) {
@@ -124,15 +157,21 @@ export class Game {
   }
   quit() {
     this.persist();
-    layers.value = []; subtitle.value = null; banner.value = null; showHint(null); dialog.value = null;
+    layers.value = []; say([]); toasts.value = []; banner.value = null; showHint(null); dialog.value = null;
     this.world?.free(); this.world = null; this.save = null;
+    this.isLab = false;
     screen.value = 'title';
     audio.setMood('title');
   }
-  persist() { if (this.save) { this.autosave = 0; return writeSave(this.slot, this.save); } return Promise.resolve(); }
+  persist() { this.autosave = 0; if (this.isLab) return Promise.resolve(); if (this.save) { this.autosave = 0; return writeSave(this.slot, this.save); } return Promise.resolve(); }
   /** Depois de trocar equipamento, Dom, técnica ou nível em um menu. */
   changed(look = false) {
     this.world!.applyLoadout();
+    if (this.isLab && this.save) {
+      const s = this.save;
+      this.labConfig = { ...this.labConfig, weapon: s.equipped.weapon || null, gift: s.hero.gift };
+      this.labLoadout = { equipped: structuredClone(s.equipped), skills: [...s.hero.skills] };
+    }
     if (look) this.view.rebuildHero();
     void this.persist();
     touched();
@@ -196,6 +235,7 @@ export class Game {
   }
   /** Anuncia o objetivo ao entrar em uma zona e sempre que ele muda, fora de luta. */
   private guide(w: World, dt: number) {
+    if (this.isLab) return;
     this.goalWait -= dt;
     if (this.goalWait > 0 || this.dead > 0 || !w.save.hero.classId || w.inCombat() || subtitle.value || banner.value) return;
     this.goalWait = 1;
@@ -220,6 +260,7 @@ export class Game {
     this.dead += dt;
     const skip = this.dead > 0.8 && ['light', 'interact', 'dodge'].some((a) => this.input.intent(0, false).held.has(a as 'light'));
     if (this.dead < 2.5 && !skip) return;
+    if (this.isLab) { banner.value = null; this.load(); touched(); return; }
     const s = this.save!, f = s.world.flags, third = Number(f.deaths_cravo ?? 0) >= 3 && !f.said_third, nun = Number(f.deaths_catraca ?? 0) >= 3 && !f.said_catraca;
     banner.value = null;
     this.load();
@@ -230,6 +271,22 @@ export class Game {
 
   private react(e: SimEvent, w: World) {
     const s = w.save, rumble = this.input.rumble.bind(this.input);
+    if (this.isLab) {
+      const m = this.labMetrics;
+      switch (e.t) {
+        case 'hit':
+          if (e.to === 0) m.damageTaken += e.amount;
+          else if (e.from === 0) { m.hits++; m.lastHit = e.amount; m.damageDealt += e.amount; }
+          break;
+        case 'parry': m.parries++; break;
+        case 'death': m.kills++; return;
+        case 'playerDead': m.deaths++; this.dead = 0.001; showBanner({ title: 'DERROTA — TESTE', sub: 'Reiniciando o encontro', tone: 'morte' }, 2400); return;
+        case 'boss': if (e.phase === 'down') showBanner({ title: 'Alvo derrotado', tone: 'vitoria' }, 1800); return;
+        case 'elite': showBanner({ title: 'Alvo derrotado', tone: 'vitoria' }, 1800); return;
+        case 'message': case 'postureBreak': case 'secondChance': break;
+        default: return;
+      }
+    }
     switch (e.t) {
       case 'save': void this.persist(); break;
       case 'hit': this.onHit(e); if (e.to === 0) rumble(e.blocked ? 0.3 : e.heavy ? 1 : 0.6, e.heavy ? 260 : 130); else if (e.crit || e.heavy) rumble(0.45, 100); break;
