@@ -2,7 +2,7 @@
 # Instala o APK no emulador ligado, abre o jogo e falha se ele cair ou não mostrar a tela de título.
 set -euo pipefail
 apk=$1
-id=br.com.felphendeson.rodadasalmas.teste
+id=br.com.felphendeson.rodadasalmas.torres.teste
 mkdir -p emulador
 adb install -r "$apk"
 adb logcat -c

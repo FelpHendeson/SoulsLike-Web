@@ -268,7 +268,7 @@ test.describe('celular', () => {
     const low = (await page.locator('.arrange .t-dodge').boundingBox())!; expect(low.y + low.height).toBeLessThanOrEqual(390);
     await page.getByRole('button', { name: 'Pronto' }).tap();
     const inGame = await at('.touch .t-flask'); expect(Math.abs(inGame[0] - moved[0])).toBeLessThan(2); expect(Math.abs(inGame[1] - moved[1])).toBeLessThan(2);
-    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('roda-das-almas:opcoes')!).touchMoved.flask)).toEqual([-120, -60]);
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('soulslike-torres-lab:opcoes')!).touchMoved.flask)).toEqual([-120, -60]);
     await page.evaluate(() => __game.state.open('arrange'));
     await page.getByRole('button', { name: 'Voltar ao padrão' }).tap();
     expect(Math.abs((await at('.arrange .t-flask'))[0] - x)).toBeLessThan(2);

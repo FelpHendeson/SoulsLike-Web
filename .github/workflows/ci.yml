@@ -1,7 +1,7 @@
 name: CI
 on:
   push:
-    branches: [main]
+    branches: [main, studio/ascensao-das-torres]
   pull_request:
 permissions:
   contents: read

@@ -11,7 +11,7 @@ export let persistent = true;
 /** Sem IndexedDB (navegação restrita), o jogo roda com o save só na memória e avisa na tela de título. */
 async function open(): Promise<IDBPDatabase | null> {
   if (!persistent) return null;
-  try { return await (db ??= openDB('roda-das-almas', 1, { upgrade: (d) => { d.createObjectStore('saves'); } })); } catch { persistent = false; return null; }
+  try { return await (db ??= openDB('soulslike-torres-lab', 1, { upgrade: (d) => { d.createObjectStore('saves'); } })); } catch { persistent = false; return null; }
 }
 async function get(key: string): Promise<unknown> { const d = await open(); return d ? d.get('saves', key) : memory.get(key); }
 async function put(key: string, v: unknown) { const d = await open(); if (d) await d.put('saves', v, key); else memory.set(key, v); }

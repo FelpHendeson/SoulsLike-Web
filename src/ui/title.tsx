@@ -25,8 +25,8 @@ export function Title() {
   return (
     <main class="title" data-layer>
       <svg class="emblem" viewBox="-60 -60 120 120" aria-hidden="true"><circle r="50" /><circle r="17" />{Array.from({ length: 12 }, (_, i) => <path key={i} d="M0-17V-50" transform={`rotate(${i * 30})`} />)}<path class="wire" d="M50 0C90 30 120-40 200-10" /></svg>
-      <h1>Roda das Almas</h1>
-      <p class="tag">Você morreu em dois mundos. Agora, suba.</p>
+      <h1>SoulsLike-Web</h1>
+      <p class="tag">Laboratório técnico das Torres — campanha anterior em teste.</p>
       <div class="slots">
         {slots?.map((s) => (
           <div class="slotrow" key={s.slot}>

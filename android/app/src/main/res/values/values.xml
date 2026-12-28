@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Roda das Almas</string>
+    <string name="app_name">Torres Lab</string>
     <string name="sair">Toque em voltar de novo para sair</string>
     <color name="fundo">#17131F</color>
     <style name="Jogo" parent="android:Theme.Material.NoActionBar">

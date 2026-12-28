@@ -10,7 +10,7 @@ android {
     compileSdk 36
     defaultConfig {
         // ".teste" separa estes APKs, assinados com a chave pública de teste, de uma futura versão de loja.
-        applicationId 'br.com.felphendeson.rodadasalmas.teste'
+        applicationId 'br.com.felphendeson.rodadasalmas.torres.teste'
         minSdk 26
         targetSdk 35
         versionCode maior * 10000 + menor * 100 + ajuste

@@ -1,3 +1,5 @@
+> **Branch do estúdio — nova continuidade das Torres.** Comece pela [central de desenvolvimento](docs/studio/README.md). Abaixo está o README da v0.5.0 original, preservado para operar o laboratório técnico. O jogo ainda não apresenta a nova campanha.
+
 # Roda das Almas
 
 Soulslike 3D para navegador, em português, com história de isekai e visual de manhwa. Roda no computador (teclado e mouse ou gamepad) e no celular (toque).

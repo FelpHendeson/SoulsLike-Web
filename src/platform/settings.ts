@@ -24,7 +24,7 @@ const DEFAULTS: Settings = {
   volume: 0.8, music: 0.6, sfx: 0.9, ui: 0.7, mouse: 1, stick: 1, touch: 1, invertY: false, shake: 1, reduceFlash: false, reduceMotion: false, textScale: 1, captions: false, numbers: true,
   guardToggle: false, touchScale: 1, touchOpacity: 0.9, touchLift: 0, touchMoved: {}, assist: true, quality: 'auto', visual: 'manhwa', coverFace: true, keys: DEFAULT_KEYS, pad: DEFAULT_PAD,
 };
-const KEY = 'roda-das-almas:opcoes';
+const KEY = 'soulslike-torres-lab:opcoes';
 function read(): Settings {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Settings>;
